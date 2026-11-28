@@ -13,8 +13,8 @@ imagery but left room for an information layer of its own. Infrastructure must s
 
 The maintainer chose the direction on 2026-11-27 (#507): MapLibre GL JS in globe projection under
 the Three.js scene, vector tiles from the OpenFreeMap public instance (OpenMapTiles schema), a dark
-style of our own, loaded only when the map opens. PR #514 prototypes it behind `?map=1`
-(development and PR previews only, Shift+M back to the globe).
+style of our own, loaded only when the map opens. PR #514 prototypes it, on by default in PR previews and behind `?map=1` in development
+(never in production, Shift+M back to the globe).
 
 ## Options
 

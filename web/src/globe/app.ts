@@ -112,6 +112,7 @@ const RADIUS = 1;
 const hudRay = new Vector3();
 const EARTH_RADIUS_KM = 6371;
 const MAP_FLOOR_KM = 40;
+const MAP_SWITCH_KM = 400;
 const FOV = 35;
 const SHELLS = [
 	cloudShellRadius(RADIUS),
@@ -138,9 +139,11 @@ export function createGlobeApp(
 	const renderer = new WebGLRenderer({ canvas, context, ...CONTEXT_ATTRIBUTES });
 	const scene = new Scene();
 	const camera = new PerspectiveCamera(FOV, 1, 0.1, 100);
-	// Map mode prototype (#507): `?map=1` on the tile host, `?map=grid` offline; Shift+M switches back to the globe.
-	const mapParam = !renderParams && mapHolder && (import.meta.env.DEV || BUILD.pr !== null)
-		? new URLSearchParams(location.search).get('map') : null;
+	// Map mode prototype (#507): below MAP_SWITCH_KM the map replaces the imagery. On by default in PR previews,
+	// `?map=1` in development, `?map=grid` offline, `?map=0` off; Shift+M switches back to the globe.
+	const mapQuery = new URLSearchParams(location.search).get('map') ?? (BUILD.pr !== null ? '1' : null);
+	const mapParam = !renderParams && mapHolder && (import.meta.env.DEV || BUILD.pr !== null) && mapQuery !== '0'
+		? mapQuery : null;
 	if (mapParam) FLIGHT.floorKm = MAP_FLOOR_KM;
 	const controls = createGlobeControls(camera, canvas, RADIUS);
 	let mapLayer: MapLayer | undefined;
@@ -211,7 +214,7 @@ export function createGlobeApp(
 	// Clouds in relief near the ground (ADR 0028); phones keep the flat layer until a real phone is measured.
 	const compareClouds = import.meta.env.DEV || BUILD.pr !== null;
 	const cloudMode = compareClouds ? new URLSearchParams(location.search).get('clouds') : null;
-	const volumeScale = renderParams || phone || mapParam || cloudMode === 'flat' ? 0 : preset.cloudVolume;
+	const volumeScale = renderParams || phone || cloudMode === 'flat' ? 0 : preset.cloudVolume;
 	const heightDetail = volumeScale > 0 && cloudDetail
 		? createCloudDetail(renderer, { levels: CLOUD_ARCHIVE_RULES.detail_height_levels, prefix: 'height', slots: 80, finerFallback: true, coarsest: true })
 		: undefined;
@@ -404,7 +407,10 @@ export function createGlobeApp(
 		renderer.getSize(focus.footprint.viewport);
 		focus.update(performance.now());
 		fitClipPlanes();
-		mapShown = mapWanted && Boolean(mapLayer?.sync(camera, canvas.clientHeight || window.innerHeight));
+		const altitudeKm = worldToKm(camera.position.length() - RADIUS, RADIUS);
+		// A little higher on the way out, so hovering at the switch does not flicker.
+		const below = altitudeKm < MAP_SWITCH_KM * (mapShown ? 1.05 : 1);
+		mapShown = mapWanted && below && Boolean(mapLayer?.sync(camera, canvas.clientHeight || window.innerHeight));
 		if (mapLayer && !mapShown) mapLayer.map.getContainer().hidden = true;
 		if (mapParam) {
 			earth.material.colorWrite = !mapShown;
@@ -479,7 +485,7 @@ export function createGlobeApp(
 		if (!renderParams && pacer.fps === FOCUSED_FPS && fps.frame(time)) downgrade();
 		lightning.cloudLit = !mapShown && clouds.mesh.visible && PRESETS[tier].cloudLight;
 		if (lightning.cloudLit) lightning.renderLightMap(renderer, camera);
-		if (volume && PRESETS[tier].cloudVolume > 0) {
+		if (volume && !mapShown && PRESETS[tier].cloudVolume > 0) {
 			volume.render(renderer, {
 				camera,
 				earth: earth.mesh,
