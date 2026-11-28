@@ -299,6 +299,7 @@ describe('createGlobeControls flight handoff', () => {
 			for (let i = 0; i < 20; i++) fire('wheel', { deltaY: 100, deltaMode: 0 });
 			for (let i = 0; i < 80; i++) step(16);
 			expect(controls.onSurface()).toBe(false);
+			expect(controls.view().altitude).toBeGreaterThan(5000);
 		} finally {
 			FLIGHT.floorKm = floorKm;
 		}

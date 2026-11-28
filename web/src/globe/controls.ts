@@ -104,6 +104,7 @@ export function createGlobeControls(
 	let limits: ZoomLimits | undefined;
 	let previousTime: number | undefined;
 	let held = false;
+	let leaving: CameraPose | undefined;
 
 	const applyRoll = () => {
 		if (!roll) return;
@@ -158,6 +159,7 @@ export function createGlobeControls(
 		if (!flight) return;
 		const { done } = flight;
 		flight = undefined;
+		leaving = undefined;
 		if (controls.target.lengthSq() > 0) {
 			const pose = currentPose();
 			pose.target.setLength(radius);
@@ -182,7 +184,9 @@ export function createGlobeControls(
 		const distance = Math.min(Math.max(camera.position.length(), limits?.min ?? 0), limits?.max ?? Infinity);
 		const position = view.normal.clone().multiplyScalar(distance);
 		const target = new Vector3();
-		void startFlight({ position, target, quaternion: lookRotation(position, target, view.heading) }, EXIT_DURATION_MS);
+		const to = { position, target, quaternion: lookRotation(position, target, view.heading) };
+		void startFlight(to, EXIT_DURATION_MS);
+		leaving = to;
 	};
 	const exitRange = () => (limits ? limits.min - radius : radius);
 
@@ -311,6 +315,11 @@ export function createGlobeControls(
 
 	const onWheel = (event: WheelEvent) => {
 		userInput();
+		// Wheeling on while easing back to the globe lands there at once, instead of restarting from the surface.
+		if (leaving) {
+			applyPose(leaving);
+			endFlight(true);
+		}
 		endFlight(false);
 		event.preventDefault();
 		event.stopImmediatePropagation();
