@@ -102,7 +102,7 @@ export interface GlobeApp {
 	/** Surface detail, switchable to the base textures in development and PR previews. */
 	readonly surface?: SurfaceDetail;
 	/** Map mode prototype (#507), in development and PR previews only. */
-	readonly map?: { mismatch(): number | null; shown(): boolean; view: GlobeControls['view']; place: GlobeControls['place'] };
+	readonly map?: { mismatch(): number | null; shown(): boolean; loaded(): boolean; view: GlobeControls['view']; place: GlobeControls['place'] };
 	/** Clouds in relief (ADR 0028), in development and PR previews only. */
 	readonly cloudVolume?: { detail: boolean; coverage(): { width: number; height: number; values: Float32Array }; styleCheck(): StyleBounds };
 	dispose(): void;
@@ -569,7 +569,13 @@ export function createGlobeApp(
 		},
 		render,
 		surface,
-		map: mapParam ? { mismatch: () => mapLayer?.mismatch(camera, RADIUS) ?? null, shown: () => mapShown, view: controls.view, place: controls.place } : undefined,
+		map: mapParam ? {
+			mismatch: () => mapLayer?.mismatch(camera, RADIUS) ?? null,
+			shown: () => mapShown,
+			loaded: () => Boolean(mapLayer?.map.loaded() && mapLayer.map.areTilesLoaded()),
+			view: controls.view,
+			place: controls.place,
+		} : undefined,
 		cloudVolume: volume && compareClouds
 			? {
 					get detail() { return volume.detail; },
