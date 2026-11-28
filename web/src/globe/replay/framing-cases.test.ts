@@ -109,7 +109,7 @@ function cameraRig(aspect: number, reducedMotion = false) {
 		step: (ms: number) => { time += ms; controls.update(time); },
 		fire: (type: string) => {
 			for (const listener of listeners.get(type) ?? []) listener({ pointerId: 1, pointerType: 'mouse', button: 2,
-				clientX: 0, clientY: 0, deltaY: 0, deltaMode: 0, preventDefault() {} });
+				clientX: 0, clientY: 0, deltaY: 0, deltaMode: 0, preventDefault() {}, stopImmediatePropagation() {} });
 		},
 	};
 }

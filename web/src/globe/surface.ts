@@ -19,7 +19,7 @@ export const SURFACE = {
 	/** Radians of tilt or turn per pixel dragged. */
 	anglePerPixel: 0.005,
 	/** Range factor per wheel pixel. */
-	zoomPerPixel: 0.002,
+	zoomPerPixel: 0.0026,
 };
 
 const MAX_TILT = (FLIGHT.maxTiltDeg * Math.PI) / 180;

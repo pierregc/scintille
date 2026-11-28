@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createGlobeControls, type GlobeControls } from './controls';
-import { worldToKm } from './flight';
+import { createGlobeControls, type GlobeControls, WHEEL, wheelPixels } from './controls';
+import { FLIGHT, worldToKm } from './flight';
 import { floorRange } from './surface';
 import fixture from '../../../fixtures/storms/2026-07-15-orlando.json';
 import type { StormDetail } from '../contract/types';
@@ -28,12 +28,23 @@ function fakeElement() {
 	};
 	const fire = (type: string, event: Record<string, unknown>) => {
 		for (const listener of listeners.get(type) ?? []) {
-			listener({ pointerId: 1, pointerType: 'mouse', button: 0, clientX: 0, clientY: 0, preventDefault() {}, ...event });
+			listener({ pointerId: 1, pointerType: 'mouse', button: 0, clientX: 0, clientY: 0, preventDefault() {}, stopImmediatePropagation() {}, ...event });
 		}
 	};
 	const pointerDown = () => fire('pointerdown', {});
 	return { element: element as unknown as HTMLElement, pointerDown, fire };
 }
+
+describe('wheelPixels', () => {
+	it('reads every wheel as notches of 100 pixels', () => {
+		expect(wheelPixels({ deltaY: 100, deltaMode: 0, ctrlKey: false })).toBe(100);
+		expect(wheelPixels({ deltaY: -WHEEL.macTickPx, deltaMode: 0, ctrlKey: false })).toBe(-100);
+		expect(wheelPixels({ deltaY: 3, deltaMode: 1, ctrlKey: false })).toBeCloseTo(100, 9);
+		expect(wheelPixels({ deltaY: 7, deltaMode: 0, ctrlKey: false })).toBe(7);
+		expect(wheelPixels({ deltaY: 2, deltaMode: 0, ctrlKey: true })).toBe(20);
+		expect(wheelPixels({ deltaY: -40 * WHEEL.macTickPx, deltaMode: 0, ctrlKey: false })).toBe(-300);
+	});
+});
 
 describe('createGlobeControls flight handoff', () => {
 	let time = 0;
@@ -262,6 +273,35 @@ describe('createGlobeControls flight handoff', () => {
 		for (let i = 0; i < 40; i++) step(16);
 		// Dropping the gaze left at this point would turn the view by 0.08 rad; easing out the flight's roll turns it a little.
 		expect(forward().angleTo(before.forward)).toBeLessThan(0.01);
+	});
+
+	it('wheels from the globe view down to the floor and back out', async () => {
+		const floorKm = FLIGHT.floorKm;
+		FLIGHT.floorKm = 30;
+		try {
+			await settle(controls.flyTo({ lat: 48.85, lon: 2.35, altitude: 12000, duration: 0 }));
+			let notches = 0;
+			while (controls.view().altitude > 30.5 && notches < 60) {
+				fire('wheel', { deltaY: -100, deltaMode: 0 });
+				notches++;
+			}
+			expect(controls.onSurface()).toBe(true);
+			expect(controls.view().altitude).toBeCloseTo(30, 0);
+			expect(notches).toBeLessThan(40);
+			controls.place({ lat: 48.85, lon: 2.35, altitude: 400, tilt: 0.01 });
+			let fromOrbit = 0;
+			while (controls.view().altitude > 30.5) {
+				fire('wheel', { deltaY: -WHEEL.macTickPx, deltaMode: 0 });
+				fromOrbit++;
+			}
+			expect(fromOrbit).toBeGreaterThanOrEqual(8);
+			expect(fromOrbit).toBeLessThanOrEqual(12);
+			for (let i = 0; i < 20; i++) fire('wheel', { deltaY: 100, deltaMode: 0 });
+			for (let i = 0; i < 80; i++) step(16);
+			expect(controls.onSurface()).toBe(false);
+		} finally {
+			FLIGHT.floorKm = floorKm;
+		}
 	});
 
 	it('stays close when zooming out a little from a grazing view', async () => {
