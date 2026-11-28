@@ -111,7 +111,7 @@ export interface GlobeApp {
 const RADIUS = 1;
 const hudRay = new Vector3();
 const EARTH_RADIUS_KM = 6371;
-const MAP_FLOOR_KM = 30;
+const MAP_FLOOR_KM = 40;
 const FOV = 35;
 const SHELLS = [
 	cloudShellRadius(RADIUS),

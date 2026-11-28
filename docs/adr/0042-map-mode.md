@@ -1,6 +1,6 @@
 # 0042 · Map mode: MapLibre on OpenFreeMap tiles under the globe scene
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-28
 - Amends [0002](0002-astro-plus-raw-threejs.md), [0020](0020-immersive-storm-view.md) and [0022](0022-surface-imagery.md)
 
@@ -93,12 +93,15 @@ funded by donations.
    opens.
 2. **Tiles.** The OpenFreeMap public instance, OpenMapTiles schema, with our dark style (water,
    borders, roads, place names). Attribution always shown. No self hosted copy while R2 has no room.
-3. **Floor.** In map mode the camera goes down to 30 km. This amends ADR 0020: 400 km stays the
-   floor over the imagery; below it the map, not the imagery, carries the detail.
-4. **A layer of its own.** The map is a separate mode drawn under the scene, never lines over the
+3. **Floor and switch.** Below 400 km the map opens by itself and the camera goes down to 40 km.
+   This amends ADR 0020: 400 km stays the floor over the imagery; below it the map, not the
+   imagery, carries the detail. Going back above 400 km returns to the imagery.
+4. **No clouds over the map.** Clouds belong with the Blue Marble imagery only; the map shows
+   flashes, bloom, stars and cyclone marks.
+5. **A layer of its own.** The map is a separate mode drawn under the scene, never lines over the
    imagery. This is the information layer ADR 0022 left room for; its decision against vector
    overlays on the imagery stands.
-5. **Fallback.** The map shows only once the host has sent a tile. A slow or dead host leaves the
+6. **Fallback.** The map shows only once the host has sent a tile. A slow or dead host leaves the
    globe as it is; nothing else depends on it.
 
 ## Consequences
@@ -107,7 +110,5 @@ funded by donations.
 - The map depends on a donation funded service with no guarantee. If it ends, the globe keeps
   working without the map; a self hosted extract (Europe at zoom 12 is 6.8 GB) needs R2 room first,
   or a paid plan.
-- Left to the maintainer before this record is accepted: whether the map opens automatically below
-  400 km or by a control, the floor within 30 to 50 km, and whether clouds come back over the map.
 - The prototype measures phones by emulation only; #514 is not to ship to production before a real
   phone is measured.
