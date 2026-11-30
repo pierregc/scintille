@@ -18,6 +18,8 @@ export interface Atmosphere {
 	setTime(utcMs: number): void;
 	/** Samples along the view ray and toward the sun. */
 	setSteps(steps: readonly [number, number]): void;
+	/** Share of the haze shown, 0 over the map. */
+	setShown(share: number): void;
 	dispose(): void;
 }
 
@@ -66,7 +68,7 @@ export function createAtmosphere(radius = 1, steps: readonly [number, number] = 
 	const material = new ShaderMaterial({
 		vertexShader: atmosphereVertexShader,
 		fragmentShader: atmosphereFragmentShader,
-		uniforms: { ...uniforms, sunDirection: { value: new Vector3(1, 0, 0) }, sunIntensity: { value: 14 } },
+		uniforms: { ...uniforms, sunDirection: { value: new Vector3(1, 0, 0) }, sunIntensity: { value: 14 }, photoShown: { value: 1 } },
 		side: FrontSide,
 		transparent: true,
 		depthWrite: false,
@@ -80,6 +82,10 @@ export function createAtmosphere(radius = 1, steps: readonly [number, number] = 
 		material.defines = { PRIMARY_STEPS: primary, LIGHT_STEPS: light };
 		material.needsUpdate = true;
 	};
+	const setShown = (share: number) => {
+		material.uniforms.photoShown.value = share;
+		mesh.visible = share > 0.001;
+	};
 	setSteps(steps);
 	const mesh = new Mesh(geometry, material);
 
@@ -89,6 +95,7 @@ export function createAtmosphere(radius = 1, steps: readonly [number, number] = 
 			material.uniforms.sunDirection.value.set(...sunDirection(new Date(utcMs)));
 		},
 		setSteps,
+		setShown,
 		dispose() {
 			geometry.dispose();
 			material.dispose();

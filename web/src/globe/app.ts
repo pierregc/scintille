@@ -112,7 +112,8 @@ const RADIUS = 1;
 const hudRay = new Vector3();
 const EARTH_RADIUS_KM = 6371;
 const MAP_FLOOR_KM = 40;
-const MAP_SWITCH_KM = 400;
+const MAP_SWITCH_KM = 500;
+const MAP_FADE_MS = 700;
 const FOV = 35;
 const SHELLS = [
 	cloudShellRadius(RADIUS),
@@ -149,6 +150,9 @@ export function createGlobeApp(
 	let mapLayer: MapLayer | undefined;
 	let mapWanted = true;
 	let mapShown = false;
+	// 1 shows the photo globe, 0 the map; eased between them.
+	let photo = 1;
+	let fadeTime: number | undefined;
 	let disposed = false;
 	if (mapParam && mapHolder) {
 		void import('./map/layer').then(({ createMapLayer }) => {
@@ -410,18 +414,23 @@ export function createGlobeApp(
 		const altitudeKm = worldToKm(camera.position.length() - RADIUS, RADIUS);
 		// A little higher on the way out, so hovering at the switch does not flicker.
 		const below = altitudeKm < MAP_SWITCH_KM * (mapShown ? 1.05 : 1);
-		mapShown = mapWanted && below && Boolean(mapLayer?.sync(camera, canvas.clientHeight || window.innerHeight));
-		if (mapLayer && !mapShown) mapLayer.map.getContainer().hidden = true;
+		const wanted = mapWanted && below;
+		const synced = (wanted || photo < 1) && Boolean(mapLayer?.sync(camera, canvas.clientHeight || window.innerHeight));
+		mapShown = wanted && synced;
+		const step = fadeTime === undefined || reducedMotion.matches ? 1 : (time - fadeTime) / MAP_FADE_MS;
+		fadeTime = time;
+		photo = synced ? Math.min(1, Math.max(0, photo + (mapShown ? -step : step))) : 1;
+		if (mapLayer) {
+			const container = mapLayer.map.getContainer();
+			if (photo >= 1) container.hidden = true;
+			container.style.opacity = String(1 - photo);
+		}
 		if (mapParam) {
-			earth.material.colorWrite = !mapShown;
-			atmosphere.mesh.visible = !mapShown;
-			clouds.setFlatShown(mapShown ? 0 : 1);
-			// Over the map the scene only adds light: an opaque black canvas, screened onto the map by the browser.
-			renderer.setClearAlpha(mapShown ? 1 : 0);
-			canvas.style.mixBlendMode = mapShown ? 'screen' : '';
-			// The stars sit at the far plane: under a see-through globe they need the depth test to stay behind it.
-			stars.points.material.depthTest = mapShown;
-			stars.points.renderOrder = mapShown ? 1 : -1;
+			earth.material.uniforms.photoShown.value = photo;
+			atmosphere.setShown(photo);
+			// Over the map the scene adds light: an opaque canvas, screened onto the map by the browser.
+			renderer.setClearAlpha(photo < 1 ? 1 : 0);
+			canvas.style.mixBlendMode = photo < 1 ? 'screen' : '';
 		}
 		if (clock.playing && clock.atPresent()) void replay.live();
 		const now = clock.time();
@@ -460,7 +469,7 @@ export function createGlobeApp(
 			sun: sunDirection(new Date(now)),
 			steady: Boolean(renderParams) || reducedMotion.matches,
 		});
-		if (mapShown) coldTops.mesh.visible = false;
+		if (photo < 0.5) coldTops.mesh.visible = false;
 		earth.setStormView(coldTops.mesh.visible ? 1 : 0);
 		cyclones?.update({
 			time: clouds.mesh.visible ? cloudTime(now, clouds.frameTimes) : now,
@@ -483,9 +492,9 @@ export function createGlobeApp(
 		lightning.setTime(now, delays, clock.mode === 'replay' ? clock.speed : 1);
 		sound.update(now, delays, lightning.heroShare);
 		if (!renderParams && pacer.fps === FOCUSED_FPS && fps.frame(time)) downgrade();
-		lightning.cloudLit = !mapShown && clouds.mesh.visible && PRESETS[tier].cloudLight;
+		lightning.cloudLit = photo >= 0.5 && clouds.mesh.visible && PRESETS[tier].cloudLight;
 		if (lightning.cloudLit) lightning.renderLightMap(renderer, camera);
-		if (volume && !mapShown && PRESETS[tier].cloudVolume > 0) {
+		if (volume && photo >= 0.5 && PRESETS[tier].cloudVolume > 0) {
 			volume.render(renderer, {
 				camera,
 				earth: earth.mesh,
@@ -496,10 +505,10 @@ export function createGlobeApp(
 				light: PRESETS[tier].cloudLight ? lightning.light : null,
 			});
 			// The flat layer steps aside pixel by pixel, where the volume knows the heights.
-			clouds.setFlatShown(1);
+			clouds.setFlatShown(photo);
 		} else if (volume) {
 			volume.hide();
-			clouds.setFlatShown(1);
+			clouds.setFlatShown(photo);
 		}
 		if (post) {
 			post.setBloom(bloomStrength(kmPerPx, BLOOM.strength), bloomRadius(kmPerPx, BLOOM.nearRadius, BLOOM.radius));

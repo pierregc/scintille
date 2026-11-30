@@ -93,11 +93,12 @@ funded by donations.
    opens.
 2. **Tiles.** The OpenFreeMap public instance, OpenMapTiles schema, with our dark style (water,
    borders, roads, place names). Attribution always shown. No self hosted copy while R2 has no room.
-3. **Floor and switch.** Below 400 km the map opens by itself and the camera goes down to 40 km.
-   This amends ADR 0020: 400 km stays the floor over the imagery; below it the map, not the
-   imagery, carries the detail. Going back above 400 km returns to the imagery.
-4. **No clouds over the map.** Clouds belong with the Blue Marble imagery only; the map shows
-   flashes, bloom, stars and cyclone marks.
+3. **Floor and switch.** Below 500 km the map opens by itself, in a 0.7 s cross fade, and the
+   camera goes down to 40 km. This amends ADR 0020: the imagery is never seen below 500 km; there
+   the map, not the imagery, carries the detail. Going back above 525 km fades back to the imagery.
+4. **No clouds over the map.** Clouds belong with the Blue Marble imagery only; they fade out with
+   it and come back with it as the visitor's cloud setting says. The map shows flashes, bloom,
+   stars and cyclone marks.
 5. **A layer of its own.** The map is a separate mode drawn under the scene, never lines over the
    imagery. This is the information layer ADR 0022 left room for; its decision against vector
    overlays on the imagery stands.
