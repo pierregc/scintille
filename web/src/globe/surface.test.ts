@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CAMERA_FLOOR_KM, type CameraPose, FLIGHT, kmToWorld, poseAt, worldToKm } from './flight';
-import { floorRange, lookedAt, panSurface, surfaceFromPose, surfacePose, type SurfaceView, tiltSurface, zoomSurface } from './surface';
+import { floorRange, lookedAt, panSurface, SURFACE, surfaceFromPose, surfacePose, type SurfaceView, tiltSurface, zoomSurface } from './surface';
 
 const R = 1;
 const DEG = Math.PI / 180;
@@ -160,7 +160,7 @@ describe('surface view', () => {
 		const slid = { ...view(400, 0), tilt: MAX_TILT, gaze: MAX_GAZE };
 		expect(zoomSurface(slid, -100, R).range).toBe(slid.range);
 		const out = zoomSurface(slid, 100, R);
-		expect(out.range).toBeCloseTo(floorRange(MAX_TILT, R) * Math.exp(100 * 0.002), 12);
+		expect(out.range).toBeCloseTo(floorRange(MAX_TILT, R) * Math.exp(100 * SURFACE.zoomPerPixel), 12);
 		expect(out.gaze).toBe(slid.gaze);
 	});
 

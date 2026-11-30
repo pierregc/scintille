@@ -37,6 +37,7 @@ uniform vec3 ozoneAbsorption;
 uniform float ozoneCenter;
 uniform float ozoneWidth;
 uniform float sunIntensity;
+uniform float photoShown;
 
 varying vec3 vWorldPosition;
 varying vec3 vCenter;
@@ -107,6 +108,6 @@ void main() {
 	// Written as display values: blending sRGB-encoded light would wash out the disc.
 	vec3 haze = 1.0 - exp(-radiance);
 	float through = dot(transmittance, vec3(1.0 / 3.0));
-	gl_FragColor = vec4(haze, through);
+	gl_FragColor = vec4(haze * photoShown, mix(1.0, through, photoShown));
 }
 `;

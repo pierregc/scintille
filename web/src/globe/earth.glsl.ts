@@ -35,6 +35,7 @@ uniform float terminatorTint;
 uniform sampler2D coverageMap;
 uniform float coverageShade;
 uniform float coverageStorms;
+uniform float photoShown;
 #ifdef CLOUD_SHADOW
 ${volumeFieldGlsl}
 #endif
@@ -188,5 +189,6 @@ void main() {
 	gl_FragColor = vec4(color, 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
+	gl_FragColor *= photoShown;
 }
 `;
