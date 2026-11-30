@@ -420,17 +420,13 @@ export function createGlobeApp(
 		const step = fadeTime === undefined || reducedMotion.matches ? 1 : (time - fadeTime) / MAP_FADE_MS;
 		fadeTime = time;
 		photo = synced ? Math.min(1, Math.max(0, photo + (mapShown ? -step : step))) : 1;
-		if (mapLayer) {
-			const container = mapLayer.map.getContainer();
-			if (photo >= 1) container.hidden = true;
-			container.style.opacity = String(1 - photo);
-		}
+		if (mapLayer && photo >= 1) mapLayer.map.getContainer().hidden = true;
 		if (mapParam) {
+			// The earth writes photo as its alpha: the browser lays the canvas over the map, no CSS blend or opacity.
 			earth.material.uniforms.photoShown.value = photo;
 			atmosphere.setShown(photo);
-			// Over the map the scene adds light: an opaque canvas, screened onto the map by the browser.
-			renderer.setClearAlpha(photo < 1 ? 1 : 0);
-			canvas.style.mixBlendMode = photo < 1 ? 'screen' : '';
+			clouds.setFlatShown(photo);
+			if (post) post.keepAlpha = photo < 1;
 		}
 		if (clock.playing && clock.atPresent()) void replay.live();
 		const now = clock.time();

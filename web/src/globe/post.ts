@@ -10,6 +10,7 @@ import {
 	Vector2,
 	WebGLRenderTarget,
 	type WebGLRenderer,
+	ZeroFactor,
 } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -24,6 +25,8 @@ export const BLOOM = { strength: 0.9, radius: 0.55, nearRadius: 0.4, threshold: 
 
 export interface PostProcessing {
 	render(): void;
+	/** Leaves the canvas alpha as the scene wrote it, so what lies under the canvas shows through. */
+	keepAlpha: boolean;
 	/** Bloom strength and radius, BLOOM.strength and BLOOM.radius by default. */
 	setBloom(strength: number, radius?: number): void;
 	setSize(width: number, height: number, pixelRatio: number): void;
@@ -87,7 +90,15 @@ export function createPostProcessing(
 	// Bloom only: the composer buffer also holds the flashes, already drawn by the main pass.
 	(quad.material as ShaderMaterial).uniforms.bloomTexture.value = bloom.renderTargetsHorizontal[0].texture;
 
+	const material = quad.material as ShaderMaterial;
 	return {
+		get keepAlpha() {
+			return material.blendSrcAlpha === ZeroFactor;
+		},
+		set keepAlpha(keep: boolean) {
+			material.blendSrcAlpha = keep ? ZeroFactor : null;
+			material.blendDstAlpha = keep ? OneFactor : null;
+		},
 		render() {
 			const background = scene.background;
 			scene.background = null;
