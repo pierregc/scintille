@@ -8,7 +8,8 @@ from dagster import AssetCheckResult, AssetChecksDefinition
 from obstore.store import LocalStore
 from pyiceberg.catalog import Catalog
 from pyiceberg.catalog.sql import SqlCatalog
-from scintille_lake.maintenance import object_key
+from pyiceberg.table import Table
+from scintille_lake.maintenance import object_key, referenced_keys
 from scintille_lake.migrate import migrate
 from scintille_lake.tables import FLASHES
 from scintille_pipelines import checks
@@ -116,6 +117,29 @@ def test_file_size_check_flags_small_files(lake: SqliteLake) -> None:
     result = run(lake_file_sizes, lake=lake)
     assert not result.passed
     assert result.metadata["count"].value == "1"
+
+
+def test_orphan_check_retries_when_a_snapshot_expires_under_it(
+    lake: SqliteLake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def expiring(table: Table) -> set[str]:
+        calls.append(table.name())
+        if len(calls) == 1:
+            raise FileNotFoundError("snap-1.avro")
+        return referenced_keys(table)
+
+    monkeypatch.setattr("scintille_pipelines.maintenance.referenced_keys", expiring)
+    assert run(lake_orphan_inventory, lake=lake, r2=LocalR2()).passed
+    assert calls[0] == calls[1]
+
+    def gone(table: Table) -> set[str]:
+        raise FileNotFoundError("snap-1.avro")
+
+    monkeypatch.setattr("scintille_pipelines.maintenance.referenced_keys", gone)
+    with pytest.raises(FileNotFoundError):
+        run(lake_orphan_inventory, lake=lake, r2=LocalR2())
 
 
 def test_orphan_check_lists_only_unreferenced_files(

@@ -27,6 +27,7 @@ SETTLE = timedelta(days=1)
 WINDOW_DAYS = 7
 # R2 applies lifecycle rules within about a day.
 SAMPLE = 20
+ATTEMPTS = 3
 
 
 def partition_file_stats(table: Table) -> pl.DataFrame:
@@ -112,6 +113,22 @@ def lake_file_sizes(lake: LakeResource) -> AssetCheckResult:
     )
 
 
+def _orphans(
+    table: Table, store: ObjectStore, now: datetime, min_age: timedelta
+) -> list[StoredObject]:
+    """Reads the table again when snapshot expiration removes a file under the inventory."""
+    attempt = 1
+    while True:
+        table.refresh()
+        listed = list(list_objects(store, object_key(table.location()) + "/"))
+        try:
+            return orphan_inventory(listed, referenced_keys(table), now, min_age)
+        except FileNotFoundError:
+            if attempt == ATTEMPTS:
+                raise
+            attempt += 1
+
+
 @asset_check(
     asset=checks.SILVER.key,
     description="Weekly inventory of unreferenced files under each table; nothing is deleted.",
@@ -120,12 +137,8 @@ def lake_orphan_inventory(lake: LakeResource, r2: R2Resource) -> AssetCheckResul
     policy = MaintenancePolicy.from_env()
     store = r2.store()
     now = checks.clock()
-    orphans: dict[str, list[StoredObject]] = {}
-    for name, table in _tables(lake).items():
-        listed = list_objects(store, object_key(table.location()) + "/")
-        orphans[name] = orphan_inventory(
-            listed, referenced_keys(table), now, timedelta(days=policy.orphan_min_age_days)
-        )
+    min_age = timedelta(days=policy.orphan_min_age_days)
+    orphans = {name: _orphans(table, store, now, min_age) for name, table in _tables(lake).items()}
     found = [o for objects in orphans.values() for o in objects]
     return AssetCheckResult(
         passed=not found,

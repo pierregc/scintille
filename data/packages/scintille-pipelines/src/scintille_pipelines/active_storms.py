@@ -98,8 +98,15 @@ def hull_ring(wkt: str) -> list[list[float]]:
     return ring
 
 
+def _wrap(lon: float) -> float:
+    return (lon + 180) % 360 - 180
+
+
 def _polygon(ring: list[list[float]], lon0: float) -> Polygon:
-    return Polygon([((lon - lon0 + 180) % 360 - 180, lat) for lon, lat in ring])
+    """The ring in degrees east of `lon0`, unwrapped from its first point so it never splits."""
+    first = ring[0][0]
+    west = _wrap(first - lon0)
+    return Polygon([(west + _wrap(lon - first), lat) for lon, lat in ring])
 
 
 def slices(flashes: pl.DataFrame) -> pl.DataFrame:
