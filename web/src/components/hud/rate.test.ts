@@ -60,7 +60,13 @@ describe('excludedRate', () => {
 		}) as LiveManifest;
 
 	it('averages the last minute of chunks', () => {
-		expect(excludedRate(manifest([9000, 300, 600, 900]))).toBeCloseTo(20);
+		expect(excludedRate(manifest([9000, 300, 600, 900]), 60_000)).toBeCloseTo(20);
+	});
+
+	it('spreads an MTG LI file over its 10 minutes', () => {
+		const counts = Array<number>(30).fill(200);
+		counts[29] = 800;
+		expect(excludedRate(manifest(counts))).toBeCloseTo(1);
 	});
 
 	it('is unknown without counts', () => {

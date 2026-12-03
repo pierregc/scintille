@@ -51,7 +51,8 @@ describe('statusView', () => {
 		const raw = nth(m.sources, 1);
 		expect(west.label).toBe('GLM West');
 		expect(west.flashesPerMinute).toEqual(raw.flashes_per_minute);
-		expect(west.lastMinute).toBe(raw.flashes_per_minute.at(-2));
+		const complete = raw.flashes_per_minute.slice(0, -1);
+		expect(west.perMinute).toBe(Math.round(complete.reduce((a, b) => a + b, 0) / complete.length));
 		expect(west.latencyP95.text).toBe(`${Math.round(raw.latency_p95_seconds ?? NaN)} s`);
 		expect(west.completeness).toEqual({ text: '93.3 %', verdict: 'missed', target: '≥ 99 %' });
 		expect(west.errorBudget).toEqual({ text: '61 %', spent: false });
@@ -79,6 +80,12 @@ describe('statusView', () => {
 			advisory: { text: '7 h ago', verdict: 'met', target: '< 12 h' },
 			measured: { text: '1 h ago', verdict: 'met', target: '< 2 h' },
 		});
+	});
+
+	it('averages a source that arrives in bursts', () => {
+		const m = fixture();
+		nth(m.sources, 2).flashes_per_minute = [...Array<number>(9).fill(0), 6000, ...Array<number>(10).fill(0), 50];
+		expect(nth(statusView(m, T, T).sources, 2).perMinute).toBe(300);
 	});
 
 	it('flags an advisory cycle that did not come', () => {
@@ -173,7 +180,7 @@ describe('statusView', () => {
 			error_budget_remaining: null,
 		});
 		const s = nth(statusView(m, T, T).sources, 0);
-		expect([s.lastMinute, s.latencyP50, s.latencyP95.verdict, s.completeness.text, s.lastFile]).toEqual([
+		expect([s.perMinute, s.latencyP50, s.latencyP95.verdict, s.completeness.text, s.lastFile]).toEqual([
 			null,
 			'—',
 			'unknown',

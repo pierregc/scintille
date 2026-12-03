@@ -75,8 +75,8 @@ function chart(s: SourceView, max: number): HTMLElement {
 	const axis = el('figcaption', 'axis');
 	axis.append(el('span', '', '−60 min'), el('span', '', `max ${formatCount(max)} / min`), el('span', '', 'now'));
 	const peak = Math.max(0, ...s.flashesPerMinute);
-	const last = s.lastMinute === null ? 'no data' : formatCount(s.lastMinute);
-	const summary = el('p', 'sr-only', `Last minute ${last}, peak ${formatCount(peak)} flashes per minute over the last hour.`);
+	const mean = s.perMinute === null ? 'no data' : formatCount(s.perMinute);
+	const summary = el('p', 'sr-only', `Average ${mean}, peak ${formatCount(peak)} flashes per minute over the last hour.`);
 	figure.append(plot, tip, axis, summary);
 
 	const move = (clientX: number) => {
@@ -109,7 +109,7 @@ function sourceBlock(s: SourceView, max: number): HTMLElement {
 	const block = el('section', 'source');
 	const head = el('header');
 	head.append(el('h2', '', s.label));
-	head.append(el('span', 'rate', s.lastMinute === null ? '—' : `${formatCount(s.lastMinute)} flashes / min`));
+	head.append(el('span', 'rate', s.perMinute === null ? '—' : `${formatCount(s.perMinute)} flashes / min`));
 	const dl = el('dl');
 	dl.append(
 		row('Latency p50', s.latencyP50),
