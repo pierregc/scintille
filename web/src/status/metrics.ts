@@ -55,8 +55,8 @@ export interface SourceView {
 	label: string;
 	seriesStartMs: number;
 	flashesPerMinute: number[];
-	/** Flashes in the last complete minute; null without one. */
-	lastMinute: number | null;
+	/** Mean over the complete minutes of the hour, since MTG LI ships one file every 10 min; null without one. */
+	perMinute: number | null;
 	latencyP50: string;
 	latencyP95: Measure;
 	completeness: Measure;
@@ -112,6 +112,11 @@ export function formatBytes(n: number | null): string {
 		i += 1;
 	}
 	return `${i === 0 ? v : v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)} ${units[i]}`;
+}
+
+function meanPerMinute(series: number[]): number | null {
+	const complete = series.slice(0, -1);
+	return complete.length ? Math.round(complete.reduce((a, b) => a + b, 0) / complete.length) : null;
 }
 
 /** Age of a measurement made `at`, against a freshness target. */
@@ -208,7 +213,7 @@ export function statusView(
 			label: SOURCE_LABELS[s.source] ?? s.source,
 			seriesStartMs: Date.parse(s.series_start),
 			flashesPerMinute: s.flashes_per_minute,
-			lastMinute: s.flashes_per_minute.at(-2) ?? null,
+			perMinute: meanPerMinute(s.flashes_per_minute),
 			latencyP50: s.latency_p50_seconds === null ? dash : `${Math.round(s.latency_p50_seconds)} s`,
 			latencyP95: {
 				text: s.latency_p95_seconds === null ? dash : `${Math.round(s.latency_p95_seconds)} s`,

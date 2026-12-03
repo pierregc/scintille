@@ -29,9 +29,9 @@ export function flashRate(ring: FlashRing, delays: SourceDelays, now: number, wi
 
 /**
  * Flashes per second left out because another satellite owns their point, averaged over the chunks of
- * the last `windowMs` of the manifest. Null when a chunk has no received count.
+ * the last `windowMs` of the manifest, one MTG LI file. Null when a chunk has no received count.
  */
-export function excludedRate(manifest: LiveManifest | null, windowMs = 60_000): number | null {
+export function excludedRate(manifest: LiveManifest | null, windowMs = 600_000): number | null {
 	const chunks = manifest?.chunks ?? [];
 	if (!chunks.length) return null;
 	const from = Date.parse(chunks[chunks.length - 1].end) - windowMs;
