@@ -19,7 +19,7 @@ from scintille_lake.migrate import migrate, sync_table
 from scintille_lake.tables import FLASHES, INGEST_LOG
 from scintille_pipelines.active_lake import ACTIVE_PATH, Lake, SilverCache, read_spool
 from scintille_pipelines.active_service import ActiveService
-from scintille_pipelines.active_storms import ActiveFeed, CatalogState, Update
+from scintille_pipelines.active_storms import ActiveFeed, CatalogState, Update, _polygon
 from scintille_pipelines.clustering import KM_PER_DEGREE
 from scintille_pipelines.hotspots import (
     HotspotRule,
@@ -275,6 +275,14 @@ def test_a_restart_behind_its_own_hours_replaces_by_overlap() -> None:
     assert ended(snapshot)[old] == ("replaced", new)
     assert snapshot.cells[0].previous_ids == [old]
     assert snapshot.cells[0].level >= last.cells[0].level
+
+
+def test_a_storm_on_the_far_side_of_the_globe_never_overlaps() -> None:
+    near = _polygon([[-1, 2], [1, 2], [1, 4], [-1, 4], [-1, 2]], 0)
+    far = _polygon([[179, 2], [-179, 2], [-179, 4], [179, 4], [179, 2]], 0)
+    assert far.is_valid and not near.intersects(far)
+    across = _polygon([[179, 2], [-179, 2], [-179, 4], [179, 4], [179, 2]], 180)
+    assert across.bounds == (-1, 2, 1, 4)
 
 
 def test_the_same_inputs_give_the_same_snapshots() -> None:
