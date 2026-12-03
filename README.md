@@ -40,8 +40,7 @@ Behind the globe runs a small lakehouse, fed around the clock by geostationary s
 - **Operations**: Terraform for Cloudflare, Docker Compose on one VPS, deploys that roll back on
   failure, and a public [status page](https://scintille.app/status/) fed by live metrics.
 
-The full picture is in [architecture](docs/architecture.md) and on the
-[methodology page](https://scintille.app/methodology/).
+The full picture is in [architecture](docs/architecture.md).
 
 ## Stack
 

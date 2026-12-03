@@ -9,7 +9,7 @@ import { breadcrumbs, website } from '../seo/jsonld';
 
 <BaseLayout
 	title="Methodology · Scintille"
-	description="How Scintille gets lightning from orbit to the globe: sources, live pipeline, Iceberg lakehouse, storm catalog, stack and limits."
+	description="Where the lightning on Scintille comes from, how late it plays and what is measured or styled."
 	jsonLd={[
 		website(),
 		breadcrumbs([
@@ -23,104 +23,12 @@ import { breadcrumbs, website } from '../seo/jsonld';
 		<h1>Methodology</h1>
 		<p class="lead">Lightning seen from orbit, on the globe minutes later.</p>
 
-		<h2 id="pipeline">Pipeline</h2>
-		<div class="flow">
-			<section>
-				<h3>Live · seconds</h3>
-				<ol>
-					<li><b>Satellites</b>GLM file every 20 s, LI every 10 min</li>
-					<li><b>ingest-live</b>Polls, parses, dedupes</li>
-					<li><b>Live feed</b>20 s chunks on R2, last hour</li>
-					<li><b>Globe</b>Plays 70 s behind real time</li>
-				</ol>
-			</section>
-			<section>
-				<h3>Lake · minutes to hours</h3>
-				<ol>
-					<li><b>Spool</b>Each batch on disk first</li>
-					<li><b>lake-writer</b>Iceberg commit every 5 min</li>
-					<li><b>Dagster</b>Gold tables and storms, hourly</li>
-					<li><b>Replays</b>Storm catalog on R2</li>
-				</ol>
-			</section>
-		</div>
-
-		<h2 id="sources">Sources</h2>
-		<ul>
-			<li>NOAA GOES-East and GOES-West lightning mappers (GLM): the Americas. Listed every 2 s on AWS open data.</li>
-			<li>EUMETSAT MTG Lightning Imager (LI): Europe, Africa, the Atlantic. Checked every 30 s on the EUMETSAT Data Store.</li>
-			<li>Tropical cyclones: NOAA advisories from NHC, CPHC and JTWC, every 6 h, about 3 h after their time.</li>
-			<li>Clouds: hourly composite of GOES, Himawari and MTG full disks, gaps filled by NOAA GMGSI, about 1 km, 0.5 km by day around strong storms. Cloud-top heights come from the infrared and the GFS temperature profile.</li>
-			<li>Wind, off by default: hourly NOAA GFS model forecast at 0.5°, near the ground or at the jet stream. A forecast, not an observation.</li>
+		<ul class="points">
+			<li><b>Sources</b>NOAA GLM for the Americas, EUMETSAT MTG LI for Europe and Africa. Shaded areas, such as East Asia and Australia, have no feed yet.</li>
+			<li><b>Delay</b>The Americas play 70 s behind real time, Europe and Africa 12 min.</li>
+			<li><b>Limits</b>Satellites miss some flashes. Bolt shapes and cloud texture are styled, not measured.</li>
 		</ul>
-		<p>Where two satellites overlap, the one with the better view draws the flash.</p>
-
-		<h2 id="delay">Near real time</h2>
-		<ul>
-			<li>A GLM file lands about 20 s after the flash; the feed publishes about every 20 s.</li>
-			<li>The globe plays 70 s behind, so flashes are loaded before they are due.</li>
-			<li>LI ships 10 minute files: Europe and Africa play 12 min behind.</li>
-		</ul>
-		<p>Live delay per satellite is on the <a href="/status/">status page</a>.</p>
-
-		<h2 id="lakehouse">Lakehouse</h2>
-		<ul>
-			<li>Apache Iceberg tables on Cloudflare R2, behind R2 Data Catalog.</li>
-			<li>Bronze: one row per satellite file. Silver: one row per flash, by day and source. Gold: hourly stats and storms.</li>
-			<li>The live feed never waits for the lake: a catalog outage only grows the spool.</li>
-			<li>Idempotent: flash ids hash their source file, so a replay writes nothing twice.</li>
-			<li>Backfills rebuild a whole day from the upstream archives.</li>
-			<li>Blocking quality checks on every gold table.</li>
-		</ul>
-
-		<h2 id="storms">Storm catalog</h2>
-		<ol class="steps">
-			<li>Flashes within 10 km and 10 min cluster into cells (ST-DBSCAN), stuck pixels removed.</li>
-			<li>Cells link hour to hour into storms, with splits and merges.</li>
-			<li>A level from flash count and peak rate, Light to Exceptional.</li>
-			<li>A place name, looked up offline: "Ajaccio, Corsica, France".</li>
-			<li>Strong storms and above are published with their replay.</li>
-		</ol>
-		<p>Runs every hour: a storm can be replayed within about 80 min. Storms active now refresh every 5 min.</p>
-
-		<h2 id="stack">Stack</h2>
-		<ul class="stack">
-			<li><b>Ingest</b>Python, asyncio</li>
-			<li><b>Lake</b>Iceberg, PyIceberg, DuckDB SQL</li>
-			<li><b>Orchestration</b>Dagster, Postgres</li>
-			<li><b>Runtime</b>Docker Compose on one VPS</li>
-			<li><b>Edge</b>Cloudflare R2 and Workers, Astro</li>
-			<li><b>Globe</b>Three.js, WebGL</li>
-			<li><b>Infra</b>Terraform, GitHub Actions</li>
-		</ul>
-
-		<h2 id="storage">Storage</h2>
-		<p>Sized for the R2 free tier: 10 GB and a million writes a month.</p>
-		<ul>
-			<li>Live feed: last hour.</li>
-			<li>Flashes: 21 days.</li>
-			<li>Storm replays: 60 days. Storm summaries and gold tables: kept.</li>
-			<li>Cloud frames: 30 days, their 1 km detail one day.</li>
-		</ul>
-
-		<h2 id="coverage">Coverage</h2>
-		<p>
-			Asia, Oceania and the poles have no lightning feed yet and are shaded. Over Asia and Oceania, soft glows mark
-			storm tops colder than 215 K in Himawari's hourly infrared: storms, not flashes, and many over the ocean have
-			none. Detection also weakens towards the edge of each view. An empty region is not a region without lightning.
-		</p>
-
-		<h2 id="limits">Limits</h2>
-		<ul>
-			<li>Satellites miss some flashes.</li>
-			<li>Brightness ranks each flash within its satellite: GLM and LI measure light differently.</li>
-			<li>A faulty detector pixel can flash in place.</li>
-			<li>Clouds are hourly and lag the lightning.</li>
-			<li>A cyclone's ring sits where the storm was when the clouds were seen: between two advisories, or up to 12 h past the last one along its heading. It spans the 34 kt winds. Its arms are a sign, not data.</li>
-			<li>Lightning close up is partly drawn: satellites see the light a flash casts on the cloud, not its channel, and classify nothing. Each flash gets one of seven looks from a fixed seed (cloud-to-ground 30 %, within the observed 15 to 40 %), a procedural channel inside its observed footprint, and strokes timed like real ones within its observed duration. Styled against physics: cloud-to-ground channels drawn 1.5 times as tall, leaders slowed to 150 ms, 250 ms for bolts from the blue (real: 20 to 40 ms), channels keeping 30 % of their light through clouds and over sunlit clouds. Each flash lights the cloud over its footprint at its observed energy; at high replay speeds a seeded sample shows its channel and sound, a rendering budget, not a classification. Every bound is in the <a href="https://github.com/pierregc/scintille/blob/main/docs/flash-profile.md">flash profile</a>.</li>
-			<li>Close up, cloud thickness, texture and transparency are styled within stated bounds: satellites only see where clouds are and how high their tops reach. Dense clouds are drawn 95 % opaque but dim lightning only as much as 80 % would; slopes are drawn 3 to 7 times steeper, lit by a sun at most 45° high; edges are sharpened, the mean cover kept. Heights are not exaggerated, and where none is published clouds stay flat.</li>
-			<li>The ground is a composite: 2004 by day, 2016 city lights by night.</li>
-		</ul>
+		<p class="more"><a href="/status/">Status</a> · <a href="https://github.com/pierregc/scintille/tree/main/docs">Details</a></p>
 
 		<h2 id="credits">Credits</h2>
 		<p class="credits">
@@ -178,75 +86,26 @@ import { breadcrumbs, website } from '../seo/jsonld';
 		letter-spacing: 0.24em;
 		text-transform: uppercase;
 	}
-	p,
-	ul,
-	ol {
+	p {
 		margin: 0 0 10px;
 	}
-	ul,
-	.steps {
-		padding-left: 14px;
-	}
-	.steps li::marker {
-		color: var(--dim);
-		font: 300 11px/1 var(--mono);
-	}
-	a {
-		color: var(--ink);
-		text-decoration-color: var(--hair);
-		text-underline-offset: 4px;
-	}
-	.flow {
+	.points {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 24px;
-	}
-	.flow h3 {
-		margin: 0 0 12px;
-		color: var(--dim);
-		font: 300 9.5px/1 var(--mono);
-		letter-spacing: 0.14em;
-	}
-	.flow ol {
+		gap: 22px;
+		margin: 48px 0 22px;
 		padding: 0;
 		list-style: none;
 	}
-	.flow li {
-		position: relative;
-		padding: 0 0 18px 16px;
-		border-left: 1px solid var(--hair);
-		font-size: 13px;
-		line-height: 1.5;
-	}
-	.flow li:last-child {
-		padding-bottom: 0;
-		border-left-color: transparent;
-	}
-	.flow li::before {
-		position: absolute;
-		top: 6px;
-		left: -3px;
-		width: 5px;
-		height: 5px;
-		border-radius: 50%;
-		content: '';
-		background: var(--soft);
-	}
-	.flow b,
-	.stack b {
+	.points b {
 		display: block;
 		color: var(--ink);
 		font: 300 11px/1.6 var(--mono);
 		letter-spacing: 0.06em;
 	}
-	.stack {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-		gap: 14px 24px;
-		padding: 0;
-		list-style: none;
-		font-size: 13px;
-		line-height: 1.5;
+	a {
+		color: var(--ink);
+		text-decoration-color: var(--hair);
+		text-underline-offset: 4px;
 	}
 	.credits {
 		color: var(--dim);
@@ -255,10 +114,5 @@ import { breadcrumbs, website } from '../seo/jsonld';
 	:focus-visible {
 		outline: 1px solid var(--soft);
 		outline-offset: 5px;
-	}
-	@media (max-width: 420px) {
-		.flow {
-			grid-template-columns: 1fr;
-		}
 	}
 </style>

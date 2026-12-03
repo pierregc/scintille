@@ -9,7 +9,7 @@ Lightning data comes from geostationary lightning imagers, which detect the opti
 - NOAA GOES Geostationary Lightning Mapper (GLM), on the GOES-East and GOES-West satellites, covering the Americas and the surrounding oceans.
 - EUMETSAT Meteosat Third Generation (MTG) Lightning Imager, covering Europe, Africa and most of the Atlantic Ocean.
 
-Asia, Oceania and the poles have no lightning feed yet and are shaded. Over Asia and Oceania, soft glows mark storm tops colder than 215 K in Himawari's hourly infrared: storms, not flashes, and many over the ocean have none. An empty region is not a region without lightning.
+East and Southeast Asia, Australia and the poles have no lightning feed yet and are shaded. Over Asia and Oceania, soft glows mark storm tops colder than 215 K in Himawari's hourly infrared: storms, not flashes, and many over the ocean have none. An empty region is not a region without lightning.
 
 What you can do on the globe:
 
@@ -24,7 +24,7 @@ Update cadence: the live feed publishes about every 20 seconds, clouds and storm
 
 - [Home](https://scintille.app/): the live lightning globe.
 - [Status](https://scintille.app/status/): live health of the feed (throughput, latency, completeness, freshness, lakehouse and storms).
-- [Methodology](https://scintille.app/methodology/): sources, live pipeline, lakehouse, storm catalog, stack, storage, coverage, limits and credits.
+- [Methodology](https://scintille.app/methodology/): sources, delay, limits and credits.
 - [Privacy](https://scintille.app/privacy/): what the site collects (no cookies, anonymous visit counts).
 
 ## Data sources
