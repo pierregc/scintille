@@ -1,6 +1,6 @@
 ---
 import Analytics from '../analytics/Analytics.astro';
-import { type JsonLd, serialize } from '../seo/jsonld';
+import { AUTHOR_NAME, type JsonLd, serialize } from '../seo/jsonld';
 
 interface Props {
 	title: string;
@@ -37,6 +37,7 @@ const imageUrl = new URL(image, Astro.site).href;
 		<meta name="viewport" content="width=device-width" />
 		<title>{title}</title>
 		<meta name="description" content={description} />
+		<meta name="author" content={AUTHOR_NAME} />
 		<link rel="canonical" href={canonicalUrl} />
 		{noindex && <meta name="robots" content="noindex" />}
 

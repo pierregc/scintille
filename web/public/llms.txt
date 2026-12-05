@@ -2,7 +2,7 @@
 
 > Scintille is a cinematic 3D globe showing lightning across the planet in near real time, built on open satellite data. Flash brightness reflects the optical energy measured by the satellite, coverage gaps are shown rather than hidden, and every data source is attributed.
 
-Scintille is live and public at https://scintille.app.
+Scintille is live and public at https://scintille.app. It is made by Pierre Gunet-Caplain (https://github.com/pierregc).
 
 Lightning data comes from geostationary lightning imagers, which detect the optical pulses of lightning flashes from orbit, day and night:
 

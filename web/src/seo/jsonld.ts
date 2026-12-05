@@ -4,6 +4,10 @@ export type JsonLd = Record<string, unknown>;
 export const SITE_URL = 'https://scintille.app/';
 const CONTEXT = 'https://schema.org';
 
+export const AUTHOR_NAME = 'Pierre Gunet-Caplain';
+const AUTHOR_URL = 'https://github.com/pierregc';
+const AUTHOR: JsonLd = { '@type': 'Person', name: AUTHOR_NAME, url: AUTHOR_URL, sameAs: [AUTHOR_URL] };
+
 const SOURCES = [
 	{
 		name: 'NOAA GOES Geostationary Lightning Mapper (GLM) L2 LCFA',
@@ -25,6 +29,7 @@ export function website(): JsonLd {
 		url: SITE_URL,
 		description: 'Lightning across the planet, in near real time, on a globe seen from orbit.',
 		inLanguage: 'en',
+		author: AUTHOR,
 	};
 }
 
@@ -43,7 +48,7 @@ export function liveDataset(): JsonLd {
 			'@type': 'Place',
 			name: 'Americas, Europe, Africa and the Atlantic Ocean (GOES-East, GOES-West and MTG fields of view)',
 		},
-		creator: { '@type': 'Organization', name: 'Scintille', url: SITE_URL },
+		creator: AUTHOR,
 		isBasedOn: SOURCES.map((s) => ({ '@type': 'Dataset', name: s.name, url: s.url })),
 		creditText: SOURCES.map((s) => s.creditText).join('. '),
 		distribution: [
@@ -97,7 +102,7 @@ export function stormArticle(storm: StormArticle): JsonLd {
 		mainEntityOfPage: url,
 		datePublished: storm.end,
 		image: storm.image ? new URL(storm.image, SITE_URL).href : undefined,
-		author: { '@type': 'Organization', name: 'Scintille', url: SITE_URL },
+		author: AUTHOR,
 		about: {
 			'@type': 'Event',
 			name: storm.headline,
