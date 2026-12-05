@@ -3,7 +3,12 @@ import { breadcrumbs, liveDataset, serialize, stormArticle, website } from './js
 
 describe('JSON-LD', () => {
 	it('describes the site', () => {
-		expect(website()).toMatchObject({ '@type': 'WebSite', name: 'Scintille', url: 'https://scintille.app/' });
+		expect(website()).toMatchObject({
+			'@type': 'WebSite',
+			name: 'Scintille',
+			url: 'https://scintille.app/',
+			author: { '@type': 'Person', name: 'Pierre Gunet-Caplain', sameAs: ['https://github.com/pierregc'] },
+		});
 	});
 
 	it('describes the live dataset with its sources and credits', () => {
