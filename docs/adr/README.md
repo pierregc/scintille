@@ -70,3 +70,4 @@ What becomes easier, what becomes harder, what we must watch.
 | [0038](0038-asia-oceania-storm-tops.md) | Storms over Asia and Oceania from cold cloud tops | accepted |
 | [0039](0039-wind-layer.md) | Wind from the clouds service, two looks | accepted |
 | [0040](0040-tropical-cyclones.md) | Tropical cyclones from NCEP TC vitals | accepted |
+| [0042](0042-map-mode.md) | Map mode: MapLibre on OpenFreeMap tiles under the globe scene | proposed |

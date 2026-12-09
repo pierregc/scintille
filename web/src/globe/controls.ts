@@ -24,6 +24,29 @@ const EXIT_DURATION_MS = 900;
 /** Pixels two fingers travel before the gesture is read as a tilt or a pinch. */
 const TOUCH_SLOP = 10;
 
+export const WHEEL = {
+	/** Pixels one mouse wheel notch scrolls in Chromium on Windows and Linux. */
+	notchPx: 100,
+	/** Pixels one wheel notch scrolls in Safari and Chromium on macOS; their deltas are whole multiples of it. */
+	macTickPx: 4.000244140625,
+	lineMode: 100 / 3,
+	/** Most notches one event may count, so an accelerated spin does not leap. */
+	maxNotches: 3,
+	/** Distance factor per notch in the globe view, as OrbitControls zooms. */
+	globeScale: 0.95,
+};
+
+/** Wheel delta in pixels of a Windows or Linux mouse, whatever the browser and device report. */
+export function wheelPixels({ deltaY, deltaMode, ctrlKey }: Pick<WheelEvent, 'deltaY' | 'deltaMode' | 'ctrlKey'>): number {
+	// A trackpad pinch comes as small wheel deltas with Ctrl held.
+	let pixels = ctrlKey ? deltaY * 10 : deltaY;
+	if (deltaMode === 1) pixels *= WHEEL.lineMode;
+	else if (deltaMode === 2) pixels *= WHEEL.notchPx * WHEEL.maxNotches;
+	else if (deltaY !== 0 && deltaY % WHEEL.macTickPx === 0) pixels = (pixels / WHEEL.macTickPx) * WHEEL.notchPx;
+	const most = WHEEL.notchPx * WHEEL.maxNotches;
+	return Math.max(-most, Math.min(most, pixels));
+}
+
 export interface GlobeControls {
 	/** Call after the camera aspect changed. */
 	resize(): void;
@@ -81,6 +104,7 @@ export function createGlobeControls(
 	let limits: ZoomLimits | undefined;
 	let previousTime: number | undefined;
 	let held = false;
+	let leaving: CameraPose | undefined;
 
 	const applyRoll = () => {
 		if (!roll) return;
@@ -135,6 +159,7 @@ export function createGlobeControls(
 		if (!flight) return;
 		const { done } = flight;
 		flight = undefined;
+		leaving = undefined;
 		if (controls.target.lengthSq() > 0) {
 			const pose = currentPose();
 			pose.target.setLength(radius);
@@ -159,7 +184,9 @@ export function createGlobeControls(
 		const distance = Math.min(Math.max(camera.position.length(), limits?.min ?? 0), limits?.max ?? Infinity);
 		const position = view.normal.clone().multiplyScalar(distance);
 		const target = new Vector3();
-		void startFlight({ position, target, quaternion: lookRotation(position, target, view.heading) }, EXIT_DURATION_MS);
+		const to = { position, target, quaternion: lookRotation(position, target, view.heading) };
+		void startFlight(to, EXIT_DURATION_MS);
+		leaving = to;
 	};
 	const exitRange = () => (limits ? limits.min - radius : radius);
 
@@ -247,7 +274,7 @@ export function createGlobeControls(
 		if (!surface || gesture === 'globe') return;
 		if (gesture === 'tilt') setSurface(tiltSurface(surface, dx, dy));
 		else if (gesture === 'pan') setSurface(panSurface(surface, dx, dy, radius, camera.fov, element.clientHeight || 1));
-		else if (gesture === 'pinch') zoom(-(spread() - spreadBefore) * 2);
+		else if (gesture === 'pinch') zoom(-(spread() - spreadBefore) * 1.5);
 	};
 
 	const onPointerUp = (event: PointerEvent) => {
@@ -272,15 +299,36 @@ export function createGlobeControls(
 		else setSurface(view);
 	};
 
+	/** Zooms the globe view; zooming in past its closest distance carries on into the view straight down. */
+	const zoomGlobe = (pixels: number) => {
+		const min = limits?.min ?? controls.minDistance;
+		const max = limits?.max ?? controls.maxDistance;
+		const distance = camera.position.length();
+		const next = distance * WHEEL.globeScale ** (-pixels / WHEEL.notchPx);
+		if (pixels < 0 && distance <= min * (1 + 1e-6)) {
+			enterSurface();
+			zoom(pixels);
+			return;
+		}
+		placeCamera(camera.position.clone().normalize(), Math.min(Math.max(next, min), max));
+	};
+
 	const onWheel = (event: WheelEvent) => {
 		userInput();
+		// Wheeling on while easing back to the globe lands there at once, instead of restarting from the surface.
+		if (leaving) {
+			applyPose(leaving);
+			endFlight(true);
+		}
 		endFlight(false);
-		if (!surface) return;
 		event.preventDefault();
+		event.stopImmediatePropagation();
 		if (flight) return;
 		idle.start(now());
 		idle.end(now());
-		zoom(event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY);
+		const pixels = wheelPixels(event);
+		if (surface) zoom(pixels);
+		else zoomGlobe(pixels);
 	};
 	const onContextMenu = (event: Event) => event.preventDefault();
 
@@ -288,7 +336,8 @@ export function createGlobeControls(
 	element.addEventListener('pointermove', onPointerMove);
 	element.addEventListener('pointerup', onPointerUp);
 	element.addEventListener('pointercancel', onPointerUp);
-	element.addEventListener('wheel', onWheel, { passive: false });
+	// Before OrbitControls' own listener, which this one stops.
+	element.addEventListener('wheel', onWheel, { passive: false, capture: true });
 	element.addEventListener('contextmenu', onContextMenu);
 
 	const direction = latLonToVector(DEFAULT_VIEW.lat, DEFAULT_VIEW.lon);
@@ -397,7 +446,7 @@ export function createGlobeControls(
 			element.removeEventListener('pointermove', onPointerMove);
 			element.removeEventListener('pointerup', onPointerUp);
 			element.removeEventListener('pointercancel', onPointerUp);
-			element.removeEventListener('wheel', onWheel);
+			element.removeEventListener('wheel', onWheel, { capture: true });
 			element.removeEventListener('contextmenu', onContextMenu);
 			controls.dispose();
 		},

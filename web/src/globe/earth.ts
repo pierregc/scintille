@@ -72,6 +72,7 @@ export function createEarth(renderer: WebGLRenderer, radius = 1, tier: TextureTi
 			coverageMap: { value: noGaps },
 			coverageShade: { value: 1 },
 			coverageStorms: { value: 0 },
+			photoShown: { value: 1 },
 		},
 	});
 	const mesh = new Mesh(geometry, material);
