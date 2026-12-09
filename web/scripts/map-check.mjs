@@ -1,4 +1,4 @@
-// Map mode prototype (#507): measures how far the map drifts from the scene at a set of poses, with captures.
+// Map mode (ADR 0042): measures how far the map drifts from the scene at a set of poses, with captures.
 // Usage (from web/, against a dev server on the fixtures): node scripts/map-check.mjs --out <dir> [--base http://localhost:4321]
 //   [--map grid|1] [--now <ISO>]; --now is the wall time the page believes, inside the fixture hour by default.
 import { mkdir } from 'node:fs/promises';
@@ -51,7 +51,10 @@ await page.addInitScript((now) => {
 }, o.now);
 await page.addInitScript(() => window.addEventListener('globe:ready', (event) => { window.__app = event.detail; }));
 await page.goto(`${o.base}/?map=${o.map}&quality=medium`);
-await page.waitForFunction(() => typeof window.__app?.map?.mismatch() === 'number', null, { timeout: 60000 });
+await page.waitForFunction(() => window.__app?.map, null, { timeout: 60000 });
+// MapLibre loads as the camera comes close.
+await page.evaluate((view) => window.__app.map.place(view), POSES.find((pose) => pose.name === '400km'));
+await page.waitForFunction(() => typeof window.__app.map.mismatch() === 'number', null, { timeout: 60000 });
 for (const pose of POSES) {
 	await page.evaluate((view) => window.__app.map.place(view), pose);
 	await page.waitForTimeout(Number(o.settle));
