@@ -14,7 +14,7 @@ imagery but left room for an information layer of its own. Infrastructure must s
 The maintainer chose the direction on 2026-11-27 (#507): MapLibre GL JS in globe projection under
 the Three.js scene, vector tiles from the OpenFreeMap public instance (OpenMapTiles schema), a dark
 style of our own, loaded only when the map opens. PR #514 prototypes it, on by default in PR previews and behind `?map=1` in development
-(never in production, Shift+M back to the globe).
+(Shift+M back to the globe). The map then goes to production, on by default, `?map=0` to turn it off.
 
 ## Options
 
@@ -89,8 +89,8 @@ funded by donations.
 1. **Renderer.** MapLibre GL JS in globe projection, on a canvas of its own under the Three.js
    canvas. The scene camera stays the only one the visitor moves; the map follows it each frame.
    Over the map the scene draws only light (flashes, bloom, stars, cyclone marks) and is screened
-   onto it. This amends ADR 0002: a second renderer, for the map only, loaded only when the map
-   opens.
+   onto it. This amends ADR 0002: a second renderer, for the map only, loaded the first time the
+   camera comes within 3,000 km of the ground.
 2. **Tiles.** The OpenFreeMap public instance, OpenMapTiles schema, with our dark style (water,
    borders, roads, place names). Attribution always shown. No self hosted copy while R2 has no room.
 3. **Floor and switch.** Below 500 km the map opens by itself, in a 0.7 s cross fade, and the

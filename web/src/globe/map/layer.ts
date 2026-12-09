@@ -1,6 +1,6 @@
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import 'maplibre-gl/dist/maplibre-gl.css';
+import cssUrl from 'maplibre-gl/dist/maplibre-gl.css?url';
 import { type PerspectiveCamera, Vector2 } from 'three';
 import { surfacePoint } from '../coverage/label';
 import { mapCamera } from './camera';
@@ -21,6 +21,19 @@ interface Options {
 	/** Offline grid instead of the tile host. */
 	grid: boolean;
 	onError(error: unknown): void;
+}
+
+/** MapLibre's stylesheet, linked with the map rather than with every page. */
+export function loadMapStylesheet(): Promise<void> {
+	if (document.querySelector(`link[href="${cssUrl}"]`)) return Promise.resolve();
+	return new Promise((resolve, reject) => {
+		const link = document.createElement('link');
+		link.rel = 'stylesheet';
+		link.href = cssUrl;
+		link.onload = () => resolve();
+		link.onerror = () => reject(new Error(`map stylesheet ${cssUrl}`));
+		document.head.append(link);
+	});
 }
 
 /** MapLibre keeps its centre within the Web Mercator latitudes. */
