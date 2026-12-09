@@ -210,7 +210,8 @@
 			canvas.addEventListener('pointermove', (e) => did(reader.move(e.pointerId, e.clientX, e.clientY)), listen);
 			canvas.addEventListener('pointerup', (e) => reader.up(e.pointerId), listen);
 			canvas.addEventListener('pointercancel', (e) => reader.up(e.pointerId), listen);
-			canvas.addEventListener('wheel', () => did('zoom'), listen);
+			// The globe controls stop the wheel event on the canvas: read it on its way down.
+			window.addEventListener('wheel', (e) => e.target === canvas && did('zoom'), { ...listen, capture: true });
 			storms?.addEventListener('toggle', () => did('storms'), listen);
 			travel?.addEventListener('click', () => did('time'), listen);
 			after(START_MS, advance);
