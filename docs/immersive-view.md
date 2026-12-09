@@ -464,10 +464,10 @@ against what physics alone would show, within the bounds of
 
 ## Clouds in relief
 
-Below a camera height of 1,800 km the flat cloud layer gives way to a volume (#312,
+Below a camera height of 1,300 km the flat cloud layer gives way to a volume (#312,
 [ADR 0028](adr/0028-cloud-relief.md), [ADR 0030](adr/0030-bounded-aesthetic-license.md),
 [ADR 0031](adr/0031-cloud-look.md), [ADR 0034](adr/0034-one-cloud-relief.md)); the two crossfade up
-to 2,800 km, the flat layer keeping the cover the volume hands over. At every height, from the whole
+to 1,600 km (#521), the flat layer keeping the cover the volume hands over. At every height, from the whole
 globe to the floor, both are shaded by the same relief light of the broad shapes, drawn at full
 resolution, and the flat layer by the shadows of taller clouds. Where no height is observed, the
 volume draws nothing and the flat layer stays, unshaded, pixel by pixel; it leaves a pixel to the
@@ -491,8 +491,8 @@ captures and the comparison with ISS photographs are in [cloud look](cloud-look.
   Every window adds the relief light of the broad shape, from its dense tops spread over 1.5
   texels, and the sunlit share of each top. A window is baked again when its
   place, frames, tiles or sun change (at most one every other frame); windows fade into each other
-  near their edges. Above the march only the coarse windows are baked, one at a time, and a window
-  moves only once the view has gone 32 of its texels.
+  near their edges. Above the march only the windows the relief light reads are baked, one at a time,
+  and a window moves only once the view has gone 32 of its texels.
 - **March**: half the CSS resolution, a quarter of the pixels per frame, the rest reprojected at the
   depth the march returns; at most 48 crossings per ray (`high`) or 40 (`medium`). Each column
   crossing is integrated in one piece, sunlight falling with depth below the top in closed form, so

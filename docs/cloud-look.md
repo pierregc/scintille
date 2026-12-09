@@ -230,6 +230,22 @@ A wide deck at noon: the large invented lumps are gone.
 Close up: the burnt white is gone and cumulus edges are crisper.
 ![Close up](immersive/relief-qa/close.jpg)
 
+## The volume near the ground only
+
+Review of 2026-12-09 (#521): the crossfade around 2,300 km was the most expensive frame of the site,
+and the volume, marched at half resolution, was softer there than the flat layer under its relief
+light. The volume now starts under a camera height of 1,600 km and is whole at 1,300 km. Seen from
+above the picture is the same. Tilted views between 1,600 and 2,800 km are sharper and flatter, and
+the ground keeps its cloud shadows only where the volume shows.
+
+A view tilted 45° from 1,790 km up, before and after.
+![Volume range](immersive/cloud-look/volume-range.jpg)
+
+Frame cost at 4K on the reference Mac (median, still then panning): 17.1 and 18.5 ms to 14.1 and
+14.2 ms from above at 2,300 km; 15.8 and 17.5 ms to 14.4 and 14.4 ms in the tilted view above. The
+crossfade, now between 1,300 and 1,600 km, costs 17.6 ms where the volume alone cost 16.1; below it
+nothing changes.
+
 ## Bounds and cost
 
 Style bounds (ADR 0030 rule 2) hold at five places, read back from the shader in full precision
