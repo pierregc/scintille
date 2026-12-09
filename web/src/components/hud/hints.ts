@@ -9,7 +9,7 @@ export const isGesture = (step: HintStep): step is Gesture => step === 'turn' ||
 
 export const HINT_TEXT: Record<Gesture, { mouse: string; touch: string }> = {
 	turn: { mouse: 'Drag to turn', touch: 'Drag to turn' },
-	zoom: { mouse: 'Scroll or pinch to zoom', touch: 'Pinch to zoom' },
+	zoom: { mouse: 'Zoom', touch: 'Zoom' },
 	tilt: { mouse: 'Right-drag to tilt', touch: 'Slide two fingers to tilt' },
 };
 
