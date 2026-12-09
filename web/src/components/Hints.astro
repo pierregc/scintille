@@ -1,0 +1,229 @@
+<div class="hint" aria-hidden="true" data-hint>
+	<svg data-for="turn" width="44" height="18" viewBox="0 0 44 18" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+		><circle cx="22" cy="9" r="5.5"></circle><path d="M11 9H2m3.5-3.5L2 9l3.5 3.5M33 9h9m-3.5-3.5L42 9l-3.5 3.5"></path></svg
+	>
+	<svg data-for="zoom" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+		><path d="M13.5 8.5 20 2m-5 0h5v5M8.5 13.5 2 20m0-5v5h5"></path></svg
+	>
+	<svg data-for="tilt" width="44" height="22" viewBox="0 0 44 22" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+		><path d="M3 20q19-13 38 0M22 9V2m-3.5 3.5L22 2l3.5 3.5"></path></svg
+	>
+	<span data-hint-text></span>
+</div>
+
+<style>
+	.hint {
+		position: fixed;
+		bottom: 22svh;
+		left: 50%;
+		display: grid;
+		gap: 14px;
+		justify-items: center;
+		color: rgb(238 242 247 / 0.96);
+		font: 300 13px/1 var(--mono);
+		letter-spacing: 0.24em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		text-shadow: 0 0 3px rgb(4 8 18 / 0.7), 0 0 14px var(--shade);
+		pointer-events: none;
+		opacity: 0;
+		transform: translateX(-50%);
+		transition: opacity 0.7s ease;
+	}
+	/* A soft shade of its own: the hint sits on the globe, sunlit or not. */
+	.hint::before {
+		position: absolute;
+		inset: -56px -72px;
+		z-index: -1;
+		content: '';
+		background: radial-gradient(closest-side, rgb(4 8 18 / 0.62), rgb(4 8 18 / 0.4) 55%, transparent);
+	}
+	.hint[data-on] {
+		opacity: 1;
+	}
+	.hint span {
+		padding-left: 0.24em;
+	}
+	.hint svg {
+		display: none;
+	}
+	.hint[data-step='turn'] [data-for='turn'],
+	.hint[data-step='zoom'] [data-for='zoom'],
+	.hint[data-step='tilt'] [data-for='tilt'] {
+		display: block;
+	}
+	.hint[data-on] [data-for='turn'] {
+		animation: hint-turn 2.6s ease-in-out infinite;
+	}
+	.hint[data-on] [data-for='zoom'] {
+		animation: hint-zoom 2.6s ease-in-out infinite;
+	}
+	.hint[data-on] [data-for='tilt'] {
+		animation: hint-tilt 2.6s ease-in-out infinite;
+	}
+	@keyframes hint-turn {
+		0%,
+		100% {
+			transform: translateX(-7px);
+		}
+		50% {
+			transform: translateX(7px);
+		}
+	}
+	@keyframes hint-zoom {
+		0%,
+		100% {
+			transform: scale(0.8);
+		}
+		50% {
+			transform: scale(1.1);
+		}
+	}
+	@keyframes hint-tilt {
+		0%,
+		100% {
+			transform: translateY(4px);
+		}
+		50% {
+			transform: translateY(-4px);
+		}
+	}
+	/* Two slow fades that point at a main control once. */
+	@keyframes nudge {
+		50% {
+			opacity: 0.25;
+		}
+	}
+	@media (max-width: 640px) {
+		.hint {
+			bottom: 30svh;
+			font-size: 12px;
+		}
+		.hint::before {
+			inset: -48px -40px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.hint {
+			transition: none;
+		}
+		.hint[data-on] svg[data-for] {
+			animation: none;
+		}
+	}
+</style>
+
+<script>
+	import { GLOBE_GONE, GLOBE_READY } from '../globe/island';
+	import { GestureReader, HINT_TEXT, HINTS_KEY, isGesture, nextStep, parseSeen, type HintStep } from './hud/hints';
+
+	const START_MS = 1500;
+	const HOLD_MS = 4500;
+	const MIN_SHOWN_MS = 900;
+	const FADE_MS = 700;
+	const NUDGE_MS = 6000;
+	const GAP_MS = 500;
+
+	const hint = document.querySelector<HTMLElement>('[data-hint]');
+	const text = hint?.querySelector<HTMLElement>('[data-hint-text]');
+	const hud = document.querySelector<HTMLElement>('[data-hud]');
+	const search = new URLSearchParams(location.search);
+
+	const saved = (): HintStep[] => {
+		try {
+			return parseSeen(localStorage.getItem(HINTS_KEY));
+		} catch {
+			return [];
+		}
+	};
+	const seen = new Set(saved());
+
+	if (hint && text && hud && nextStep(seen) && !search.has('storm') && !search.has('time')) {
+		const canvas = document.querySelector<HTMLElement>('[data-globe-canvas]');
+		const storms = document.querySelector<HTMLDetailsElement>('[data-storm-suggestions]');
+		const travel = document.querySelector<HTMLElement>('[data-travel]');
+		const loading = document.querySelector<HTMLElement>('[data-stale]');
+		const targets = { storms: storms?.querySelector('summary') ?? null, time: travel };
+		const reader = new GestureReader();
+		const stop = new AbortController();
+		let current: HintStep | null = null;
+		let shownAt = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+
+		const mark = (step: HintStep) => {
+			if (seen.has(step)) return;
+			seen.add(step);
+			try {
+				localStorage.setItem(HINTS_KEY, JSON.stringify([...seen]));
+			} catch {
+				// Private mode: the hints show again next visit.
+			}
+		};
+		const after = (ms: number, run: () => void) => {
+			clearTimeout(timer);
+			timer = setTimeout(run, ms);
+		};
+		const end = () => {
+			clearTimeout(timer);
+			stop.abort();
+			delete hint.dataset.on;
+			if (current && !isGesture(current)) targets[current]?.removeAttribute('data-nudge');
+			current = null;
+		};
+		const leave = () => {
+			const step = current;
+			if (!step) return;
+			current = null;
+			mark(step);
+			if (isGesture(step)) delete hint.dataset.on;
+			else targets[step]?.removeAttribute('data-nudge');
+			after(FADE_MS + GAP_MS, advance);
+		};
+		const advance = () => {
+			const step = nextStep(seen);
+			if (!step || hud.dataset.mode !== 'live' || storms?.open) return end();
+			if (loading?.hasAttribute('data-loading') && !loading.hidden) return after(1000, advance);
+			current = step;
+			shownAt = performance.now();
+			if (isGesture(step)) {
+				hint.dataset.step = step;
+				text.textContent = HINT_TEXT[step][matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse'];
+				hint.dataset.on = '';
+				after(HOLD_MS, leave);
+			} else {
+				const target = targets[step];
+				if (!target?.offsetParent) return end();
+				target.setAttribute('data-nudge', '');
+				after(NUDGE_MS, leave);
+			}
+		};
+		const did = (step: HintStep | null) => {
+			if (!step) return;
+			if (step !== current) return mark(step);
+			after(Math.max(0, MIN_SHOWN_MS - (performance.now() - shownAt)), leave);
+		};
+
+		const listen = { passive: true, signal: stop.signal };
+		const begin = () => {
+			if (!canvas) return;
+			canvas.addEventListener('pointerdown', (e) => reader.down(e.pointerId, e.clientX, e.clientY, e.button === 2 || e.ctrlKey), listen);
+			canvas.addEventListener('pointermove', (e) => did(reader.move(e.pointerId, e.clientX, e.clientY)), listen);
+			canvas.addEventListener('pointerup', (e) => reader.up(e.pointerId), listen);
+			canvas.addEventListener('pointercancel', (e) => reader.up(e.pointerId), listen);
+			// The globe controls stop the wheel event on the canvas: read it on its way down.
+			window.addEventListener('wheel', (e) => e.target === canvas && did('zoom'), { ...listen, capture: true });
+			storms?.addEventListener('toggle', () => did('storms'), listen);
+			travel?.addEventListener('click', () => did('time'), listen);
+			after(START_MS, advance);
+		};
+		window.addEventListener(
+			GLOBE_READY,
+			() => {
+				if (!document.hidden) return begin();
+				document.addEventListener('visibilitychange', begin, { once: true, signal: stop.signal });
+			},
+			{ once: true, signal: stop.signal },
+		);
+		window.addEventListener(GLOBE_GONE, end, { once: true });
+	}
+</script>
