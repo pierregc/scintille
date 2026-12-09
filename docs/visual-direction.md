@@ -44,7 +44,8 @@ lights, never from a colour scale.
 - **IBM Plex Sans** (200, 300): name, body copy, the lead sentence. Body 14 px / 1.6–1.75, weight 300.
 - **IBM Plex Mono** (200, 300): clock, dates, controls, captions. Tabular figures for every number.
 - Clock: Mono 200, 40 px (26 px on phones), letter spacing 0.04 em.
-- Captions and controls: Mono 300, 10–11 px, uppercase, letter spacing 0.14–0.24 em.
+- Captions and controls: Mono 300, 10.5–12.5 px (10–11 px on phones), uppercase, letter spacing 0.14–0.24 em.
+- Main controls (Explore storms, Travel in time, Methodology): Mono 300, 14 px, the first two in a hairline frame.
 - Name: Sans 200, 18 px, uppercase, letter spacing 0.5 em.
 - Only light weights; nothing heavier than 400.
 
@@ -57,6 +58,11 @@ Minimal. Visible by default:
   afterglow choice (how long a flash stays on screen);
 - bottom: time controls on the left, the replay timeline in the middle, the storm call to action on the right;
 - four faint corner marks.
+
+A first visit gets a discovery, never a tour: one small hint at a time over the globe (drag to turn, zoom,
+tilt), then Explore storms and Travel in time fade twice or so in the cream accent. Each hint leaves as
+soon as the gesture is made, a gesture already made skips its hint, and what was seen is remembered
+(`localStorage`). Only opacity and transforms move, in CSS.
 
 No counter, no histogram, no legend, no map controls for now. The indexable home text stays in the HTML,
 inside the about sheet.
