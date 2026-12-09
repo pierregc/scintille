@@ -11,20 +11,46 @@ describe('guessTier', () => {
 		expect(guessTier({ gpu: 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', screenMin: 1080, coarsePointer: false })).toBe('medium');
 	});
 
-	it('starts 2015 to 2018 laptop GPUs and masked Intel Macs medium', () => {
+	it('starts dedicated GPUs under a GTX 1070 and masked Intel Macs medium', () => {
 		expect(guessTier({ gpu: 'ANGLE (ATI Technologies Inc., AMD Radeon Pro 555X OpenGL Engine, OpenGL 4.1)', screenMin: 900, coarsePointer: false })).toBe('medium');
 		expect(guessTier({ gpu: 'ANGLE (NVIDIA, NVIDIA GeForce MX150 Direct3D11 vs_5_0 ps_5_0, D3D11)', screenMin: 1080, coarsePointer: false })).toBe('medium');
 		expect(guessTier({ gpu: 'NVIDIA GeForce GTX 950M', screenMin: 1080, coarsePointer: false })).toBe('medium');
-		expect(guessTier({ gpu: 'AMD Radeon Pro 5500M', screenMin: 1080, coarsePointer: false })).toBe('high');
+		expect(guessTier({ gpu: 'NVIDIA GeForce 940M', screenMin: 1080, coarsePointer: false })).toBe('medium');
+		for (const gpu of [
+			'ANGLE (NVIDIA, NVIDIA GeForce GTX 970 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+			'ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Ti Direct3D11 vs_5_0 ps_5_0, D3D11)',
+			'ANGLE (NVIDIA, NVIDIA GeForce GTX 1050 Ti Direct3D11 vs_5_0 ps_5_0, D3D11)',
+			'ANGLE (NVIDIA, NVIDIA GeForce GTX 1060 6GB Direct3D11 vs_5_0 ps_5_0, D3D11)',
+			'ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+			'ANGLE (AMD, AMD Radeon Pro 5300M OpenGL Engine, OpenGL 4.1)',
+			'AMD Radeon Pro 5500M',
+			'ANGLE (AMD, AMD Radeon Pro Vega 20 OpenGL Engine, OpenGL 4.1)',
+			'ANGLE (AMD, Radeon RX 580 Series Direct3D11 vs_5_0 ps_5_0, D3D11)',
+		]) expect(guessTier({ gpu, screenMin: 1080, coarsePointer: false }), gpu).toBe('medium');
 		expect(guessTier({ gpu: 'Apple GPU', screenMin: 900, coarsePointer: false, cores: 4 })).toBe('medium');
 		expect(guessTier({ gpu: 'Apple GPU', screenMin: 900, coarsePointer: false, cores: 10 })).toBe('high');
 	});
 
 	it('starts known strong GPUs high, unknown ones medium', () => {
 		expect(guessTier({ gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', screenMin: 900, coarsePointer: false })).toBe('high');
-		expect(guessTier({ gpu: 'NVIDIA GeForce RTX 3060', screenMin: 1080, coarsePointer: false })).toBe('high');
+		for (const gpu of [
+			'NVIDIA GeForce RTX 3060',
+			'ANGLE (NVIDIA, NVIDIA GeForce GTX 1070 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+			'ANGLE (NVIDIA, NVIDIA GeForce GTX 1080 Ti Direct3D11 vs_5_0 ps_5_0, D3D11)',
+			'ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 SUPER Direct3D11 vs_5_0 ps_5_0, D3D11)',
+			'ANGLE (AMD, AMD Radeon Pro 5600M OpenGL Engine, OpenGL 4.1)',
+			'ANGLE (AMD, AMD Radeon Pro Vega 56 OpenGL Engine, OpenGL 4.1)',
+			'ANGLE (AMD, AMD Radeon RX 5700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)',
+			'ANGLE (AMD, AMD Radeon RX 6600 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+		]) expect(guessTier({ gpu, screenMin: 1080, coarsePointer: false }), gpu).toBe('high');
 		expect(guessTier({ screenMin: 1080, coarsePointer: false })).toBe('medium');
 		expect(guessTier({ gpu: 'Apple GPU', screenMin: 390, coarsePointer: true })).toBe('medium');
+	});
+});
+
+describe('pixel budget', () => {
+	it('draws at most 6 million pixels on high, 3.5 on medium and 1.5 on low', () => {
+		expect([PRESETS.low.maxMegapixels, PRESETS.medium.maxMegapixels, PRESETS.high.maxMegapixels]).toEqual([1.5, 3.5, 6]);
 	});
 });
 
