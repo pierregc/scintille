@@ -1,15 +1,12 @@
 /**
- * Field of the cloud columns around the view (ADR 0031): what the volume, the ground, the lightning
- * and the flat layer share. Texel: styled opacity, styled top / 20 km, convective core, heights known.
+ * Field of the cloud columns around the view (ADR 0031): what the relief light and the ground's
+ * shadows are baked from. Texel: styled opacity, styled top / 20 km, convective core, heights known.
  */
 export const volumeFieldGlsl = /* glsl */ `
 uniform highp sampler2DArray volumeField;
 uniform highp sampler2DArray volumeSun;
-uniform vec4 volumeWindows[7];
-// Windows in use: the five of the march, or all seven while only the relief is baked. The first, at
-// 0.5 km, is empty unless storm tiles are near (ADR 0037).
-uniform int volumeCount;
-uniform float volumeOn;
+uniform vec4 volumeWindows[6];
+uniform float shadowOn;
 uniform float volumeMaxOpacity;
 uniform float volumeKnee;
 uniform float volumeVeilOpacity;
@@ -27,27 +24,16 @@ vec3 volumeWindowUv(vec2 latLon, int k) {
 	return vec3(d * 0.5 + 0.5, max(abs(d.x), abs(d.y)));
 }
 
-// The finest baked window holding a point and its texture coordinates; z is -1 outside them all.
-vec3 volumeWindowAt(vec2 latLon) {
-	for (int k = 0; k < 7; k++) {
-		if (k >= volumeCount) break;
-		vec3 w = volumeWindowUv(latLon, k);
-		if (w.z < 0.98) return vec3(w.xy, float(k));
-	}
-	return vec3(0.0, 0.0, -1.0);
-}
-
 // A baked texture at a point: the finest window, faded into the next one near its edge so the
 // detail of two windows never meets at a visible seam. Alpha 0 outside every window.
 vec4 volumeSample(highp sampler2DArray map, vec2 latLon) {
-	for (int k = 0; k < 7; k++) {
-		if (k >= volumeCount) break;
+	for (int k = 0; k < 6; k++) {
 		vec3 w = volumeWindowUv(latLon, k);
 		if (w.z >= 0.98) continue;
 		vec4 fine = textureLod(map, vec3(w.xy, float(k)), 0.0);
 		float edge = smoothstep(0.82, 0.96, w.z);
-		// Past the coarsest window the flat layer takes over: fade into it, never along a straight seam.
-		if (k == volumeCount - 1) return vec4(fine.rgb, fine.a * (1.0 - edge));
+		// Past the coarsest window nothing is known: fade out, never along a straight seam.
+		if (k == 5) return vec4(fine.rgb, fine.a * (1.0 - edge));
 		if (edge <= 0.0) return fine;
 		vec3 c = volumeWindowUv(latLon, k + 1);
 		if (c.z >= 0.98) return fine;
@@ -61,9 +47,9 @@ float easeOpacity(float cover, float cap) {
 	float a = clamp(cover, 0.0, 1.0);
 	return a <= volumeKnee ? a : volumeKnee + (a - volumeKnee) * (cap - volumeKnee) / (1.0 - volumeKnee);
 }
-// Opacity of the clouds drawn straight down.
+// Opacity of a column straight down.
 float capOpacity(float cover) { return easeOpacity(cover, volumeMaxOpacity); }
-// Opacity of the clouds over a flash, lower so the densest clouds let flashes show through.
+// The same, lower, for the light crossing it.
 float veilOpacity(float cover) { return easeOpacity(cover, volumeVeilOpacity); }
 
 // Base and top (km above sea level) and extinction (per km) of the column over a field texel:
@@ -83,24 +69,11 @@ vec3 volumeColumn(vec4 f) {
 // shadows reach, whatever the opacity the cloud is drawn with.
 float lightSigma(vec4 f, vec3 col) { return -log(1.0 - veilOpacity(f.r)) / max(col.y - col.x, 0.05); }
 
-// Share of a direction (Earth's frame) where the volume draws the clouds: heights known there.
-float cloudKnownAt(vec3 direction) {
-	if (volumeOn <= 0.0) return 0.0;
-	return smoothstep(0.3, 0.7, volumeSample(volumeField, volumeLatLon(direction)).a) * volumeOn;
-}
-
-// Cloud top (km) over a direction in the Earth's frame; negative where unknown.
-float cloudTopAt(vec3 direction) {
-	if (volumeOn < 0.5) return -1.0;
-	vec4 f = volumeSample(volumeField, volumeLatLon(direction));
-	return f.a > 0.5 && f.r > 0.05 ? f.g * 20.0 : -1.0;
-}
-
 // Share of sunlight reaching the ground under the clouds at a direction in the Earth's frame.
 float cloudShadowAt(vec3 direction) {
-	if (volumeOn <= 0.0) return 1.0;
+	if (shadowOn <= 0.0) return 1.0;
 	vec4 s = volumeSample(volumeSun, volumeLatLon(direction));
-	return mix(1.0, s.a > 0.5 ? s.r : 1.0, volumeOn);
+	return mix(1.0, s.a > 0.5 ? s.r : 1.0, shadowOn);
 }
 `;
 
@@ -115,7 +88,7 @@ uniform float reliefOn;
 // Relief light and sunlit share at the top (g, b) in window k and coarser, faded into the next window
 // near its edge; (1, 1, 1) past them all.
 vec3 reliefIn(vec2 latLon, int from) {
-	for (int k = 0; k < 7; k++) {
+	for (int k = 0; k < 6; k++) {
 		if (k < from) continue;
 		vec3 w = volumeWindowUv(latLon, k);
 		if (w.z >= 0.98) continue;
@@ -123,7 +96,7 @@ vec3 reliefIn(vec2 latLon, int from) {
 		float edge = smoothstep(0.82, 0.96, w.z);
 		if (edge <= 0.0) return fine;
 		vec3 coarse = vec3(1.0);
-		if (k < 6) {
+		if (k < 5) {
 			vec3 c = volumeWindowUv(latLon, k + 1);
 			if (c.z < 0.98) coarse = textureLod(volumeRelief, vec3(c.xy, float(k + 1)), 0.0).rgb;
 		}
@@ -133,14 +106,14 @@ vec3 reliefIn(vec2 latLon, int from) {
 }
 
 // The relief at a point seen with pxKm km per CSS pixel, from the window whose texel spans about
-// 3.4 pixels: broad shapes 10 to 40 pixels across at every height, from the 1 km window (k + 1 holds
+// 3.4 pixels: broad shapes 10 to 40 pixels across at every height, from the 1 km window (k holds
 // 2^k km texels) up to the 32 km one.
 vec3 farRelief(vec2 latLon, float pxKm) {
 	float level = log2(max(pxKm * 3.4, 1e-3));
 	float lod = clamp(level, 0.0, 5.0);
 	int k = int(floor(lod));
-	vec3 r = reliefIn(latLon, k + 1);
-	if (lod > float(k)) r = mix(r, reliefIn(latLon, k + 2), lod - float(k));
+	vec3 r = reliefIn(latLon, k);
+	if (lod > float(k)) r = mix(r, reliefIn(latLon, k + 1), lod - float(k));
 	return mix(r, vec3(1.0), smoothstep(6.0, 6.6, level));
 }
 

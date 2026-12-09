@@ -18,9 +18,6 @@ export const VEIL = {
 	/** Least light a channel keeps below any cloud, and a trace in the cloud; a trace spreads at most this many core widths (styled: from orbit a channel shows only in clear air). */
 	trace: 0.3,
 	traceWidth: 2,
-	/** Under a cloud drawn in relief, channels stay this far under its top, km, their part in the cloud compressed at most to this share. */
-	reliefMargin: 0.5,
-	reliefMin: 0.3,
 	/** Seen from above, a flash meets this share of the cloud's opacity: clouds slightly transparent over lightning (styled, ADR 0035). */
 	through: 0.55,
 	/** Over these slant paths (1 / cosine of the view to the vertical, at most maxPath) the cloud crossed toward the eye veils a flash fully, spread that much farther: at a slant it reads inside the cloud. */
@@ -95,20 +92,7 @@ export function veilOverlap(lengthPx: number, width: number, veiled: number): nu
 	return Math.min(1, Math.max(lengthPx, width) / veiled);
 }
 
-/** Relief lift under a cloud drawn with its top at `topKm`: the base heights are kept, the share the part in the cloud is compressed to, and a scale lowering everything when even that would rise over the top. */
-export function reliefLift(topKm: number): [number, number, number] {
-	const base = SKELETON.cloudBaseKm;
-	const ceiling = topKm - VEIL.reliefMargin;
-	const share = Math.min(1, Math.max(VEIL.reliefMin, (ceiling - base) / (SKELETON.cloudTopKm - base)));
-	return [base, share, Math.min(1, Math.max(VEIL.reliefMin, ceiling / (base + (SKELETON.cloudTopKm - base) * share)))];
-}
-
-/** Height `z` km drawn under a `reliefLift`: a drop keeps its height under the base, the part in the cloud compresses toward the top. */
-export function liftHeight(z: number, lift: [number, number, number]): number {
-	return (z <= lift[0] ? z : lift[0] + (z - lift[0]) * lift[1]) * lift[2];
-}
-
-/** GLSL twins of `cloudCrossing`, `cloudTransmission`, `clearAirLight`, `grazingShare`, `seenThrough`, `cloudVeil`, `veilOverlap`, `reliefLift` and `liftHeight` (on a point), with the shell radius as a uniform. */
+/** GLSL twins of `cloudCrossing`, `cloudTransmission`, `clearAirLight`, `grazingShare`, `seenThrough`, `cloudVeil` and `veilOverlap`, with the shell radius as a uniform. */
 export const veilGlsl = /* glsl */ `
 uniform float cloudShell;
 vec3 cloudCrossing(vec3 point, vec3 eye) {
@@ -146,13 +130,5 @@ vec2 cloudVeil(float opacity, float heightKm, float kmPerPx, float width, float 
 }
 float veilOverlap(float lengthPx, float width, float veiled) {
 	return min(1.0, max(lengthPx, width) / veiled);
-}
-vec3 reliefLift(float topKm) {
-	float ceiling = topKm - ${f(VEIL.reliefMargin)};
-	float share = clamp((ceiling - ${f(SKELETON.cloudBaseKm)}) / ${f(SKELETON.cloudTopKm - SKELETON.cloudBaseKm)}, ${f(VEIL.reliefMin)}, 1.0);
-	return vec3(${f(SKELETON.cloudBaseKm)}, share, clamp(ceiling / (${f(SKELETON.cloudBaseKm)} + ${f(SKELETON.cloudTopKm - SKELETON.cloudBaseKm)} * share), ${f(VEIL.reliefMin)}, 1.0));
-}
-vec3 liftPoint(vec3 p, vec3 lift) {
-	return vec3(p.xy, (p.z <= lift.x ? p.z : lift.x + (p.z - lift.x) * lift.y) * lift.z);
 }
 `;

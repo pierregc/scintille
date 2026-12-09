@@ -104,8 +104,8 @@ export interface GlobeApp {
 	readonly surface?: SurfaceDetail;
 	/** Map mode (ADR 0042), unless `?map=0`. */
 	readonly map?: { mismatch(): number | null; shown(): boolean; loaded(): boolean; view: GlobeControls['view']; place: GlobeControls['place'] };
-	/** Clouds in relief (ADR 0028), in development and PR previews only. */
-	readonly cloudVolume?: { detail: boolean; coverage(): { width: number; height: number; values: Float32Array }; styleCheck(): StyleBounds };
+	/** Clouds in relief (ADR 0043), in development and PR previews only. */
+	readonly cloudVolume?: { detail: boolean; styleCheck(): StyleBounds };
 	dispose(): void;
 }
 
@@ -219,28 +219,22 @@ export function createGlobeApp(
 	});
 	const cloudInverse = new Matrix4();
 	earth.mesh.add(clouds.mesh);
-	// Clouds in relief near the ground (ADR 0028); phones keep the flat layer until a real phone is measured.
+	// Clouds in relief (ADR 0043); phones keep the plain layer until a real phone is measured.
 	const compareClouds = import.meta.env.DEV || BUILD.pr !== null;
 	const cloudMode = compareClouds ? new URLSearchParams(location.search).get('clouds') : null;
-	const volumeScale = renderParams || phone || cloudMode === 'flat' ? 0 : preset.cloudVolume;
-	const heightDetail = volumeScale > 0 && cloudDetail
+	const relief = preset.cloudRelief && !renderParams && !phone && cloudMode !== 'flat';
+	const heightDetail = relief && cloudDetail
 		? createCloudDetail(renderer, { levels: CLOUD_ARCHIVE_RULES.detail_height_levels, prefix: 'height', slots: 80, finerFallback: true, coarsest: true })
 		: undefined;
 	const volume: CloudVolume | undefined = heightDetail
 		? createCloudVolume({
 			opacity: clouds.opacity,
 			heights: heightDetail.uniforms,
-			scale: volumeScale,
-			maxSamples: preset.cloudSamples,
 			detail: cloudMode !== 'columns',
-			levelAt: (lat, lon) => cloudDetail?.levelAt(lat, lon) ?? 0,
 		})
 		: undefined;
 	if (volume) {
-		scene.add(volume.mesh);
-		Object.assign(clouds.opacity.uniforms, volume.uniforms);
-		clouds.opacity.defines.VOLUME = '';
-		clouds.useVolume(volume.uniforms);
+		clouds.useRelief(volume.uniforms);
 		Object.assign(earth.material.uniforms, volume.uniforms);
 		earth.material.defines.CLOUD_SHADOW = '';
 		earth.material.needsUpdate = true;
@@ -249,7 +243,7 @@ export function createGlobeApp(
 	const cycleClouds = (event: KeyboardEvent) => {
 		if (!volume || !compareClouds || event.key !== 'C' || !event.shiftKey) return;
 		volume.detail = !volume.detail;
-		console.info('clouds:', volume.detail ? 'volume' : 'columns');
+		console.info('clouds:', volume.detail ? 'styled' : 'columns');
 	};
 	window.addEventListener('keydown', cycleClouds);
 	const cloudFeed = new CloudFeed({
@@ -360,7 +354,6 @@ export function createGlobeApp(
 		if (!PRESETS[tier].cloudLight) clouds.setFlashLight(null);
 		if (surface) surface.tiles.maxBytes = surfaceBudgetMb(tier, phone) * 1e6;
 		atmosphere.setSteps(PRESETS[tier].atmosphereSteps);
-		if (PRESETS[tier].cloudVolume > 0) volume?.setQuality({ scale: PRESETS[tier].cloudVolume, maxSamples: PRESETS[tier].cloudSamples });
 		if (!PRESETS[tier].postProcessing) {
 			post?.dispose();
 			post = undefined;
@@ -493,22 +486,14 @@ export function createGlobeApp(
 		if (!renderParams && pacer.fps === FOCUSED_FPS && fps.frame(time)) downgrade();
 		lightning.cloudLit = photo >= 0.5 && clouds.mesh.visible && PRESETS[tier].cloudLight;
 		if (lightning.cloudLit) lightning.renderLightMap(renderer, camera);
-		if (volume && photo >= 0.5 && PRESETS[tier].cloudVolume > 0) {
+		if (volume && photo >= 0.5 && PRESETS[tier].cloudRelief) {
 			volume.render(renderer, {
 				camera,
 				earth: earth.mesh,
-				now,
 				sun: sunVector.set(...sunDirection(new Date(now))),
-				width: canvas.clientWidth || window.innerWidth,
 				height: canvas.clientHeight || window.innerHeight,
-				light: PRESETS[tier].cloudLight ? lightning.light : null,
 			});
-			// The flat layer steps aside pixel by pixel, where the volume knows the heights.
-			clouds.setFlatShown(photo);
-		} else if (volume) {
-			volume.hide();
-			clouds.setFlatShown(photo);
-		}
+		} else volume?.hide();
 		if (post) {
 			post.setBloom(bloomStrength(kmPerPx, BLOOM.strength), bloomRadius(kmPerPx, BLOOM.nearRadius, BLOOM.radius));
 			post.render();
@@ -594,7 +579,6 @@ export function createGlobeApp(
 			? {
 					get detail() { return volume.detail; },
 					set detail(on: boolean) { volume.detail = on; },
-					coverage: () => volume.coverage(renderer),
 					styleCheck: () => volume.styleCheck(renderer),
 				}
 			: undefined,

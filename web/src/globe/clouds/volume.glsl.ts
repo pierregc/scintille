@@ -1,12 +1,5 @@
-import { CLOUD_LIGHT, cloudLightGlsl } from '../lightning/cloud-light';
-import { flashLightGlsl } from '../lightning/light-map.glsl';
-import { glslFloat as f } from '../lightning/profile';
-import { CLOUD_DAY_COLOR, CLOUD_SHELL_KM, CLOUD_TERMINATOR_TINT, CLOUD_WARM_TINT } from './bounds';
-import { MOON_CLOUD_COLOR } from '../twilight';
 import { cloudOpacityGlsl } from './clouds.glsl';
-import { reliefFieldGlsl, volumeFieldGlsl } from './field.glsl';
-
-const vec3 = (c: readonly number[]) => `vec3(${c.map(f).join(', ')})`;
+import { volumeFieldGlsl } from './field.glsl';
 
 export { reliefFieldGlsl, volumeFieldGlsl } from './field.glsl';
 
@@ -328,14 +321,13 @@ void main() {
 }
 `;
 
-/** Bakes one window of sunlight through the other columns, at the ground and at each column's own top, and the sky each top sees. */
+/** Bakes one window of sunlight through the other columns, at the ground and at each column's own top. */
 export const sunFragmentShader = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform vec4 bakeWindow;
 uniform vec3 sunDir;
 uniform float lightGain;
-uniform float skyViewOn;
 uniform float groundOn;
 ${volumeFieldGlsl}
 ${overlapGlsl}
@@ -361,27 +353,6 @@ float towardSun(vec3 n, float height) {
 	return exp(-tau * lightGain);
 }
 
-// Share of the sky a cloud top sees past its neighbours' tops, searched 1.5 to 12 km away in
-// eight directions: low in the creases between turrets, 1 on a top above its surroundings.
-float skyView(vec3 n, vec2 latLon, float top) {
-	vec3 east = vec3(-sin(latLon.y), 0.0, -cos(latLon.y));
-	vec3 north = vec3(-sin(latLon.x) * cos(latLon.y), cos(latLon.x), sin(latLon.x) * sin(latLon.y));
-	float view = 0.0;
-	for (int i = 0; i < 8; i++) {
-		float angle = (float(i) + 0.5) * 0.785398163;
-		vec3 dir = cos(angle) * east + sin(angle) * north;
-		float sinH = 0.0;
-		for (int j = 0; j < 4; j++) {
-			float km = 1.5 * exp2(float(j));
-			vec4 s = volumeSample(volumeField, volumeLatLon(n * 6371.0 + dir * km));
-			float dz = (s.a > 0.5 ? s.g * 20.0 * smoothstep(0.3, 0.8, s.r) : 0.0) - top;
-			sinH = max(sinH, dz * inversesqrt(dz * dz + km * km));
-		}
-		view += 1.0 - sinH * sinH;
-	}
-	return view / 8.0;
-}
-
 void main() {
 	vec2 latLon = bakeLatLon(vUv);
 	vec3 n = bakeDirection(latLon);
@@ -391,17 +362,15 @@ void main() {
 		return;
 	}
 	vec4 f = volumeSample(volumeField, latLon);
-	// Only dense tops in the fine windows read it: in coarser ones the search is finer than a texel.
-	bool dense = skyViewOn > 0.5 && f.a > 0.5 && f.r > 0.5;
 	float top = f.a > 0.5 ? f.g * 20.0 : 10.5;
 	float ground = groundOn > 0.5 ? towardSun(n, 0.05) : 1.0;
-	gl_FragColor = vec4(ground, towardSun(n, top + 0.05), dense ? skyView(n, latLon, top) : 1.0, 1.0);
+	gl_FragColor = vec4(ground, towardSun(n, top + 0.05), 1.0, 1.0);
 }
 `;
 
 /**
- * Spreads the dense tops of a coarse window (4 or 8 km texels) along one axis, before the decks'
- * stylised light: Gaussian sums of weight x top and of weights, about 6 and 16 km wide.
+ * Spreads the dense tops of a window along one axis, before the relief light: Gaussian sums of
+ * weight x top and of weights, 1.5 and 4 texels wide.
  */
 export const spreadFragmentShader = /* glsl */ `
 precision highp float;
@@ -515,388 +484,5 @@ void main() {
 	float known = smoothstep(0.3, 0.7, textureLod(volumeField, vec3(vUv, bakeLayer), 0.0).a);
 	float on = day * known * smoothstep(0.1, 0.4, c.z);
 	gl_FragColor = vec4(1.0, 1.0 + (hill - 1.0) * reliefStrength * on, lit, 1.0);
-}
-`;
-
-/**
- * Marches a quarter of the reduced pixels through the columns. Each step integrates the column it
- * crosses exactly and lights it once, at about half a mean free path inside: no random sampling,
- * so a still or gliding view stays clean. Output: light and transmittance, then the mean depth.
- */
-export const marchFragmentShader = /* glsl */ `
-precision highp float;
-uniform mat4 rayMatrix;
-uniform vec3 eyeKm;
-uniform vec2 marchSize;
-uniform vec2 phase;
-uniform vec2 subPixel;
-uniform float pixelAngle;
-uniform vec3 sunDir;
-uniform float lightGain;
-uniform float scatterGain;
-uniform float noonExposure;
-uniform float relief;
-uniform float frameJitter;
-uniform int maxSamples;
-uniform vec3 flashColor;
-uniform float flashGain;
-${volumeFieldGlsl}
-${flashLightGlsl}
-${cloudLightGlsl}
-${overlapGlsl}
-layout(location = 1) out highp vec4 marchDepth;
-
-const float R = 6371.0;
-const float SLAB = 20.0;
-
-vec2 sphere(vec3 ro, vec3 rd, float r) {
-	float b = dot(ro, rd);
-	float c = dot(ro, ro) - r * r;
-	float d = b * b - c;
-	if (d < 0.0) return vec2(-1.0);
-	d = sqrt(d);
-	return vec2(-b - d, -b + d);
-}
-
-float hg(float c, float g) { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5); }
-
-// Styled top (km) at a point, or a stand-in where heights are unknown.
-float topAt(vec2 latLon, float unknown) {
-	vec4 f = volumeSample(volumeField, latLon);
-	return f.a > 0.5 ? f.g * 20.0 : unknown;
-}
-
-// Light scattered toward the eye over a crossing of len km of a column of extinction sigma, by
-// light that fades as exp(-rate * depth below the top); depth is d0 at the entry and grows by
-// descent per km. Exact, so a crossing gives the same light however the steps cut it.
-float crossing(float sigma, float rate, float d0, float descent, float len) {
-	float k = sigma + rate * descent;
-	float fade = exp(-rate * d0);
-	if (abs(k) < 1e-4) return fade * sigma * len;
-	return fade * sigma / k * (1.0 - exp(-k * len));
-}
-
-// Normal of the styled top surface at a point, from its slopes over spanKm; unknown tops count as level.
-vec3 surfaceNormal(vec2 latLon, vec3 up, float spanKm, float top) {
-	float dLat = spanKm / R;
-	float dLon = spanKm / (R * max(cos(latLon.x), 0.2));
-	float sx = (topAt(latLon + vec2(0.0, dLon), top) - topAt(latLon - vec2(0.0, dLon), top)) / (2.0 * spanKm);
-	float sy = (topAt(latLon + vec2(dLat, 0.0), top) - topAt(latLon - vec2(dLat, 0.0), top)) / (2.0 * spanKm);
-	vec3 east = vec3(-sin(latLon.y), 0.0, -cos(latLon.y));
-	vec3 north = vec3(-sin(latLon.x) * cos(latLon.y), cos(latLon.x), sin(latLon.x) * sin(latLon.y));
-	return normalize(up - (east * sx + north * sy) * relief);
-}
-
-void main() {
-	// Rays wander within their pixel from frame to frame; the history averages them into smooth edges.
-	vec2 px = floor(gl_FragCoord.xy) * 2.0 + phase + 0.5 + subPixel;
-	vec2 ndc = px / marchSize * 2.0 - 1.0;
-	vec4 far = rayMatrix * vec4(ndc, 1.0, 1.0);
-	vec3 rd = normalize(far.xyz / far.w - eyeKm);
-	vec3 ro = eyeKm;
-	vec2 outer = sphere(ro, rd, R + SLAB);
-	vec2 ground = sphere(ro, rd, R);
-	if (outer.y < 0.0) {
-		gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-		marchDepth = vec4(-1.0);
-		return;
-	}
-	float t0 = max(outer.x, 0.0);
-	float t1 = ground.x > 0.0 ? ground.x : outer.y;
-	float c = dot(rd, sunDir);
-	float phaseSun = mix(hg(c, 0.65), hg(c, -0.2), 0.35);
-	float phaseSoft = 0.5 * mix(hg(c, 0.3), 1.0, 0.5);
-	float T = 1.0;
-	vec3 L = vec3(0.0);
-	float glowLight = 0.0;
-	float depthSum = 0.0;
-	float depthWeight = 0.0;
-	// Each pixel shifts its steps by a low-discrepancy offset that turns every frame, so step
-	// boundaries never line up into contours; the first step starts at the slab top, never past it.
-	float jitter = fract(dot(floor(gl_FragCoord.xy), vec2(0.7548776662, 0.5698402910)) + frameJitter);
-	float t = t0;
-	int crossings = 0;
-	for (int i = 0; i < 160; i++) {
-		if (crossings >= maxSamples || t >= t1 || T < 0.02) break;
-		vec3 pm = ro + rd * t;
-		vec3 up = normalize(pm);
-		float rise = dot(rd, up);
-		float across = sqrt(max(1.0 - rise * rise, 0.0));
-		// Clear air is crossed about a pixel and a half of ground at a time; inside a column the
-		// crossing is cut every half pixel of ground, finer than the relief.
-		float foot = max(0.5, 1.2 * t * pixelAngle);
-		float sideways = 0.5 * foot / max(across, 1e-3);
-		float ds = clamp(1.25 * foot / max(across, 0.12), 0.4, 24.0);
-		ds = min(i == 0 ? ds * max(jitter, 0.02) : ds, t1 - t);
-		float h0 = length(pm) - R;
-		float h1 = length(pm + rd * ds) - R;
-		vec4 f = volumeSample(volumeField, volumeLatLon(pm + rd * (0.5 * ds)));
-		vec3 col = volumeColumn(f);
-		float next = t + ds;
-		if (f.a > 0.3 && f.r > 0.003 && overlap(h0, h1, col.x, col.y, ds) > 0.0) {
-			// The ray's whole crossing of this column, cut sideways: a column is integrated in one
-			// piece wherever the steps fall, so near-vertical views stay clean.
-			float ta = t;
-			float tb = t + ds;
-			if (abs(rise) > 1e-4) {
-				float tTop = t + (col.y - h0) / rise;
-				float tBase = t + (col.x - h0) / rise;
-				ta = max(t, min(tTop, tBase));
-				tb = min(max(tTop, tBase), ta + sideways);
-			}
-			// Read the column again where the ray is inside it: oblique crossings shift sideways.
-			vec3 pin = ro + rd * (0.5 * (ta + tb));
-			f = volumeSample(volumeField, volumeLatLon(pin));
-			col = volumeColumn(f);
-			if (abs(rise) > 1e-4) {
-				float tTop = t + (col.y - h0) / rise;
-				float tBase = t + (col.x - h0) / rise;
-				ta = max(t, min(tTop, tBase));
-				tb = min(max(tTop, tBase), ta + sideways);
-			}
-			// Where heights are only partly known (edges of the tiles and windows), the volume gives
-			// way to the flat layer by the same share.
-			float known = smoothstep(0.3, 0.7, f.a);
-			float len = known > 0.0 ? tb - ta : 0.0;
-			if (len > 0.0) {
-				crossings++;
-				next = max(tb, t + 0.05);
-				float sigma = col.z;
-				float alpha = (1.0 - exp(-sigma * len)) * known;
-				// Light, normal and colours are read where the ray has gone about half a mean free
-				// path in; the fall of sunlight with depth is integrated exactly along the crossing.
-				float tv = ta + min(len, 1.0 / max(sigma, 1e-3)) * 0.5;
-				vec3 ps = ro + rd * tv;
-				float h = length(ps) - R;
-				vec3 nrm = ps / (R + h);
-				vec2 ll = volumeLatLon(ps);
-				float s = dot(nrm, sunDir);
-				float day = smoothstep(-0.03, 0.06, s);
-				vec3 lit = vec3(0.0);
-				float open = 1.0;
-				if (day > 0.0) {
-					float d0 = max(col.y - (length(ro + rd * ta) - R), 0.0);
-					// A wall facing the sun, with lower cloud or clear air on its sunward side, takes the sun
-					// directly at its own incidence: grey under a high sun, as bright as the tops under a low one.
-					vec3 sunSide = sunDir - nrm * s;
-					float wall = 1.0;
-					if (s > 0.05 && d0 > 0.3 && length(sunSide) > 1e-3) {
-						float sideTop = topAt(volumeLatLon(ps + normalize(sunSide) * 1.5), 0.0);
-						float exposed = smoothstep(-0.5, 1.5, h - sideTop);
-						d0 = mix(d0, 0.0, exposed);
-						wall = mix(1.0, min((length(sunSide) + 0.35) / (s + 0.35), 1.0), exposed);
-					}
-					float descent = -rise;
-					float k = lightSigma(f, col) * lightGain / max(s, 0.25);
-					vec4 sunBake = volumeSample(volumeSun, ll);
-					float sunTop = sunBake.g * day;
-					float view = sunBake.b;
-					// The shape of the tops takes the relief light the composite draws at full resolution at every
-					// height (ADR 0034); the march keeps the light through the columns and the sky each top sees.
-					vec3 normal = nrm;
-					if (d0 < 2.5 && alpha > 0.02) normal = surfaceNormal(ll, nrm, max(foot, 2.0), col.y);
-					float direct = sunTop * crossing(sigma, k, d0, descent, len);
-					float soft = sqrt(sunTop) * crossing(sigma, 0.5 * k, d0, descent, len);
-					float deep = sqrt(sqrt(sunTop)) * crossing(sigma, 0.25 * k, d0, descent, len);
-					open = mix(0.55, 1.0, clamp(dot(normal, nrm), 0.0, 1.0));
-					float dense = smoothstep(0.5, 0.9, f.r);
-					float high = smoothstep(0.25, 0.6, s);
-					float surface = wall * mix(1.0, view, 0.35 * dense * high);
-					// The flat layer's white, warm only near the terminator: one colour at every height.
-					float terminator = exp(-(s - 0.03) * (s - 0.03) / 0.004);
-					vec3 sunColor = ${vec3(CLOUD_DAY_COLOR)} * mix(vec3(1.0), ${vec3(CLOUD_WARM_TINT)}, ${f(CLOUD_TERMINATOR_TINT)} * terminator);
-					// Thin columns send back less light than thick ones, whatever their height.
-					float powder = 1.0 - exp(2.0 * lightGain * log(1.0 - veilOpacity(f.r)));
-					// Sunlit tops dim with the sun's height as the flat layer's do, and a high sun comes down a
-					// little more, so they stay below white with their relief.
-					float exposure = sqrt(max(s, 0.05)) * mix(1.0, noonExposure, smoothstep(0.3, 0.8, s));
-					// Thick clouds send back most of the sunlight they get through many scatterings: their
-					// brightness follows their real depth, not the transparency kept for the flashes.
-					lit = sunColor * (phaseSun * direct + phaseSoft * soft + 0.25 * deep) * mix(0.6, 1.0, powder) * scatterGain * exposure * surface;
-				}
-				float hn = clamp((h - col.x) / max(col.y - col.x, 0.3), 0.0, 1.0);
-				vec3 sky = mix(${vec3(MOON_CLOUD_COLOR)}, vec3(0.085, 0.1, 0.13) * mix(0.35, 1.0, smoothstep(0.0, 0.4, s)), smoothstep(-0.12, 0.1, s));
-				L += T * (lit * known + sky * mix(0.45, 1.0, hn) * open * alpha);
-				// Flashes light the cloud from inside, in a band under each column's own top, read at two depths that
-				// share the crossing's light however the steps cut it: the lit area takes the cloud's shape, as a trace
-				// by day. Kept apart from the history, so each flash rises and fades in real time.
-				vec2 geo = vec2(ll.y / 6.283185307 + 0.5, ll.x / 3.141592654 + 0.5);
-				vec2 glowAt = ta + glowDepths(max(sigma, 1e-3), len);
-				float inBand = 0.5 * (flashBand(length(ro + rd * glowAt.x) - R, col.y) + flashBand(length(ro + rd * glowAt.y) - R, col.y));
-				float glow = flashLightAtLod(geo) * inBand;
-				glowLight += T * (1.0 - exp(-flashGain * glow)) * ${f(CLOUD_LIGHT.volumeBoost)} * alpha * cloudLightDay(s);
-				depthSum += T * alpha * tv;
-				depthWeight += T * alpha;
-				T *= 1.0 - alpha;
-			}
-		}
-		t = next;
-	}
-	gl_FragColor = vec4(L, T);
-	// Depth for the reprojection and glow of the flashes.
-	marchDepth = vec4(depthWeight > 0.0 ? depthSum / depthWeight : t1, glowLight, 0.0, 1.0);
-}
-`;
-
-/** Rebuilds the reduced image from this frame's quarter and the history, reprojected at the clouds' depth. */
-export const resolveFragmentShader = /* glsl */ `
-precision highp float;
-uniform sampler2D fresh;
-uniform sampler2D freshDepth;
-uniform sampler2D history;
-uniform vec2 freshSize;
-uniform vec2 marchSize;
-uniform vec2 phase;
-uniform mat4 rayMatrix;
-uniform vec3 eyeKm;
-uniform mat4 previous;
-uniform float historyValid;
-uniform float steadySamples;
-
-void main() {
-	vec2 px = floor(gl_FragCoord.xy);
-	vec2 q = (px - phase) / 2.0;
-	ivec2 q0 = ivec2(floor(q));
-	ivec2 hi = ivec2(freshSize) - 1;
-	ivec2 i00 = clamp(q0, ivec2(0), hi);
-	vec4 a = texelFetch(fresh, i00, 0);
-	vec4 b = texelFetch(fresh, clamp(q0 + ivec2(1, 0), ivec2(0), hi), 0);
-	vec4 c = texelFetch(fresh, clamp(q0 + ivec2(0, 1), ivec2(0), hi), 0);
-	vec4 d = texelFetch(fresh, clamp(q0 + ivec2(1, 1), ivec2(0), hi), 0);
-	vec2 f = fract(q);
-	vec4 up = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-	bool isFresh = all(equal(mod(px, 2.0), phase));
-	vec4 current = isFresh ? a : up;
-	if (historyValid < 0.5) {
-		gl_FragColor = current;
-		return;
-	}
-	// Where this pixel's clouds were last frame, from the depth marched at the nearest fresh pixel.
-	float depth = texelFetch(freshDepth, i00, 0).r;
-	vec2 ndc = (px + 0.5) / marchSize * 2.0 - 1.0;
-	vec4 far = rayMatrix * vec4(ndc, 1.0, 1.0);
-	vec3 rd = normalize(far.xyz / far.w - eyeKm);
-	vec4 clip = previous * vec4(eyeKm + rd * depth, 1.0);
-	vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
-	if (depth <= 0.0 || clip.w <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
-		gl_FragColor = current;
-		return;
-	}
-	// Still views keep a long history (the jittered steps average out); moving ones, and pixels whose
-	// clouds change (a new frame, a moving terminator), trust it less, clamped to what this frame
-	// marched nearby, so nothing smears.
-	float motion = length(uv * marchSize - (px + 0.5));
-	float moving = smoothstep(0.05, 0.75, motion);
-	vec4 kept = texture2D(history, uv);
-	// A moving view spreads each new ray over its neighbours and keeps 12 % of it: alone, a ray that
-	// hits or misses a cloud edge would show as a dot, at another pixel every frame.
-	vec4 ray = a;
-	if (isFresh && moving > 0.0) {
-		vec4 around = b + c + texelFetch(fresh, clamp(q0 - ivec2(1, 0), ivec2(0), hi), 0) + texelFetch(fresh, clamp(q0 - ivec2(0, 1), ivec2(0), hi), 0);
-		ray = mix(a, 0.5 * a + 0.125 * around, moving);
-	}
-	vec4 lo = min(min(a, b), min(c, d));
-	vec4 hiv = max(max(a, b), max(c, d));
-	// Only a change of cover (a new frame, clouds coming or going) shortens the history of a still
-	// view, and only beyond what the four rays around disagree on: one ray grazing far clouds hits or
-	// misses them at random. While the view moves, the clamp already follows the clouds.
-	float change = smoothstep(0.1, 0.3, abs(0.25 * (a.a + b.a + c.a + d.a) - kept.a) - 0.5 * (hiv.a - lo.a)) * (1.0 - moving);
-	// A still view is held within the sixteen rays around: the four nearest alone often all miss what
-	// the history has averaged.
-	vec4 wideLo = lo;
-	vec4 wideHi = hiv;
-	if (moving < 1.0) {
-		for (int j = -1; j <= 2; j++) {
-			for (int i = -1; i <= 2; i++) {
-				vec4 n = texelFetch(fresh, clamp(q0 + ivec2(i, j), ivec2(0), hi), 0);
-				wideLo = min(wideLo, n);
-				wideHi = max(wideHi, n);
-			}
-		}
-	}
-	float box = mix(0.15, 0.05, moving);
-	vec4 past = clamp(kept, mix(wideLo, lo, moving) - box, mix(wideHi, hiv, moving) + box);
-	// A still view averages every ray marched since it stopped, ever more finely, so its details
-	// settle and hold.
-	float still = max(1.0 / (5.0 + steadySamples), 1.0 / 128.0);
-	gl_FragColor = isFresh ? mix(past, ray, mix(mix(still, 0.12, moving), 0.6, change)) : past;
-}
-`;
-
-/** Draws the resolved clouds over the ground: straight colour and coverage, faded with the flat layer. */
-export const compositeVertexShader = /* glsl */ `
-varying vec2 vUv;
-void main() {
-	vUv = position.xy * 0.5 + 0.5;
-	gl_Position = vec4(position.xy, 0.0, 1.0);
-}
-`;
-
-export const compositeFragmentShader = /* glsl */ `
-precision highp sampler2DArray;
-varying vec2 vUv;
-uniform sampler2D resolved;
-uniform sampler2D freshDepth;
-uniform vec2 marchSize;
-uniform vec2 freshSize;
-uniform vec2 phase;
-uniform vec3 flashColor;
-uniform float fade;
-uniform mat4 rayMatrix;
-uniform vec3 eyeKm;
-uniform vec3 sunDir;
-uniform float reliefPixelAngle;
-${volumeFieldGlsl}
-${reliefFieldGlsl}
-
-// Bright whites ease toward 1 instead of clipping, so sunlit tops keep their shading; the
-// brightest channel sets the curve, so peach and ivory keep their hue.
-vec3 shoulder(vec3 x) {
-	const float k = 0.6;
-	float m = max(max(x.r, x.g), x.b);
-	if (m <= k) return x;
-	return x * (k + (1.0 - k) * (1.0 - exp(-(m - k) / (1.0 - k)))) / m;
-}
-
-void main() {
-	vec4 c = texture2D(resolved, vUv);
-	// The flashes' glow comes straight from this frame's quarter, never from the history.
-	vec2 q = ((vUv * marchSize - phase - 0.5) / 2.0 + 0.5) / freshSize;
-	vec4 seen = texture2D(freshDepth, q);
-	float cover = 1.0 - c.a;
-	float shown = max(cover, 1e-3);
-	vec3 rgb = shoulder(c.rgb / shown);
-	// Far relief light, after the shoulder so bright tops keep it, on the cloud seen: at the top the
-	// field holds where the line of sight crosses the layer. The height this frame's rays saw jitters,
-	// and in a grazing view each km of it moves the lookup by tens of km.
-	if (reliefOn > 0.0 && cover > 0.02) {
-		vec4 far = rayMatrix * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
-		vec3 rd = normalize(far.xyz / far.w - eyeKm);
-		float r = 6371.0 + ${f(CLOUD_SHELL_KM)};
-		float b = dot(eyeKm, rd);
-		float disc = b * b - dot(eyeKm, eyeKm) + r * r;
-		if (disc > 0.0) {
-			vec4 crossed = volumeSample(volumeField, volumeLatLon(eyeKm + rd * (-b - sqrt(disc))));
-			if (crossed.a > 0.5) {
-				r = 6371.0 + crossed.g * 20.0;
-				disc = b * b - dot(eyeKm, eyeKm) + r * r;
-			}
-		}
-		if (disc > 0.0) {
-			float t = -b - sqrt(disc);
-			vec3 p = eyeKm + rd * t;
-			vec3 up = normalize(p);
-			float pxKm = t * reliefPixelAngle / max(-dot(rd, up), 0.3);
-			float w = reliefWeight(cover);
-			if (w > 0.001) {
-				float f = farRelief(volumeLatLon(p), pxKm).g;
-				rgb = reliefTone(rgb, mix(1.0, f, w));
-			}
-		}
-	}
-	// The flashes light the cloud into its headroom only, as the flat layer does: barely visible on sunlit tops.
-	gl_FragColor = vec4(rgb + flashColor * seen.g / shown * max(1.0 - rgb, 0.0), cover * fade);
-	#include <tonemapping_fragment>
-	#include <colorspace_fragment>
 }
 `;

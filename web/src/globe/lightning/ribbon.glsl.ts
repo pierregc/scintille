@@ -1,5 +1,4 @@
 import { cloudOpacityGlsl } from '../clouds/clouds.glsl';
-import { volumeFieldGlsl } from '../clouds/volume.glsl';
 import { CHANNEL, channelGlsl } from './channel';
 import { densityGlsl } from './density';
 import { FlashKind } from './kind';
@@ -48,9 +47,6 @@ ${veilGlsl}
 ${ribbonGlsl}
 #ifdef CLOUDS
 ${cloudOpacityGlsl}
-#endif
-#ifdef VOLUME
-${volumeFieldGlsl}
 #endif
 ${densityGlsl}
 
@@ -142,14 +138,7 @@ void main() {
 	vec3 north = cross(normal, east);
 	mat3 frame = mat3(east, north, normal) * kmToWorld;
 	float width = segA.w;
-	// Channels stay under the observed top where the clouds are in relief (ADR 0028): their part in the cloud
-	// compresses toward it while a drop under the base keeps its height.
-	vec3 lift = vec3(${f(SKELETON.cloudBaseKm)}, 1.0, 1.0);
-#ifdef VOLUME
-	float top = cloudTopAt(flash.xyz);
-	if (top > 0.0) lift = reliefLift(top);
-#endif
-	vec3 mid = liftPoint(0.5 * (segA.xyz + segB.xyz), lift);
+	vec3 mid = 0.5 * (segA.xyz + segB.xyz);
 	// The cloud where the line of sight leaves it veils a channel inside it and dims one below it to a trace.
 	float opacity = inCloud ? ${f(VEIL.fallback)} : 0.0;
 	float slant = 1.0;
@@ -158,11 +147,6 @@ void main() {
 		vec3 crossing = cloudCrossing(base + frame * mid, cameraPosition);
 		slant = dot(normalize(crossing), normalize(cameraPosition - crossing));
 		opacity = cloudOpacityAt(crossing);
-#ifdef VOLUME
-		// Where the volume draws the clouds, its lighter veil dims the channel (ADR 0031).
-		float known = cloudKnownAt(crossing);
-		if (known > 0.0) opacity = mix(opacity, veilOpacity(volumeSample(volumeField, volumeLatLon(crossing)).r), known);
-#endif
 	}
 #endif
 	if (inCloud) {
@@ -184,8 +168,8 @@ void main() {
 		cull();
 		return;
 	}
-	vec3 a = liftPoint(segA.xyz, lift);
-	vec3 b = mix(a, liftPoint(segB.xyz, lift), grown);
+	vec3 a = segA.xyz;
+	vec3 b = mix(a, segB.xyz, grown);
 	vec4 ca = projectionMatrix * viewMatrix * vec4(base + frame * a, 1.0);
 	vec4 cb = projectionMatrix * viewMatrix * vec4(base + frame * b, 1.0);
 	vec2 sa = ca.xy / ca.w * viewport;
@@ -202,7 +186,7 @@ void main() {
 	vLength = length(sb - sa) / w;
 	// Each segment's cross-fade adds up to its length, then gets back the light overlapping segments used to add, by its
 	// unforeshortened span: on screen and in the bloom's linear buffer.
-	vShare = lengthShare(vLength) * overlapGain(length((segB.xyz - segA.xyz) * lift) / kmPerPx / w);
+	vShare = lengthShare(vLength) * overlapGain(length(segB.xyz - segA.xyz) / kmPerPx / w);
 	vLocal = vec2(corner.x > 0.5 ? vLength + cap : -cap, corner.y);
 	vLight = light;
 	// The light around a channel leans cool; its core stays white. Rose and warm tints are dust and distance, seen from the ground.

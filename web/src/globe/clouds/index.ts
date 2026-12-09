@@ -2,7 +2,7 @@ import { Color, FrontSide, type IUniform, Mesh, ShaderMaterial, SphereGeometry, 
 import { CLOUD_LIGHT } from '../lightning/cloud-light';
 import { sunDirection } from '../sun';
 import { MOON_CLOUD_COLOR, twilightUniforms } from '../twilight';
-import { CLOUD_DAY_COLOR, CLOUD_SHELL_KM, CLOUD_TERMINATOR_TINT, CLOUD_WARM_TINT, HANDOFF_TOP_KM } from './bounds';
+import { CLOUD_DAY_COLOR, CLOUD_SHELL_KM, CLOUD_TERMINATOR_TINT, CLOUD_WARM_TINT } from './bounds';
 import { cloudsFragmentShader, cloudsVertexShader } from './clouds.glsl';
 import type { CloudDetail, DetailSource } from './detail';
 import type { CloudFrame } from './frame';
@@ -69,10 +69,10 @@ export interface Clouds {
 	heightFrames(): readonly [DetailSource | null, DetailSource | null];
 	/** Cold top files of the two frames being blended and the share of the second, shown or not; null when no frame is near the scene time (ADR 0038). */
 	coldTopFrames(): { a: string | null; b: string | null; mix: number } | null;
-	/** Share of the flat layer drawn, 0 to 1, as the volume takes over near the ground. */
+	/** Share of the layer drawn, 0 to 1, as the map takes over near the ground. */
 	setFlatShown(share: number): void;
-	/** Hands the clouds over to the volume (ADR 0031) wherever its field knows their heights. */
-	useVolume(uniforms: Record<string, IUniform>): void;
+	/** Shades the clouds by the relief light of their columns (ADR 0034) wherever heights are known. */
+	useRelief(uniforms: Record<string, IUniform>): void;
 	/**
 	 * What another material needs to read the cloud opacity: share these uniforms and defines and
 	 * include `cloudOpacityGlsl`. They follow the layer: frames, blend, detail and visibility.
@@ -135,7 +135,6 @@ export function createClouds(
 			flashColor: { value: new Color('#dfe6ff') },
 			flashGain: { value: 0 },
 			flatShown: { value: 1 },
-			handoffRadius: { value: cloudShellRadius(radius, HANDOFF_TOP_KM) },
 		},
 		defines: opacity.defines,
 		side: FrontSide,
@@ -256,8 +255,9 @@ export function createClouds(
 			material.uniforms.flatShown.value = share;
 			material.visible = share > 0.001;
 		},
-		useVolume(uniforms) {
+		useRelief(uniforms) {
 			Object.assign(material.uniforms, uniforms);
+			material.defines.RELIEF = '';
 			material.needsUpdate = true;
 		},
 		setFlashLight(light) {

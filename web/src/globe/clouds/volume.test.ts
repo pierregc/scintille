@@ -1,18 +1,14 @@
-import { Matrix4, PerspectiveCamera, Vector2 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
 	bakeTaps,
 	createCloudVolume,
-	halton,
-	jitterShare,
+	finestReliefWindow,
 	kmBetween,
-	marchPhase,
 	NEAR_MAX_KM,
 	RELIEF_TOP_PX_KM,
 	reliefFade,
-	volumeFade,
-	VOLUME_FADE_KM,
-	viewShift,
+	SHADOW_FADE_KM,
+	shadowFade,
 	WINDOW_TEXEL_KM,
 	windowAround,
 	windowToBake,
@@ -65,8 +61,8 @@ describe('within', () => {
 			const centre: [number, number] = [(random() - 0.5) * 140, (random() - 0.5) * 360];
 			const far: [number, number] = [Math.max(-80, Math.min(80, centre[0] + (random() - 0.5) * 30)), centre[1] + (random() - 0.5) * 30];
 			const near = within(centre, far, NEAR_MAX_KM);
-			const fine = windowAround(near[0], near[1], 2, 512);
-			const coarse = windowAround(centre[0], centre[1], 3, 512);
+			const fine = windowAround(near[0], near[1], 1, 512);
+			const coarse = windowAround(centre[0], centre[1], 2, 512);
 			for (const [u, v] of [[-0.96, -0.96], [0.96, -0.96], [-0.96, 0.96], [0.96, 0.96]]) {
 				const lat = fine.lat + v * fine.halfLat;
 				const lon = fine.lon + u * fine.halfLon;
@@ -77,31 +73,25 @@ describe('within', () => {
 	});
 });
 
-describe('marchPhase', () => {
-	it('visits every pixel of a 2 by 2 block in four frames', () => {
-		const seen = new Set([0, 1, 2, 3].map((n) => marchPhase(n).join()));
-		expect(seen.size).toBe(4);
-		expect(marchPhase(4)).toEqual(marchPhase(0));
+describe('shadowFade', () => {
+	it('shades the ground near it and leaves it alone from afar', () => {
+		expect(shadowFade(400)).toBe(1);
+		expect(shadowFade(SHADOW_FADE_KM[0])).toBe(1);
+		expect(shadowFade(SHADOW_FADE_KM[1])).toBe(0);
+		expect(shadowFade(20000)).toBe(0);
+		expect(shadowFade((SHADOW_FADE_KM[0] + SHADOW_FADE_KM[1]) / 2)).toBeCloseTo(0.5, 6);
 	});
 });
 
-describe('volumeFade', () => {
-	it('shows the volume near the ground and the flat layer from afar', () => {
-		expect(volumeFade(400)).toBe(1);
-		expect(volumeFade(VOLUME_FADE_KM[0])).toBe(1);
-		expect(volumeFade(VOLUME_FADE_KM[1])).toBe(0);
-		expect(volumeFade(20000)).toBe(0);
-		const mid = volumeFade((VOLUME_FADE_KM[0] + VOLUME_FADE_KM[1]) / 2);
-		expect(mid).toBeCloseTo(0.5, 6);
-	});
-});
-
-describe('halton', () => {
-	it('spreads offsets evenly over 0 to 1', () => {
-		expect([1, 2, 3, 4].map((i) => halton(i, 2))).toEqual([0.5, 0.25, 0.75, 0.125]);
-		expect([1, 2, 3].map((i) => halton(i, 3))).toEqual([1 / 3, 2 / 3, 1 / 9]);
-		const sixteen = Array.from({ length: 16 }, (_, i) => halton(i + 1, 2));
-		for (let bin = 0; bin < 4; bin++) expect(sixteen.filter((v) => v >= bin / 4 && v < (bin + 1) / 4)).toHaveLength(4);
+describe('finestReliefWindow', () => {
+	it('takes the window whose texel spans about 3.4 pixels, from the 1 km one to the 16 km one', () => {
+		expect(finestReliefWindow(0.1)).toBe(0);
+		expect(finestReliefWindow(0.3)).toBe(0);
+		expect(finestReliefWindow(0.9)).toBe(1);
+		expect(finestReliefWindow(1.6)).toBe(2);
+		expect(finestReliefWindow(12)).toBe(4);
+		expect(finestReliefWindow(40)).toBe(4);
+		for (const px of [0.1, 0.9, 3, 12]) expect(WINDOW_TEXEL_KM[finestReliefWindow(px)]).toBeLessThanOrEqual(Math.max(1, 3.4 * px));
 	});
 });
 
@@ -159,62 +149,21 @@ describe('kmBetween', () => {
 	});
 });
 
-describe('viewShift', () => {
-	const size = new Vector2(800, 500);
-	// A camera 500 km over the equator looking down, in Earth-frame km, and its view-projection.
-	const look = (pitch: number) => {
-		const camera = new PerspectiveCamera(35, size.x / size.y, 10, 20000);
-		camera.position.set(6871, 0, 0);
-		camera.up.set(0, 1, 0);
-		camera.lookAt(0, 0, 0);
-		camera.rotateX(pitch);
-		camera.updateMatrixWorld();
-		return { eye: camera.position.clone(), viewProjection: new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse) };
-	};
-
-	it('is zero for a still view', () => {
-		const { eye, viewProjection } = look(0);
-		expect(viewShift(viewProjection, viewProjection.clone().invert(), eye, size)).toBeCloseTo(0, 6);
-	});
-
-	it('measures a small turn in reduced pixels', () => {
-		const before = look(0);
-		const after = look(0.001);
-		const shift = viewShift(before.viewProjection, after.viewProjection.clone().invert(), after.eye, size);
-		const centre = (0.001 / Math.tan((17.5 * Math.PI) / 180)) * (size.y / 2);
-		expect(shift).toBeGreaterThan(centre * 0.9);
-		expect(shift).toBeLessThan(centre * 1.5);
-	});
-
-	it('ignores screen points that see no clouds', () => {
-		const before = look(Math.PI / 2);
-		const after = look(Math.PI / 2 + 0.01);
-		expect(viewShift(before.viewProjection, after.viewProjection.clone().invert(), after.eye, size)).toBe(0);
-	});
-});
-
-describe('jitterShare', () => {
-	it('keeps the jitter for a still view and drops it once the view moves about a pixel a frame', () => {
-		expect(jitterShare(0)).toBe(1);
-		expect(jitterShare(0.05)).toBe(1);
-		expect(jitterShare(0.4)).toBeGreaterThan(0);
-		expect(jitterShare(0.4)).toBeLessThan(1);
-		expect(jitterShare(0.75)).toBe(0);
-		expect(jitterShare(Infinity)).toBe(0);
-	});
-});
-
 describe('createCloudVolume', () => {
-	it('turns the volume and its relief off when hidden', () => {
+	it('turns the relief light and the shadows off when hidden', () => {
 		const volume = createCloudVolume({ opacity: { uniforms: {}, defines: {} } });
-		volume.uniforms.volumeOn.value = 1;
+		volume.uniforms.shadowOn.value = 1;
 		volume.uniforms.reliefOn.value = 1;
-		volume.mesh.visible = true;
 		volume.hide();
-		expect(volume.mesh.visible).toBe(false);
-		expect(volume.fade).toBe(0);
-		expect(volume.uniforms.volumeOn.value).toBe(0);
+		expect(volume.uniforms.shadowOn.value).toBe(0);
 		expect(volume.uniforms.reliefOn.value).toBe(0);
+		volume.dispose();
+	});
+
+	it('holds one layer per window', () => {
+		const volume = createCloudVolume({ opacity: { uniforms: {}, defines: {} } });
+		expect(volume.uniforms.volumeWindows.value).toHaveLength(WINDOW_TEXEL_KM.length);
+		expect(volume.uniforms.volumeField.value.image.depth).toBe(WINDOW_TEXEL_KM.length);
 		volume.dispose();
 	});
 });

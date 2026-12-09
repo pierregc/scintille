@@ -1,11 +1,10 @@
 import { cloudOpacityGlsl } from '../clouds/clouds.glsl';
-import { volumeFieldGlsl } from '../clouds/field.glsl';
 import { CHANNEL, channelGlsl, cloudDriftGlsl } from './channel';
 import { densityGlsl } from './density';
 import { intensityGlsl } from './intensity';
 import { playbackGlsl } from './playback';
 import { flashProfileGlsl, glslFloat as f, PROFILE } from './profile';
-import { VEIL, veilGlsl } from './veil';
+import { veilGlsl } from './veil';
 import { zoomGlsl } from './zoom';
 
 export const lightningVertexShader = /* glsl */ `
@@ -41,19 +40,10 @@ ${veilGlsl}
 #ifdef CLOUDS
 ${cloudOpacityGlsl}
 #endif
-#ifdef VOLUME
-${volumeFieldGlsl}
-#endif
 ${densityGlsl}
 void main() {
 	vec3 normal = normalize(mat3(modelMatrix) * flash.xyz);
-	float glowLift = lift;
-#ifdef VOLUME
-	// Under a cloud drawn in relief the glow stays inside it, under its top.
-	float glowTop = cloudTopAt(flash.xyz);
-	if (glowTop > 0.0) glowLift = min(lift, max(glowTop - ${f(VEIL.reliefMargin)}, 1.0) / 6371.0);
-#endif
-	vec3 center = (modelMatrix * vec4(flash.xyz * radius * (1.0 + glowLift), 1.0)).xyz;
+	vec3 center = (modelMatrix * vec4(flash.xyz * radius * (1.0 + lift), 1.0)).xyz;
 	float facing = dot(normal, normalize(cameraPosition - center));
 	// Near the floor only the sample drawn in full keeps its sprite: the cloud light carries the rest, the newest of which stay points from afar.
 	float hero = heroWeight(heroLot(flashShape.w, flashShape.x, isGround(int(flashLook.x + 0.5))), heroShare);
@@ -97,10 +87,6 @@ void main() {
 	// Only as much as the cloud lets a ground channel show; in-cloud ones still carry their light, veiled.
 	if (ground && vDip > 0.0 && cloudShown > 0.5) {
 		float opacity = cloudOpacityAt(normal);
-#ifdef VOLUME
-		float known = cloudKnownAt(normal);
-		if (known > 0.0) opacity = mix(opacity, veilOpacity(volumeSample(volumeField, volumeLatLon(normal)).r), known);
-#endif
 		vDip *= clearAirLight(opacity, 1.0);
 	}
 #endif

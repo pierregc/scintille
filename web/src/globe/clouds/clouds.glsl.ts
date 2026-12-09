@@ -10,10 +10,6 @@ varying vec3 vLocalNormal;
 varying vec3 vNormal;
 varying vec3 vSun;
 varying vec3 vWorldPosition;
-#ifdef VOLUME
-varying vec3 vLocalPosition;
-varying vec3 vLocalEye;
-#endif
 
 void main() {
 	mat3 model = mat3(modelMatrix);
@@ -23,10 +19,6 @@ void main() {
 	vNormal = model * normal;
 	vSun = model * sunDirection;
 	vWorldPosition = world.xyz;
-#ifdef VOLUME
-	vLocalPosition = position;
-	vLocalEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
-#endif
 	gl_Position = projectionMatrix * viewMatrix * world;
 }
 `;
@@ -174,23 +166,11 @@ varying vec3 vSun;
 varying vec3 vWorldPosition;
 
 ${cloudOpacityGlsl}
-#ifdef VOLUME
+#ifdef RELIEF
 ${volumeFieldGlsl}
 ${reliefFieldGlsl}
 uniform float reliefKmPerUnit;
 uniform float reliefSky;
-uniform float handoffRadius;
-varying vec3 vLocalPosition;
-varying vec3 vLocalEye;
-
-// Where the line of sight through this point comes down to low tops, or its lowest point: an
-// oblique view meets the clouds further on than this layer.
-vec2 handoffLatLon() {
-	vec3 dir = normalize(vLocalPosition - vLocalEye);
-	float b = dot(vLocalEye, dir);
-	float disc = b * b - dot(vLocalEye, vLocalEye) + handoffRadius * handoffRadius;
-	return volumeLatLon(vLocalEye + dir * (disc > 0.0 ? -b - sqrt(disc) : -b));
-}
 #endif
 
 // Mirrors twilight() in the Earth shader.
@@ -205,18 +185,8 @@ void main() {
 	vec2 uvDx = dFdx(vUv);
 	vec2 uvDy = dFdy(vUv);
 	vec2 geo = cloudGeo(normalize(vLocalNormal));
-	float shown = flatShown;
-	// Share the volume draws here: where heights are known, as it fades in.
-	float drawn = 0.0;
-#ifdef VOLUME
+#ifdef RELIEF
 	vec2 latLon = vec2((0.5 - geo.y) * 3.141592654, (geo.x - 0.5) * 6.283185307);
-	// The volume draws the clouds where their heights are known, here and down the line of sight, so
-	// an oblique view never looks through a gap between the two; this layer keeps the rest.
-	if (volumeOn > 0.0) {
-		float known = min(volumeSample(volumeField, latLon).a, volumeSample(volumeField, handoffLatLon()).a);
-		drawn = smoothstep(0.3, 0.7, known) * volumeOn;
-		if (drawn >= 0.999) discard;
-	}
 #endif
 	vec3 n = normalize(vNormal);
 	vec3 sun = normalize(vSun);
@@ -228,7 +198,7 @@ void main() {
 	float direct = sqrt(max(s, 0.0)) * smoothstep(-0.02, 0.12, s);
 
 	float opacity = cloudOpacity(vUv, geo, uvDx, uvDy);
-#ifdef VOLUME
+#ifdef RELIEF
 	float relief = 1.0;
 	// Where heights are known: the shadows of taller clouds and the relief light (ADR 0034).
 	if (reliefOn > 0.0) {
@@ -243,24 +213,17 @@ void main() {
 	float edge = exp(-(s - 0.03) * (s - 0.03) / 0.004);
 	color *= mix(vec3(1.0), warmTint, terminatorTint * edge);
 	color += nightColor * (1.0 - level);
-#ifdef VOLUME
+#ifdef RELIEF
 	color = reliefTone(color, relief);
 #endif
-	// Flashes light the cloud from inside, into its headroom and as a trace by day (at the local sun, as in the volume);
-	// clear sky has no alpha, so it never glows.
+	// Flashes light the cloud from inside, into its headroom and as a trace by day; clear sky has no
+	// alpha, so it never glows.
 	color += flashColor * (1.0 - exp(-flashGain * flashLightAt(vUv))) * max(1.0 - color, 0.0) * cloudLightDay(s - sunDip);
 
-#ifdef VOLUME
-	// Near the ground, the flat layer eases dense clouds like the volume, so a storm looks as dense
-	// whether or not its heights are known.
-	opacity = mix(opacity, capOpacity(opacity / max(cloudMaxOpacity, 1e-3)), volumeOn);
-#endif
 	float mu = max(dot(n, view), 0.05);
 	float alpha = 1.0 - pow(1.0 - opacity, 1.0 / mix(1.0, mu, limbThickening));
-	// Over the volume's share, so a deck keeps its cover while one renderer hands over to the other.
-	alpha *= (1.0 - drawn) / max(1.0 - drawn * alpha, 1e-3);
 
-	gl_FragColor = vec4(color, alpha * shown);
+	gl_FragColor = vec4(color, alpha * flatShown);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }

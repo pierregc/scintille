@@ -58,9 +58,8 @@ describe('wind tiers', () => {
 });
 
 describe('cloud relief', () => {
-	it('marches the clouds on high only', () => {
-		expect([PRESETS.low.cloudVolume, PRESETS.medium.cloudVolume]).toEqual([0, 0]);
-		expect(PRESETS.high.cloudVolume).toBeGreaterThan(0);
+	it('shades the clouds by their relief on high only', () => {
+		expect([PRESETS.low.cloudRelief, PRESETS.medium.cloudRelief, PRESETS.high.cloudRelief]).toEqual([false, false, true]);
 	});
 });
 
