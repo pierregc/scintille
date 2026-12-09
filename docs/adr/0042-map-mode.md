@@ -111,5 +111,5 @@ funded by donations.
 - The map depends on a donation funded service with no guarantee. If it ends, the globe keeps
   working without the map; a self hosted extract (Europe at zoom 12 is 6.8 GB) needs R2 room first,
   or a paid plan.
-- The prototype measures phones by emulation only; #514 is not to ship to production before a real
-  phone is measured.
+- The prototype measures phones by emulation only. The maintainer let the map go to production on
+  2026-12-09 before a real phone was measured.
