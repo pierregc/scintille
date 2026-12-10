@@ -38,7 +38,7 @@ export interface QualityPreset {
 export const PRESETS: Record<QualityTier, QualityPreset> = {
 	low: { textures: '2k', maxPixelRatio: 1, maxMegapixels: 1.5, maxFlashes: 1 << 16, clouds: '2k', cloudLight: false, lightMapWidth: 0, cloudBicubic: false, cloudDetail: false, postProcessing: false, surfaceMb: 0, cloudVolume: 0, cloudSamples: 0, windBake: 0.5, atmosphereSteps: [8, 4] },
 	medium: { textures: '4k', maxPixelRatio: 1.5, maxMegapixels: 3.5, maxFlashes: null, clouds: '4k', cloudLight: true, lightMapWidth: 1024, cloudBicubic: true, cloudDetail: true, postProcessing: false, surfaceMb: 96, cloudVolume: 0, cloudSamples: 0, windBake: 0.75, atmosphereSteps: [16, 6] },
-	high: { textures: '4k', maxPixelRatio: 2, maxMegapixels: 9, maxFlashes: null, clouds: '4k', cloudLight: true, lightMapWidth: 1024, cloudBicubic: true, cloudDetail: true, postProcessing: true, surfaceMb: 96, cloudVolume: 0.5, cloudSamples: 48, windBake: 1, atmosphereSteps: [16, 6] },
+	high: { textures: '4k', maxPixelRatio: 2, maxMegapixels: 6, maxFlashes: null, clouds: '4k', cloudLight: true, lightMapWidth: 1024, cloudBicubic: true, cloudDetail: true, postProcessing: true, surfaceMb: 96, cloudVolume: 0.5, cloudSamples: 48, windBake: 1, atmosphereSteps: [16, 6] },
 };
 
 export interface DeviceHints {
@@ -54,8 +54,8 @@ export interface DeviceHints {
 }
 
 const WEAK_GPU = /mali|adreno \(tm\) [1-5]\d\d|powervr|intel\(r\) (hd|uhd) graphics|intel.*iris(?!.*xe)|swiftshader|llvmpipe/i;
-/** Discrete laptop GPUs of 2015 to 2018 that the strong pattern would otherwise catch. */
-const MID_GPU = /radeon pro \d{3}x?\b|geforce (gt |mx|(gtx )?\d{3}m\b)/i;
+/** Dedicated GPUs of 2014 to 2020 under a GTX 1070 that the strong pattern would otherwise catch. */
+const MID_GPU = /radeon pro (\d{3}x?\b|5[35]00m|vega (16|20)\b)|radeon rx [45]\d0\b|geforce (gt |mx|\d{3}m\b|gtx (\d{3}m?|10[1-6]0|16[35]0)\b)/i;
 /** Safari names every Mac GPU this way, Intel ones included. */
 const MASKED_APPLE_GPU = /^apple gpu$/i;
 const STRONG_GPU = /apple m\d|nvidia|geforce|rtx|radeon (rx|pro)|apple gpu/i;
