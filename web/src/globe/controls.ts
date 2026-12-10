@@ -1,7 +1,6 @@
 import { type PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { type CameraPose, type CameraView, easeInOut, Flight, FLIGHT, type FlyToOptions, headingOf, kmToWorld, lookRotation, poseAt } from './flight';
-import { IdleRotation } from './idle';
 import { rescaleDistance, rotateSpeedFor, type ZoomLimits, zoomLimits } from './orbit';
 import { latLonToVector } from './sun';
 import {
@@ -65,7 +64,7 @@ export interface GlobeControls {
 	onSurface(): boolean;
 	/** Calls `listener` when the visitor starts moving the camera; returns the unsubscribe function. */
 	onInput(listener: () => void): () => void;
-	/** Keeps the idle auto-rotation off while `hold` is true; once released it waits a full idle delay. */
+	/** Keeps the auto-rotation off while `hold` is true. */
 	holdRotation(hold: boolean): void;
 	view(): CameraView;
 	dispose(): void;
@@ -91,9 +90,13 @@ export function createGlobeControls(
 
 	const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-	const idle = new IdleRotation();
+	// Turns at arrival, until the first touch or flight.
+	let spinning = true;
 	const inputListeners = new Set<() => void>();
-	const userInput = () => { for (const listener of inputListeners) listener(); };
+	const userInput = () => {
+		spinning = false;
+		for (const listener of inputListeners) listener();
+	};
 	let flight: { path: Flight; start: number; done: (arrived: boolean) => void } | undefined;
 	// Roll left over from a flight or a hand-over, eased out on top of the orbit controls' or the surface view's pose.
 	let roll: { offset: Quaternion; start: number } | undefined;
@@ -167,13 +170,12 @@ export function createGlobeControls(
 		} else {
 			toGlobe();
 		}
-		idle.end(now());
 		done(arrived);
 	};
 	const startFlight = (to: CameraPose, duration?: number) => {
 		endFlight(false);
 		const from = currentPose();
-		idle.start(now());
+		spinning = false;
 		controls.enableDamping = false;
 		return new Promise<boolean>((resolve) => {
 			flight = { path: new Flight(from, to, radius, reducedMotion.matches ? 0 : duration), start: now(), done: resolve };
@@ -192,11 +194,9 @@ export function createGlobeControls(
 
 	const onStart = () => {
 		endFlight(false);
-		idle.start(now());
+		spinning = false;
 	};
-	const onEnd = () => idle.end(now());
 	controls.addEventListener('start', onStart);
-	controls.addEventListener('end', onEnd);
 
 	const pointers = new Map<number, { x: number; y: number }>();
 	let gesture: Gesture | undefined;
@@ -286,7 +286,6 @@ export function createGlobeControls(
 		const active = gesture && gesture !== 'globe' && gesture !== 'undecided';
 		gesture = undefined;
 		if (!active) return;
-		onEnd();
 		// Back at nadir from far enough: hand straight back to the globe view.
 		if (surface && surface.tilt === 0 && surface.gaze === 0 && surface.range >= exitRange()) toGlobe();
 	};
@@ -324,8 +323,6 @@ export function createGlobeControls(
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		if (flight) return;
-		idle.start(now());
-		idle.end(now());
 		const pixels = wheelPixels(event);
 		if (surface) zoom(pixels);
 		else zoomGlobe(pixels);
@@ -378,7 +375,6 @@ export function createGlobeControls(
 		},
 		flying: () => flight !== undefined,
 		holdRotation(hold) {
-			if (held && !hold) idle.wait(now());
 			held = hold;
 		},
 		onSurface: () => surface !== undefined,
@@ -419,7 +415,7 @@ export function createGlobeControls(
 				if (roll) setSurface(surface);
 				return;
 			}
-			controls.autoRotate = !held && !reducedMotion.matches && idle.rotating(now());
+			controls.autoRotate = !held && !reducedMotion.matches && spinning;
 			if (limits) controls.rotateSpeed = rotateSpeedFor(camera.position.length(), radius, limits.fit);
 			controls.update(delta);
 			applyRoll();
@@ -441,7 +437,6 @@ export function createGlobeControls(
 			endFlight(false);
 			inputListeners.clear();
 			controls.removeEventListener('start', onStart);
-			controls.removeEventListener('end', onEnd);
 			element.removeEventListener('pointerdown', onPointerDown);
 			element.removeEventListener('pointermove', onPointerMove);
 			element.removeEventListener('pointerup', onPointerUp);

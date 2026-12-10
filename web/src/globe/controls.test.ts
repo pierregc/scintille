@@ -340,22 +340,36 @@ describe('createGlobeControls flight handoff', () => {
 		expect(inputs).toHaveLength(2);
 	});
 
-	it('holds the idle rotation while asked, then waits a full idle delay', () => {
-		const start = camera.position.clone();
-		step(16);
-		step(16);
-		expect(camera.position.distanceTo(start)).toBeGreaterThan(1e-6);
-		controls.holdRotation(true);
+	const spins = (count = 100) => {
 		for (let i = 0; i < 300; i++) step(16);
-		const held = camera.position.clone();
-		for (let i = 0; i < 100; i++) step(500);
-		expect(camera.position.distanceTo(held)).toBeLessThan(1e-9);
+		const before = camera.position.clone();
+		for (let i = 0; i < count; i++) step(500);
+		return camera.position.distanceTo(before) > 1e-6;
+	};
+
+	it('holds the rotation while asked, then turns again', () => {
+		expect(spins()).toBe(true);
+		controls.holdRotation(true);
+		expect(spins()).toBe(false);
 		controls.holdRotation(false);
-		for (let i = 0; i < 39; i++) step(500);
-		expect(camera.position.distanceTo(held)).toBeLessThan(1e-9);
-		step(600);
-		step(16);
-		expect(camera.position.distanceTo(held)).toBeGreaterThan(1e-6);
+		expect(spins()).toBe(true);
+	});
+
+	it('stops turning for good once the globe is touched', () => {
+		expect(spins()).toBe(true);
+		pointerDown();
+		fire('pointerup', { button: 0 });
+		expect(spins(200)).toBe(false);
+	});
+
+	it('stops turning for good after a wheel zoom', () => {
+		fire('wheel', { deltaY: 10, deltaMode: 0 });
+		expect(spins(200)).toBe(false);
+	});
+
+	it('stops turning for good after a flight', async () => {
+		await settle(controls.flyTo({ lat: 0, lon: 0, altitude: 20_000, tilt: 0, duration: 0 }));
+		expect(spins(200)).toBe(false);
 	});
 
 	it('tilts with a ctrl click, as on a Mac trackpad', () => {
