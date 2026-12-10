@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../../../fixtures/cyclones/tracks.json';
-import { CYCLONES, cyclonesAt, loadCyclones, ringRadius, tagText } from './index';
+import { CYCLONES, cyclonesAt, listAltitude, loadCyclones, ringRadius, tagText } from './index';
 import { parseCyclones } from './track';
 
 const feed = parseCyclones(fixture);
@@ -31,6 +31,13 @@ describe('name tag', () => {
 		expect(tagText(nida)).toEqual(['Nida', 'Typhoon · 220 km/h']);
 		expect(tagText(dolly)).toEqual(['Dolly', 'Hurricane · 165 km/h']);
 		expect(tagText(cyclonesAt(feed, at('2026-07-10T00:00:00Z'))[0])).toEqual(['03E', 'Tropical depression · 45 km/h']);
+	});
+});
+
+describe('list pick', () => {
+	it('centres the camera and comes closer only from afar', () => {
+		expect(listAltitude(30_000)).toBe(CYCLONES.listAltitudeKm);
+		expect(listAltitude(4000)).toBe(4000);
 	});
 });
 
