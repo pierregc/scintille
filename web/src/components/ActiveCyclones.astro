@@ -1,0 +1,85 @@
+<section class="cyclones" aria-labelledby="cyclones-label" data-active-cyclones hidden>
+	<h2 class="label" id="cyclones-label">Active tropical cyclones</h2>
+	<ul data-cyclone-list></ul>
+</section>
+
+<style>
+	.cyclones { position: fixed; top: calc(var(--gut) + 134px); left: var(--gut); z-index: 2; width: min(18rem, calc(100vw - 2 * var(--gut))); text-shadow: 0 0 2px rgb(4 8 18 / 0.8), 0 0 12px rgb(4 8 18 / 0.7); }
+	.label { margin: 0 0 6px; color: var(--dim); font: 300 11px/1.5 var(--mono); letter-spacing: 0.15em; text-transform: uppercase; }
+	ul { display: grid; padding: 0; margin: 0; list-style: none; }
+	ul :global(button) { display: flex; gap: 10px; align-items: baseline; width: 100%; min-height: 32px; padding: 4px 0 4px 12px; color: var(--soft); text-align: left; cursor: pointer; background: none; border: 0; border-left: 1px solid var(--hair); transition: color 0.4s ease, border-color 0.4s ease; }
+	ul :global(button:hover) { color: var(--ink); border-left-color: var(--soft); }
+	ul :global(strong) { color: inherit; font: 300 12.5px/1.5 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; }
+	ul :global(span) { color: var(--dim); font: 300 12px/1.5 var(--sans); white-space: nowrap; }
+	ul :global(button:focus-visible) { outline: 1px solid var(--soft); outline-offset: 3px; }
+	[hidden] { display: none !important; }
+	:global(.hud:is(:has([data-storm-suggestions][open]), :has([data-storm-tools]:not([hidden])), :has([data-replay-status]:not([hidden])))) .cyclones { visibility: hidden; }
+	@media (max-width: 640px) {
+		.cyclones { top: auto; bottom: calc(var(--gut) + 60px); }
+		:global(.hud[data-mode='replay']) .cyclones { bottom: calc(var(--gut) + 136px); }
+		ul :global(button) { min-height: 36px; }
+	}
+	@media (max-height: 480px) {
+		.cyclones { display: none; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		ul :global(button) { transition: none; }
+	}
+</style>
+
+<script>
+	import type { GlobeApp } from '../globe/app';
+	import { listAltitude, tagText } from '../globe/cyclones';
+	import { GLOBE_GONE, GLOBE_READY } from '../globe/island';
+
+	const root = document.querySelector<HTMLElement>('[data-active-cyclones]');
+	const list = root?.querySelector<HTMLElement>('[data-cyclone-list]');
+	if (root && list) {
+		let app: GlobeApp | undefined;
+		let timer: ReturnType<typeof setInterval> | undefined;
+		let shown = '';
+
+		const render = () => {
+			const views = app?.cyclones?.shown() ?? [];
+			const key = views.map(({ cyclone }) => cyclone.id).join();
+			if (key !== shown) {
+				shown = key;
+				list.replaceChildren(...views.map(({ cyclone }) => {
+					const item = document.createElement('li');
+					const button = document.createElement('button');
+					button.type = 'button';
+					button.dataset.id = cyclone.id;
+					button.append(document.createElement('strong'), document.createElement('span'));
+					button.addEventListener('click', () => {
+						const view = app?.cyclones?.shown().find((shown) => shown.cyclone.id === cyclone.id);
+						if (!app || !view) return;
+						void app.flyTo({ lat: view.sample.lat, lon: view.sample.lon, altitude: listAltitude(app.view().altitude), tilt: 0 });
+					});
+					item.append(button);
+					return item;
+				}));
+			}
+			views.forEach((view, i) => {
+				const [name, detail] = tagText(view);
+				const [title, facts] = list.children[i].firstElementChild?.children ?? [];
+				if (title && title.textContent !== name) title.textContent = name;
+				if (facts && facts.textContent !== detail) facts.textContent = detail;
+			});
+			root.hidden = views.length === 0;
+		};
+
+		window.addEventListener(GLOBE_READY, (event) => {
+			app = (event as CustomEvent<GlobeApp>).detail;
+			clearInterval(timer);
+			timer = setInterval(render, 2000);
+			render();
+		});
+		window.addEventListener(GLOBE_GONE, () => {
+			clearInterval(timer);
+			app = undefined;
+			shown = '';
+			list.replaceChildren();
+			root.hidden = true;
+		});
+	}
+</script>

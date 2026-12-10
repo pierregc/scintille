@@ -69,6 +69,7 @@ function deviceHints(context: WebGL2RenderingContext) {
 
 export interface GlobeApp {
 	readonly flyTo: GlobeControls['flyTo'];
+	readonly view: GlobeControls['view'];
 	readonly clock: SceneClock;
 	readonly data: SceneData;
 	readonly replay: StormReplay;
@@ -551,6 +552,7 @@ export function createGlobeApp(
 
 	return {
 		flyTo: controls.flyTo,
+		view: controls.view,
 		clock,
 		cyclones,
 		data,

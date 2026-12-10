@@ -37,6 +37,8 @@ export const CYCLONES = {
 	maxBytes: 1 << 20,
 	/** Cyclones drawn at once, strongest first. */
 	max: 24,
+	/** Highest camera when a storm of the list is picked, km: the camera centres on it, closer only from afar. */
+	listAltitudeKm: 12_000,
 } as const;
 
 /** Radius of the ring in its quad; the arms fill the rest. */
@@ -165,6 +167,11 @@ export function ringRadius(r34Km: number | null, pxWorld: number, radius: number
 export function tagText({ cyclone, sample }: CycloneView): [string, string] {
 	const kind = cycloneKind(cyclone.basin, sample.windKt);
 	return [cyclone.name, sample.windKt === null ? kind : `${kind} · ${windKmh(sample.windKt)} km/h`];
+}
+
+/** Camera height to centre a storm picked in the list, km. */
+export function listAltitude(currentKm: number): number {
+	return Math.min(currentKm, CYCLONES.listAltitudeKm);
 }
 
 export interface CyclonesLayer {
