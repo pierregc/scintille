@@ -65,7 +65,7 @@ const NEAR_SCREEN_Y = -0.4;
 /** Farthest (km) the two finest windows' centre may sit from the others', so the 2 km window stays inside the 4 km one. */
 export const NEAR_MAX_KM = 400;
 /** Camera heights (km) over which the volume replaces the flat layer. */
-export const VOLUME_FADE_KM = [1800, 2800] as const;
+export const VOLUME_FADE_KM = [1300, 1600] as const;
 /** Exaggeration of the styled tops' slopes in the sky each top sees; the heights themselves are not exaggerated. */
 const RELIEF = 1.6;
 /** Brightness of sunlit cloud for the many scatterings a capped column leaves out. */
@@ -206,6 +206,11 @@ export function reliefFade(centrePxKm: number): number {
 	const [a, b] = RELIEF_TOP_PX_KM;
 	const t = Math.min(1, Math.max(0, (centrePxKm - a) / (b - a)));
 	return 1 - t * t * (3 - 2 * t);
+}
+
+/** Finest window the relief light reads where a CSS pixel covers `pxKm` km: the one whose texel spans about 3.4 pixels. */
+export function finestReliefWindow(pxKm: number): number {
+	return Math.min(5, Math.max(1, Math.floor(Math.log2(3.4 * pxKm)) + 1));
 }
 
 /**
@@ -499,7 +504,7 @@ export function createCloudVolume({
 		styleUniforms.styled.value,
 	].join('|');
 	const signatures: string[] = WINDOW_TEXEL_KM.map(() => '');
-	// The same with the coarser steps used above the march, so crossing 2,800 km bakes nothing again.
+	// The same with the coarser steps used above the march, so leaving the march bakes nothing again.
 	const farSignatures: string[] = WINDOW_TEXEL_KM.map(() => '');
 	const signature = (k: number, latDeg: number, lonDeg: number, shared: string) => {
 		const w = windowAround(latDeg, lonDeg, k, texels);
@@ -607,21 +612,21 @@ export function createCloudVolume({
 			// The 16 km window, and above the march every coarse one, moves only once the view has gone a good way.
 			const wanted = (k: number): [number, number] => {
 				const q = placed[k];
-				return q && (k >= MARCH_WINDOWS || !marching) && kmBetween(q, centre) < FAR_SNAP_TEXELS * WINDOW_TEXEL_KM[k] ? q : pointFor(k);
+				return q && (k >= MARCH_WINDOWS || !marching) && kmBetween(q, pointFor(k)) < FAR_SNAP_TEXELS * WINDOW_TEXEL_KM[k] ? q : pointFor(k);
 			};
 			sunDir.value.copy(view.sun).normalize();
 
 			if (!marching) {
-				// Above the march only the coarse windows the relief reads are baked, coarsest first, one
-				// at a time, and they move only once the view has gone a good way.
+				// Above the march only the windows the relief reads are baked, coarsest first, one at a
+				// time, and they move only once the view has gone a good way.
 				if (uniforms.volumeCount.value !== WINDOW_TEXEL_KM.length) {
 					uniforms.volumeCount.value = WINDOW_TEXEL_KM.length;
 					baked = 0;
 				}
 				lastViewProjection = null;
 				groundAt(-1);
-				// The finest window the relief reads at the bottom of the screen, where pixels are smallest.
-				const first = Math.min(5, Math.max(3, Math.floor(Math.log2(3.4 * slant * cssAngle)) + 1));
+				// At the bottom of the screen, where pixels are smallest.
+				const first = finestReliefWindow(slant * cssAngle);
 				for (let k = 0; k < first; k++) if (placed[k] || signatures[k]) empty(k);
 				const shared = inputs(true);
 				const missing = signatures.map((sig) => !sig);
@@ -716,7 +721,7 @@ export function createCloudVolume({
 			return { width: target.width, height: target.height, values };
 		},
 		styleCheck(renderer, k = 1) {
-			if (!placed[k]) throw new Error('styleCheck needs the march: bring the camera below 2,800 km');
+			if (!placed[k]) throw new Error('styleCheck needs the march: bring the camera below 1,300 km');
 			const target = renderer.getRenderTarget();
 			bakeWindow.value.copy(windows[k]);
 			styleUniforms.texelKm.value = WINDOW_TEXEL_KM[k];

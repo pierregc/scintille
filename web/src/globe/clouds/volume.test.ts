@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	bakeTaps,
 	createCloudVolume,
+	finestReliefWindow,
 	halton,
 	jitterShare,
 	kmBetween,
@@ -93,6 +94,23 @@ describe('volumeFade', () => {
 		expect(volumeFade(20000)).toBe(0);
 		const mid = volumeFade((VOLUME_FADE_KM[0] + VOLUME_FADE_KM[1]) / 2);
 		expect(mid).toBeCloseTo(0.5, 6);
+	});
+
+	it('leaves views from 1,600 km up to the flat layer and its relief light', () => {
+		expect(volumeFade(1000)).toBe(1);
+		expect(volumeFade(1600)).toBe(0);
+		expect(volumeFade(2300)).toBe(0);
+	});
+});
+
+describe('finestReliefWindow', () => {
+	it('takes the window whose texel spans about 3.4 pixels, from the 1 km one to the 16 km one', () => {
+		expect(finestReliefWindow(0.1)).toBe(1);
+		expect(finestReliefWindow(0.3)).toBe(1);
+		expect(finestReliefWindow(0.9)).toBe(2);
+		expect(finestReliefWindow(1.6)).toBe(3);
+		expect(finestReliefWindow(12)).toBe(5);
+		expect(finestReliefWindow(40)).toBe(5);
 	});
 });
 
