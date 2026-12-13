@@ -3,6 +3,7 @@ import '@fontsource/ibm-plex-sans/latin-200.css';
 import '@fontsource/ibm-plex-sans/latin-300.css';
 import '@fontsource/ibm-plex-mono/latin-300.css';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Architecture from '../components/Architecture.astro';
 import Version from '../components/Version.astro';
 import { breadcrumbs, website } from '../seo/jsonld';
 ---
@@ -24,26 +25,7 @@ import { breadcrumbs, website } from '../seo/jsonld';
 		<p class="lead">Lightning seen from orbit, on the globe minutes later.</p>
 
 		<h2 id="pipeline">Pipeline</h2>
-		<div class="flow">
-			<section>
-				<h3>Live · seconds</h3>
-				<ol>
-					<li><b>Satellites</b>GLM file every 20 s, LI every 10 min</li>
-					<li><b>ingest-live</b>Polls, parses, dedupes</li>
-					<li><b>Live feed</b>20 s chunks on R2, last hour</li>
-					<li><b>Globe</b>70 s behind, 12 min for LI</li>
-				</ol>
-			</section>
-			<section>
-				<h3>Lake · minutes to hours</h3>
-				<ol>
-					<li><b>Spool</b>Each batch on disk first</li>
-					<li><b>lake-writer</b>Iceberg commit every 5 min</li>
-					<li><b>Dagster</b>Gold every 10 min, storms hourly</li>
-					<li><b>Replays</b>Storm catalog on R2</li>
-				</ol>
-			</section>
-		</div>
+		<Architecture />
 
 		<h2 id="sources">Sources</h2>
 		<ul class="sources">
@@ -191,43 +173,6 @@ import { breadcrumbs, website } from '../seo/jsonld';
 		text-decoration-color: var(--hair);
 		text-underline-offset: 4px;
 	}
-	.flow {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 24px;
-	}
-	.flow h3 {
-		margin: 0 0 12px;
-		color: var(--dim);
-		font: 300 9.5px/1 var(--mono);
-		letter-spacing: 0.14em;
-	}
-	.flow ol {
-		padding: 0;
-		list-style: none;
-	}
-	.flow li {
-		position: relative;
-		padding: 0 0 18px 16px;
-		border-left: 1px solid var(--hair);
-		font-size: 13px;
-		line-height: 1.5;
-	}
-	.flow li:last-child {
-		padding-bottom: 0;
-		border-left-color: transparent;
-	}
-	.flow li::before {
-		position: absolute;
-		top: 6px;
-		left: -3px;
-		width: 5px;
-		height: 5px;
-		border-radius: 50%;
-		content: '';
-		background: var(--soft);
-	}
-	.flow b,
 	.sources b,
 	.stack b {
 		display: block;
@@ -259,10 +204,5 @@ import { breadcrumbs, website } from '../seo/jsonld';
 	:focus-visible {
 		outline: 1px solid var(--soft);
 		outline-offset: 5px;
-	}
-	@media (max-width: 420px) {
-		.flow {
-			grid-template-columns: 1fr;
-		}
 	}
 </style>

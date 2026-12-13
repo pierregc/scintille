@@ -1,0 +1,246 @@
+---
+type Point = [x: number, y: number];
+type NodeId = 'lightning' | 'imagery' | 'ingest' | 'writer' | 'dagster' | 'clouds' | 'live' | 'iceberg' | 'storms' | 'frames';
+
+const TEXT: Record<NodeId, string[]> = {
+	lightning: ['Lightning', 'GLM every 20 s', 'LI every 10 min'],
+	ingest: ['ingest-live', 'parses, dedupes'],
+	live: ['Live feed', '20 s chunks'],
+	writer: ['lake-writer', 'every 5 min'],
+	iceberg: ['Iceberg', 'bronze, silver,', 'gold'],
+	dagster: ['Dagster', 'gold, checks,', 'hourly storms'],
+	storms: ['Storms', 'catalog, replays'],
+	imagery: ['Clouds, wind', 'GOES, Himawari,', 'MTG, GFS'],
+	clouds: ['clouds', 'hourly'],
+	frames: ['Frames', 'clouds, wind'],
+};
+
+const FLASHES: { at: Point; r: number }[] = [
+	{ at: [-0.34, -0.3], r: 1.7 },
+	{ at: [-0.18, -0.12], r: 1.1 },
+	{ at: [0.3, -0.42], r: 1 },
+	{ at: [0.16, 0.22], r: 1.9 },
+	{ at: [0.4, 0.1], r: 1.1 },
+	{ at: [-0.12, 0.52], r: 1.2 },
+];
+
+interface Feed {
+	/** Own line, from the last node to the globe or to the shared trunk. */
+	line: string;
+	/** Rest of the trunk, followed by the spark only. */
+	trunk?: string;
+}
+
+function layout(name: string, cols: number[], rows: number[], bend: number, feeds: Record<'live' | 'storms' | 'clouds', Feed>) {
+	const [source, vps, edge] = cols as [number, number, number];
+	const [live, lake, storms, clouds] = rows as [number, number, number, number];
+	const at: Record<NodeId, Point> = {
+		lightning: [source, live],
+		ingest: [vps, live],
+		live: [edge, live],
+		writer: [vps, lake],
+		iceberg: [edge, lake],
+		dagster: [vps, storms],
+		storms: [edge, storms],
+		imagery: [source, clouds],
+		clouds: [vps, clouds],
+		frames: [edge, clouds],
+	};
+	const links = [
+		{ d: `M${source} ${live}H${edge}`, to: feeds.live, pace: 'live' },
+		{ d: `M${vps} ${live}V${lake}H${edge}`, pace: 'lake' },
+		{ d: `M${edge} ${lake}V${bend - 10}q0 10 -10 10H${vps + 10}q-10 0 -10 10V${storms}`, pace: 'both' },
+		{ d: `M${vps} ${storms}H${edge}`, to: feeds.storms, pace: 'lake' },
+		{ d: `M${source} ${clouds}H${edge}`, to: feeds.clouds, pace: 'hourly' },
+	];
+	const heads: [string, number][] = [
+		['Open data', source],
+		['VPS', vps],
+		['Cloudflare', edge],
+	];
+	return { name, at, links, heads, spool: [vps, lake - 28] as Point };
+}
+
+const wide = {
+	...layout('wide', [3, 195, 387], [56, 166, 276, 386], 224, {
+		live: { line: 'H500C580 56 540 221 616 221' },
+		storms: { line: 'H500C560 276 556 221 616 221' },
+		clouds: { line: 'H500C580 386 540 221 616 221' },
+	}),
+	size: [760, 432],
+	globe: { x: 682, y: 221, r: 66, label: [682, 316] as Point, anchor: 'middle' },
+};
+const tall = {
+	...layout('tall', [3, 114, 228], [50, 154, 258, 362], 212, {
+		live: { line: 'H327q12 0 12 12V468q0 12 -12 12H288' },
+		storms: { line: 'H327q12 0 12 12', trunk: 'V468q0 12 -12 12H288' },
+		clouds: { line: 'H327q12 0 12 12', trunk: 'V468q0 12 -12 12H288' },
+	}),
+	size: [343, 540],
+	globe: { x: 240, y: 480, r: 48, label: [172, 476] as Point, anchor: 'end' },
+};
+
+const label =
+	'Architecture. On the VPS, ingest-live turns satellite lightning files into the live feed in seconds and spools them; lake-writer commits the spool to Iceberg every 5 minutes; Dagster builds gold tables and the hourly storm catalog; clouds publishes hourly cloud and wind frames. Everything is stored on Cloudflare, and the globe reads it from data.scintille.app.';
+---
+
+<div class="arch" role="img" aria-label={label}>
+	{
+		[wide, tall].map(({ name, size, at, links, heads, spool, globe }) => (
+			<svg class={name} viewBox={`0 0 ${size[0]} ${size[1]}`} aria-hidden="true">
+				<defs>
+					<radialGradient id={`arch-globe-${name}`} cx="0.3" cy="0.25" r="0.85">
+						<stop offset="0" stop-color="#eef2f7" stop-opacity="0.17" />
+						<stop offset="0.6" stop-color="#eef2f7" stop-opacity="0.04" />
+						<stop offset="1" stop-color="#eef2f7" stop-opacity="0" />
+					</radialGradient>
+				</defs>
+				{heads.map(([text, x]) => (
+					<text class="head" x={x} y="12">
+						{text}
+					</text>
+				))}
+				{links.map(({ d, to, pace }) => (
+					<>
+						<path class="line" d={d + (to?.line ?? '')} />
+						<path class:list={['spark', pace]} d={d + (to?.line ?? '') + (to?.trunk ?? '')} pathLength="100" />
+					</>
+				))}
+				<circle class="ring" cx={spool[0]} cy={spool[1]} r="2.5" />
+				<text class="detail" x={spool[0] + 12} y={spool[1] + 4}>
+					spool
+				</text>
+				{(Object.keys(TEXT) as NodeId[]).map((id) => {
+					const [x, y] = at[id];
+					const [title, ...details] = TEXT[id];
+					return (
+						<>
+							<circle class="dot" cx={x} cy={y} r="2.5" />
+							<text class="title" x={x + 12} y={y + 21}>
+								{title}
+							</text>
+							{details.map((line, i) => (
+								<text class="detail" x={x + 12} y={y + 38 + i * 15}>
+									{line}
+								</text>
+							))}
+						</>
+					);
+				})}
+				<circle class="globe" cx={globe.x} cy={globe.y} r={globe.r} fill={`url(#arch-globe-${name})`} />
+				{FLASHES.map(({ at: [x, y], r }, i) => (
+					<circle class="flash" cx={globe.x + x * globe.r} cy={globe.y + y * globe.r} r={r} style={`animation-delay:${-i * 1.7}s`} />
+				))}
+				<text class="title" x={globe.label[0]} y={globe.label[1]} text-anchor={globe.anchor}>
+					Globe
+				</text>
+				<text class="detail" x={globe.label[0]} y={globe.label[1] + 17} text-anchor={globe.anchor}>
+					reads data.scintille.app
+				</text>
+			</svg>
+		))
+	}
+</div>
+
+<style>
+	.arch {
+		margin: 22px 0 0;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		max-width: 400px;
+		overflow: visible;
+	}
+	.wide {
+		display: none;
+	}
+	.head {
+		fill: var(--ink);
+		font: 300 14px/1 var(--mono);
+		letter-spacing: 0.06em;
+	}
+	.title {
+		fill: var(--ink);
+		font: 300 11px/1 var(--mono);
+		letter-spacing: 0.06em;
+	}
+	.detail {
+		fill: var(--soft);
+		font: 300 12px/1 var(--sans);
+	}
+	.line,
+	.spark {
+		fill: none;
+		stroke: var(--hair);
+	}
+	.dot {
+		fill: rgb(238 242 247);
+	}
+	.ring {
+		fill: #000;
+		stroke: var(--soft);
+	}
+	.globe {
+		stroke: rgb(238 242 247 / 0.28);
+	}
+	.flash {
+		fill: #fff;
+		filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.9));
+		animation: flash 6.8s ease-out infinite;
+	}
+	.spark {
+		stroke: rgb(255 255 255 / 0.85);
+		stroke-dasharray: 3 200;
+		stroke-dashoffset: 3;
+		stroke-linecap: round;
+		animation: travel 4s linear infinite;
+	}
+	.lake {
+		animation-duration: 7s;
+	}
+	.both {
+		animation-duration: 8s;
+		animation-direction: alternate;
+	}
+	.hourly {
+		animation-duration: 14s;
+	}
+	@keyframes travel {
+		to {
+			stroke-dashoffset: -100;
+		}
+	}
+	@keyframes flash {
+		0%,
+		100% {
+			opacity: 0.35;
+		}
+		4% {
+			opacity: 1;
+		}
+		30% {
+			opacity: 0.35;
+		}
+	}
+	@media (min-width: 1040px) {
+		.arch {
+			width: 760px;
+		}
+		.wide {
+			display: block;
+			max-width: none;
+		}
+		.tall {
+			display: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.spark {
+			display: none;
+		}
+		.flash {
+			animation: none;
+		}
+	}
+</style>
