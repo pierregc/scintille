@@ -96,7 +96,7 @@ const label =
 					</radialGradient>
 				</defs>
 				{heads.map(([text, x]) => (
-					<text class="head" x={x} y="10">
+					<text class="head" x={x} y="12">
 						{text}
 					</text>
 				))}
@@ -156,9 +156,9 @@ const label =
 		display: none;
 	}
 	.head {
-		fill: var(--dim);
-		font: 300 9.5px/1 var(--mono);
-		letter-spacing: 0.14em;
+		fill: var(--ink);
+		font: 300 14px/1 var(--mono);
+		letter-spacing: 0.06em;
 	}
 	.title {
 		fill: var(--ink);
