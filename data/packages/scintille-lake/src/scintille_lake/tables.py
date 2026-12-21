@@ -21,6 +21,8 @@ NAMESPACES = ("bronze", "silver", "gold")
 BASE_PROPERTIES = {
     "format-version": "2",
     "write.parquet.compression-codec": "zstd",
+    # Without it every append adds a manifest that each scan reads back, billed as an R2 read.
+    "commit.manifest-merge.enabled": "true",
 }
 
 MERGE_ON_READ = {

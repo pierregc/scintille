@@ -12,7 +12,7 @@ production, Lakekeeper locally. Definitions live in code, in `data/packages/scin
 | `silver.flashes_quarantine` | `day(ingest_time)` | Rejected rows as JSON, with the reason |
 | `gold.*` | per table | Created through `gold_table()`, which sets merge-on-read |
 
-All tables are Iceberg format v2 with zstd Parquet.
+All tables are Iceberg format v2 with zstd Parquet, and merge their manifests on commit.
 
 ## Migrate
 
