@@ -52,7 +52,7 @@ def daily_gold_schedule(context: ScheduleEvaluationContext) -> RunRequest:
     return RunRequest(run_key=day, partition_key=day)
 
 
-@sensor(job=daily_gold, minimum_interval_seconds=600, default_status=DefaultSensorStatus.RUNNING)
+@sensor(job=daily_gold, minimum_interval_seconds=3600, default_status=DefaultSensorStatus.RUNNING)
 def silver_changed(context: SensorEvaluationContext, lake: LakeResource) -> RunRequest | SkipReason:
     """Rebuilds today's gold and feed when silver.flashes gets a new snapshot."""
     snapshot = lake.catalog().load_table(FLASHES.identifier).current_snapshot()
