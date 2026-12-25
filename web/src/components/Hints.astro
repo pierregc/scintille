@@ -143,6 +143,7 @@
 		const storms = document.querySelector<HTMLDetailsElement>('[data-storm-suggestions]');
 		const travel = document.querySelector<HTMLElement>('[data-travel]');
 		const loading = document.querySelector<HTMLElement>('[data-stale]');
+		const intro = document.querySelector<HTMLElement>('[data-intro]');
 		const targets = { storms: storms?.querySelector('summary') ?? null, time: travel };
 		const reader = new GestureReader();
 		const stop = new AbortController();
@@ -182,7 +183,7 @@
 		const advance = () => {
 			const step = nextStep(seen);
 			if (!step || hud.dataset.mode !== 'live' || storms?.open) return end();
-			if (loading?.hasAttribute('data-loading') && !loading.hidden) return after(1000, advance);
+			if ((loading?.hasAttribute('data-loading') && !loading.hidden) || intro?.hidden === false) return after(1000, advance);
 			current = step;
 			shownAt = performance.now();
 			if (isGesture(step)) {

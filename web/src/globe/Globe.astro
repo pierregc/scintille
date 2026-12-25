@@ -2,16 +2,12 @@
 <canvas class="globe-canvas" data-globe-canvas aria-hidden="true"></canvas>
 <div class="coverage-label" role="tooltip" data-coverage-label data-kind="gap" hidden><span class="gap">No satellite lightning coverage</span><span class="storms">Storms seen by Himawari<small>Cold cloud tops, hourly. No lightning feed here.</small></span></div>
 <div class="cyclone-labels" data-cyclone-labels aria-hidden="true"></div>
-<figure class="globe-fallback" data-globe-fallback hidden>
-	<img src="/globe-fallback.svg" alt="Illustration of the Earth" width="240" height="240" loading="lazy" decoding="async" />
-	<figcaption>The 3D globe needs WebGL 2, which is not available in this browser. The <a href="/status/">status</a> and <a href="/methodology/">methodology</a> pages work without it.</figcaption>
-</figure>
 
 <style>
 	.globe-canvas {
 		position: fixed;
 		inset: 0;
-		z-index: -1;
+		z-index: -2;
 		display: block;
 		width: 100vw;
 		height: 100vh;
@@ -19,15 +15,18 @@
 	.globe-map {
 		position: fixed;
 		inset: 0;
-		z-index: -2;
+		z-index: -3;
 	}
 	.globe-map[hidden] {
 		visibility: hidden;
 	}
 	.globe-canvas[hidden],
-	.globe-fallback[hidden],
 	.coverage-label[hidden] {
 		display: none;
+	}
+	/* These describe the live globe, not the picture shown before it. */
+	:global(body:has([data-intro]:not([hidden]))) :is(.coverage-label, .cyclone-labels) {
+		visibility: hidden;
 	}
 	.coverage-label[data-kind='gap'] .storms,
 	.coverage-label[data-kind='storms'] .gap {
@@ -86,23 +85,16 @@
 		letter-spacing: 0.16em;
 		text-transform: uppercase;
 	}
-	.globe-fallback {
-		margin: 2rem 0;
-	}
-	.globe-fallback img {
-		display: block;
-		max-width: 100%;
-		height: auto;
-	}
 </style>
 
 <script>
 	import { mountGlobeIsland } from './island';
 
 	const canvas = document.querySelector<HTMLCanvasElement>('[data-globe-canvas]');
+	const intro = document.querySelector<HTMLElement>('[data-intro]');
 	const fallback = document.querySelector<HTMLElement>('[data-globe-fallback]');
 	const coverageLabel = document.querySelector<HTMLElement>('[data-coverage-label]') ?? undefined;
 	const cycloneLabels = document.querySelector<HTMLElement>('[data-cyclone-labels]') ?? undefined;
 	const mapHolder = document.querySelector<HTMLElement>('[data-globe-map]') ?? undefined;
-	if (canvas && fallback) mountGlobeIsland({ canvas, fallback, coverageLabel, cycloneLabels, mapHolder });
+	if (canvas && intro && fallback) mountGlobeIsland({ canvas, intro, fallback, coverageLabel, cycloneLabels, mapHolder });
 </script>
