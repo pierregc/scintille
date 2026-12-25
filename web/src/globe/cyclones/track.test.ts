@@ -98,12 +98,12 @@ describe('cloud time', () => {
 
 describe('cyclone words', () => {
 	it('names the storm by wind and basin', () => {
-		expect(cycloneKind('P', null)).toBe('Tropical cyclone');
-		expect(cycloneKind('P', 30)).toBe('Tropical depression');
-		expect(cycloneKind('L', 50)).toBe('Tropical storm');
-		expect(cycloneKind('L', 100)).toBe('Hurricane');
-		expect(cycloneKind('W', 100)).toBe('Typhoon');
-		expect(cycloneKind('S', 100)).toBe('Cyclone');
+		expect(cycloneKind('P', null)).toBe('unknown');
+		expect(cycloneKind('P', 30)).toBe('depression');
+		expect(cycloneKind('L', 50)).toBe('storm');
+		expect(cycloneKind('L', 100)).toBe('hurricane');
+		expect(cycloneKind('W', 100)).toBe('typhoon');
+		expect(cycloneKind('S', 100)).toBe('cyclone');
 		expect(windKmh(128)).toBe(235);
 	});
 });

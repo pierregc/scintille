@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import fixture from '../../../../fixtures/cyclones/tracks.json';
 import { CYCLONES, cyclonesAt, listAltitude, loadCyclones, ringRadius, tagText } from './index';
 import { parseCyclones } from './track';
+import { textOf } from '../../i18n';
 
+const t = textOf('en');
 const feed = parseCyclones(fixture);
 const at = (iso: string) => Date.parse(iso);
 
@@ -28,9 +30,10 @@ describe('cyclones at a time', () => {
 describe('name tag', () => {
 	it('gives the name, the kind for the basin and the wind', () => {
 		const [nida, dolly] = cyclonesAt(feed, at('2026-07-15T12:00:00Z'));
-		expect(tagText(nida)).toEqual(['Nida', 'Typhoon · 220 km/h']);
-		expect(tagText(dolly)).toEqual(['Dolly', 'Hurricane · 165 km/h']);
-		expect(tagText(cyclonesAt(feed, at('2026-07-10T00:00:00Z'))[0])).toEqual(['03E', 'Tropical depression · 45 km/h']);
+		expect(tagText(nida, t)).toEqual(['Nida', 'Typhoon · 220 km/h']);
+		expect(tagText(dolly, t)).toEqual(['Dolly', 'Hurricane · 165 km/h']);
+		expect(tagText(cyclonesAt(feed, at('2026-07-10T00:00:00Z'))[0], t)).toEqual(['03E', 'Tropical depression · 45 km/h']);
+		expect(tagText(nida, textOf('fr'))).toEqual(['Nida', 'Typhon · 220 km/h']);
 	});
 });
 

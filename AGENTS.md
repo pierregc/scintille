@@ -74,7 +74,8 @@ Before opening a PR, every command of the area you touched must pass.
 
 ## Conventions
 
-- English everywhere: code, comments, docs, UI text, commit messages, PRs.
+- English everywhere: code, comments, docs, commit messages, PRs.
+- UI text lives in `web/src/i18n/`, one file per language: a new or changed text goes in all of them ([ADR 0043](docs/adr/0043-site-languages.md)).
 - Code should speak for itself. Comments are rare and short: what a function is for, or a one-line hint when something is not obvious. No blocks of context; less is better than too much.
 - TypeScript: strict mode, no `any` without a comment explaining why.
 - Python: typed (mypy strict), formatted and linted by ruff, tests with pytest. Prefer vectorized Polars/Arrow over row-by-row loops for data.

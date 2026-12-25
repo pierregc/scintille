@@ -130,14 +130,15 @@ export function cloudTime(sceneTime: number, frameTimes: readonly number[]): num
 	return frameTimes[a] + (frameTimes[b] - frameTimes[a]) * share;
 }
 
-const KIND: Partial<Record<CycloneBasin, string>> = { L: 'Hurricane', E: 'Hurricane', C: 'Hurricane', W: 'Typhoon' };
+export type CycloneKind = 'unknown' | 'depression' | 'storm' | 'hurricane' | 'typhoon' | 'cyclone';
+const KIND: Partial<Record<CycloneBasin, CycloneKind>> = { L: 'hurricane', E: 'hurricane', C: 'hurricane', W: 'typhoon' };
 
 /** What the storm is called at this wind, by basin; one-minute sustained winds (NHC, CPHC, JTWC). */
-export function cycloneKind(basin: CycloneBasin, windKt: number | null): string {
-	if (windKt === null) return 'Tropical cyclone';
-	if (windKt < 34) return 'Tropical depression';
-	if (windKt < 64) return 'Tropical storm';
-	return KIND[basin] ?? 'Cyclone';
+export function cycloneKind(basin: CycloneBasin, windKt: number | null): CycloneKind {
+	if (windKt === null) return 'unknown';
+	if (windKt < 34) return 'depression';
+	if (windKt < 64) return 'storm';
+	return KIND[basin] ?? 'cyclone';
 }
 
 /** Wind in km/h, to the nearest 5. */

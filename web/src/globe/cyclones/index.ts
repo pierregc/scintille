@@ -5,6 +5,7 @@ import {
 import { boundedBody } from '../clouds/response';
 import { kmToWorld } from '../flight';
 import { latLonToVector } from '../sun';
+import type { Text } from '../../i18n/text';
 import { type Cyclone, type Cyclones, type CycloneSample, cycloneKind, parseCyclones, sampleCyclone, windKmh } from './track';
 
 /** Tropical cyclones as a thin turning ring on their clouds (ADR 0040). Tuning ranges in brackets. */
@@ -164,8 +165,8 @@ export function ringRadius(r34Km: number | null, pxWorld: number, radius: number
 }
 
 /** The two lines of a name tag. */
-export function tagText({ cyclone, sample }: CycloneView): [string, string] {
-	const kind = cycloneKind(cyclone.basin, sample.windKt);
+export function tagText({ cyclone, sample }: CycloneView, t: Text): [string, string] {
+	const kind = t.cyclones[cycloneKind(cyclone.basin, sample.windKt)];
 	return [cyclone.name, sample.windKt === null ? kind : `${kind} · ${windKmh(sample.windKt)} km/h`];
 }
 
@@ -195,13 +196,14 @@ export interface CyclonesLayer {
 export interface CyclonesOptions {
 	radius?: number;
 	baseUrl: string;
+	text: Text;
 	/** Holder of the name tags; none, no names. */
 	labels?: HTMLElement;
 	load?: (url: string) => Promise<Cyclones>;
 	onError?: (error: unknown) => void;
 }
 
-export function createCyclones({ radius = 1, baseUrl, labels, load = (url) => loadCyclones(url), onError = () => {} }: CyclonesOptions): CyclonesLayer {
+export function createCyclones({ radius = 1, baseUrl, text, labels, load = (url) => loadCyclones(url), onError = () => {} }: CyclonesOptions): CyclonesLayer {
 	const quad = new PlaneGeometry(2, 2);
 	const geometry = new InstancedBufferGeometry();
 	geometry.index = quad.index;
@@ -347,7 +349,7 @@ export function createCyclones({ radius = 1, baseUrl, labels, load = (url) => lo
 				element.style.textAlign = side < 0 ? 'right' : 'left';
 				element.style.setProperty('--day', Math.min(Math.max((x * sun[0] + y * sun[1] + z * sun[2] + 0.05) / 0.3, 0), 1).toFixed(2));
 				element.style.opacity = weak ? '0.7' : '1';
-				const [name, detail] = tagText(view);
+				const [name, detail] = tagText(view, text);
 				if (element.children[0].textContent !== name) element.children[0].textContent = name;
 				if (element.children[1].textContent !== detail) element.children[1].textContent = detail;
 			});

@@ -1,4 +1,5 @@
 import { Matrix4, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
+import type { Text } from '../i18n/text';
 import { BUILD } from '../version';
 import { SceneData } from './archive';
 import { FlashDays } from './archive/days';
@@ -123,6 +124,8 @@ const SHELLS = [
 export interface GlobeAppOptions {
 	/** Offline rendering: fixed size and view, frames drawn on demand. */
 	render?: RenderParams;
+	/** Text and opening view of the page's language; without it, no cyclones and no map. */
+	text?: Text;
 	/** Label shown over areas without lightning data. */
 	coverageLabel?: HTMLElement;
 	/** Holder of the cyclone name tags. */
@@ -136,18 +139,18 @@ export interface GlobeAppOptions {
 export function createGlobeApp(
 	canvas: HTMLCanvasElement,
 	context: WebGL2RenderingContext,
-	{ render: renderParams, coverageLabel, cycloneLabels, mapHolder, onFirstFrame }: GlobeAppOptions = {},
+	{ render: renderParams, text, coverageLabel, cycloneLabels, mapHolder, onFirstFrame }: GlobeAppOptions = {},
 ): GlobeApp {
 	const renderer = new WebGLRenderer({ canvas, context, ...CONTEXT_ATTRIBUTES });
 	const scene = new Scene();
 	const camera = new PerspectiveCamera(FOV, 1, 0.1, 100);
 	// Below MAP.inKm the map replaces the imagery (ADR 0042). Shift+M switches back to the globe in development and previews.
 	const preview = import.meta.env.DEV || BUILD.pr !== null;
-	const mapParam = !renderParams && mapHolder
+	const mapParam = text && !renderParams && mapHolder
 		? mapMode(new URLSearchParams(location.search).get('map'), { dev: import.meta.env.DEV, preview })
 		: null;
 	if (mapParam) FLIGHT.floorKm = MAP.floorKm;
-	const controls = createGlobeControls(camera, canvas, RADIUS);
+	const controls = createGlobeControls(camera, canvas, RADIUS, { start: text?.view });
 	let mapLayer: MapLayer | undefined;
 	let mapWanted = true;
 	let mapShown = false;
@@ -158,13 +161,13 @@ export function createGlobeApp(
 	let drawn = false;
 	let mapRequested = false;
 	const loadMap = () => {
-		if (mapRequested || !mapParam || !mapHolder) return;
+		if (mapRequested || !mapParam || !mapHolder || !text) return;
 		mapRequested = true;
 		const onError = (error: unknown) => console.warn('map:', error);
 		void import('./map/layer')
 			.then(async ({ createMapLayer, loadMapStylesheet }) => {
 				await loadMapStylesheet();
-				if (!disposed) mapLayer = createMapLayer({ container: mapHolder, radius: RADIUS, grid: mapParam === 'grid', onError });
+				if (!disposed) mapLayer = createMapLayer({ container: mapHolder, radius: RADIUS, grid: mapParam === 'grid', text: text.map, onError });
 			})
 			.catch(onError);
 	};
@@ -339,9 +342,10 @@ export function createGlobeApp(
 	clouds.setFlashLight(lightning.light);
 	const coldTops = createColdTops({ radius: RADIUS, onError: (error) => console.warn('cold tops:', error) });
 	scene.add(coldTops.mesh);
-	const cyclones = renderParams ? undefined : createCyclones({
+	const cyclones = renderParams || !text ? undefined : createCyclones({
 		radius: RADIUS,
 		baseUrl: liveBaseUrl(),
+		text,
 		labels: cycloneLabels,
 		onError: (error) => console.warn('cyclones:', error),
 	});

@@ -23,7 +23,7 @@ Update cadence: the live feed publishes about every 20 seconds, clouds and storm
 
 ## Pages
 
-- [Home](https://scintille.app/): the live lightning globe.
+- [Home](https://scintille.app/): the live lightning globe. In French: https://scintille.app/fr/
 - [Status](https://scintille.app/status/): live health of the feed (throughput, latency, completeness, freshness, lakehouse and storms).
 - [Methodology](https://scintille.app/methodology/): sources, live pipeline, lakehouse, storm catalog, stack, storage, coverage, limits and credits.
 - [Privacy](https://scintille.app/privacy/): what the site collects (no cookies, anonymous visit counts).

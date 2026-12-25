@@ -1,4 +1,5 @@
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
+import type { Text } from '../../i18n/text';
 
 const HOST = 'https://tiles.openfreemap.org';
 const INK = 'rgb(238 242 247)';
@@ -6,9 +7,7 @@ const LAND = '#0c1119';
 const WATER = '#05070b';
 const FONT = ['Noto Sans Regular'];
 
-const name = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
-
-function label(id: string, filter: unknown[], minzoom: number, size: unknown, opacity: number, maxzoom = 24): LayerSpecification {
+function label(id: string, names: string[], filter: unknown[], minzoom: number, size: unknown, opacity: number, maxzoom = 24): LayerSpecification {
 	return {
 		id,
 		type: 'symbol',
@@ -17,7 +16,7 @@ function label(id: string, filter: unknown[], minzoom: number, size: unknown, op
 		minzoom,
 		maxzoom,
 		filter,
-		layout: { 'text-field': name, 'text-font': FONT, 'text-size': size, 'text-letter-spacing': 0.04, 'text-max-width': 8 },
+		layout: { 'text-field': ['coalesce', ...names.map((field) => ['get', field])], 'text-font': FONT, 'text-size': size, 'text-letter-spacing': 0.04, 'text-max-width': 8 },
 		paint: { 'text-color': INK, 'text-opacity': opacity, 'text-halo-color': 'rgb(4 8 18 / 0.85)', 'text-halo-width': 1.2 },
 	} as LayerSpecification;
 }
@@ -47,13 +46,18 @@ function border(id: string, levels: number[], minzoom: number, width: number, op
 	} as LayerSpecification;
 }
 
+/** The credits OpenFreeMap asks for, in the language of the page. */
+const attribution = (data: string) =>
+	'<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> ' +
+	`${data} <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>`;
+
 /** Dark map on the OpenFreeMap public tiles (OpenMapTiles schema): water, borders, roads and place names only. */
-export function darkStyle(): StyleSpecification {
+export function darkStyle({ names, data }: Text['map']): StyleSpecification {
 	return {
 		version: 8,
 		projection: { type: 'vertical-perspective' },
 		glyphs: `${HOST}/fonts/{fontstack}/{range}.pbf`,
-		sources: { openmaptiles: { type: 'vector', url: `${HOST}/planet` } },
+		sources: { openmaptiles: { type: 'vector', url: `${HOST}/planet`, attribution: attribution(data) } },
 		layers: [
 			{ id: 'land', type: 'background', paint: { 'background-color': LAND } },
 			{ id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': WATER } },
@@ -71,10 +75,10 @@ export function darkStyle(): StyleSpecification {
 			border('municipalities', [7, 8], 9, 0.6, 0.22, [3, 3]),
 			border('regions', [3, 4, 5, 6], 3, 0.6, 0.22),
 			border('countries', [2], 0, 1, 0.45),
-			label('villages', ['in', ['get', 'class'], ['literal', ['village', 'hamlet']]], 10, 11, 0.6),
-			label('towns', ['==', ['get', 'class'], 'town'], 7, ['interpolate', ['linear'], ['zoom'], 7, 10, 12, 13], 0.75),
-			label('cities', ['==', ['get', 'class'], 'city'], 3, ['interpolate', ['linear'], ['zoom'], 3, 10, 12, 16], 0.9),
-			label('countries-names', ['==', ['get', 'class'], 'country'], 1, ['interpolate', ['linear'], ['zoom'], 1, 10, 5, 14], 0.7, 6),
+			label('villages', names, ['in', ['get', 'class'], ['literal', ['village', 'hamlet']]], 10, 11, 0.6),
+			label('towns', names, ['==', ['get', 'class'], 'town'], 7, ['interpolate', ['linear'], ['zoom'], 7, 10, 12, 13], 0.75),
+			label('cities', names, ['==', ['get', 'class'], 'city'], 3, ['interpolate', ['linear'], ['zoom'], 3, 10, 12, 16], 0.9),
+			label('countries-names', names, ['==', ['get', 'class'], 'country'], 1, ['interpolate', ['linear'], ['zoom'], 1, 10, 5, 14], 0.7, 6),
 		],
 	};
 }

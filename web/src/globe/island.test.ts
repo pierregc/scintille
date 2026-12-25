@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GlobeAppOptions } from './app';
 import { GLOBE_FALLBACK, mountGlobeIsland } from './island';
+import { textOf } from '../i18n';
 
 const createGlobeApp = vi.hoisted(() => vi.fn());
 vi.mock('./app', () => ({ createGlobeApp }));
@@ -25,16 +26,17 @@ function elements(context: unknown) {
 		canvas: { hidden: false, getContext: () => context } as unknown as HTMLCanvasElement,
 		intro: { hidden: false } as HTMLElement,
 		fallback: { hidden: true } as HTMLElement,
+		text: textOf('en'),
 	};
 }
 
 describe('mountGlobeIsland', () => {
 	it('keeps the intro and announces the fallback when WebGL2 is unavailable', async () => {
-		const { canvas, intro, fallback } = elements(null);
+		const { canvas, intro, fallback, text } = elements(null);
 		const announced = vi.fn();
 		target.addEventListener(GLOBE_FALLBACK, announced);
 
-		mountGlobeIsland({ canvas, intro, fallback });
+		mountGlobeIsland({ canvas, intro, fallback, text });
 		await vi.runAllTimersAsync();
 
 		expect(canvas.hidden).toBe(true);
@@ -46,9 +48,9 @@ describe('mountGlobeIsland', () => {
 	it('hides the intro at the first frame, and brings it back when the page is left', async () => {
 		const dispose = vi.fn();
 		createGlobeApp.mockReturnValue({ dispose });
-		const { canvas, intro, fallback } = elements({});
+		const { canvas, intro, fallback, text } = elements({});
 
-		mountGlobeIsland({ canvas, intro, fallback });
+		mountGlobeIsland({ canvas, intro, fallback, text });
 		await vi.runAllTimersAsync();
 		await vi.waitFor(() => expect(createGlobeApp).toHaveBeenCalledOnce());
 		expect(intro.hidden).toBe(false);

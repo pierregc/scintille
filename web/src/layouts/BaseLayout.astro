@@ -1,8 +1,12 @@
 ---
 import Analytics from '../analytics/Analytics.astro';
+import { alternates, DEFAULT_LANG, DICTIONARIES } from '../i18n';
 import { AUTHOR_NAME, type JsonLd, serialize } from '../seo/jsonld';
 
 interface Props {
+	lang?: string;
+	/** English path of a page that exists in every language. */
+	translated?: string;
 	title: string;
 	description: string;
 	/** Path or absolute URL; defaults to the current page. */
@@ -17,6 +21,8 @@ interface Props {
 }
 
 const {
+	lang = DEFAULT_LANG,
+	translated,
 	title,
 	description,
 	canonical,
@@ -31,7 +37,7 @@ const canonicalUrl = new URL(canonical ?? Astro.url.pathname, Astro.site).href;
 const imageUrl = new URL(image, Astro.site).href;
 ---
 
-<html lang="en">
+<html {lang}>
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width" />
@@ -39,6 +45,7 @@ const imageUrl = new URL(image, Astro.site).href;
 		<meta name="description" content={description} />
 		<meta name="author" content={AUTHOR_NAME} />
 		<link rel="canonical" href={canonicalUrl} />
+		{translated && alternates(translated).map((version) => <link rel="alternate" hreflang={version.lang} href={new URL(version.path, Astro.site).href} />)}
 		{noindex && <meta name="robots" content="noindex" />}
 
 		<link rel="icon" href="/favicon.ico" sizes="32x32" />
@@ -54,7 +61,7 @@ const imageUrl = new URL(image, Astro.site).href;
 		<meta property="og:url" content={canonicalUrl} />
 		<meta property="og:image" content={imageUrl} />
 		<meta property="og:image:alt" content={imageAlt} />
-		<meta property="og:locale" content="en_US" />
+		<meta property="og:locale" content={DICTIONARIES[lang].locale.replace('-', '_')} />
 
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:title" content={title} />

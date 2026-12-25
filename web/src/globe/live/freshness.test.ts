@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveManifest } from '../../contract/types';
 import { feedLabel, feedStatus, formatAge, sourcesNote, STALE_AFTER_MS } from './freshness';
+import { textOf } from '../../i18n';
+
+const t = textOf('en');
 
 const T = Date.UTC(2026, 6, 15, 19);
 
@@ -46,31 +49,38 @@ describe('feedStatus', () => {
 
 describe('feedLabel', () => {
 	it('says Live only while the loaded data is fresh', () => {
-		expect(feedLabel(feedStatus(manifest(), T, T + 60_000))).toEqual({ state: 'Live', banner: '' });
-		expect(feedLabel(feedStatus(manifest(), T, T + 4 * 60_000, true))).toEqual({
+		expect(feedLabel(feedStatus(manifest(), T, T + 60_000), t)).toEqual({ state: 'Live', banner: '' });
+		expect(feedLabel(feedStatus(manifest(), T, T + 4 * 60_000, true), t)).toEqual({
 			state: 'Delayed',
 			banner: 'Live data is late · last update 4 min ago',
 		});
 	});
 
 	it('tells waiting apart from an unreachable feed', () => {
-		expect(feedLabel(feedStatus(null, null, T))).toEqual({
+		expect(feedLabel(feedStatus(null, null, T), t)).toEqual({
 			state: 'Connecting',
 			banner: 'Acquiring satellite data',
 			loading: true,
 		});
-		expect(feedLabel(feedStatus(null, null, T, true))).toEqual({
+		expect(feedLabel(feedStatus(null, null, T, true), t)).toEqual({
 			state: 'Offline',
 			banner: 'Live data is unavailable',
 		});
 	});
 });
 
+it('words a late feed in French', () => {
+	expect(feedLabel(feedStatus(manifest(), T, T + 4 * 60_000, true), textOf('fr'))).toEqual({
+		state: 'En retard',
+		banner: 'Direct en retard · reçu il y a 4 min',
+	});
+});
+
 describe('sourcesNote', () => {
 	it('speaks only when a source is late', () => {
-		expect(sourcesNote([{ state: 'live' }])).toBe('');
-		expect(sourcesNote([{ state: 'live' }, { state: 'delayed' }])).toBe('Hyperwave relay running late');
-		expect(sourcesNote([{ state: 'delayed' }, { state: 'offline' }])).toBe('Hyperwave relay silent · standing by');
+		expect(sourcesNote([{ state: 'live' }], t)).toBe('');
+		expect(sourcesNote([{ state: 'live' }, { state: 'delayed' }], t)).toBe('Hyperwave relay running late');
+		expect(sourcesNote([{ state: 'delayed' }, { state: 'offline' }], t)).toBe('Hyperwave relay silent · standing by');
 	});
 });
 
@@ -80,5 +90,6 @@ describe('formatAge', () => {
 		expect(formatAge(12 * 60_000)).toBe('12 min');
 		expect(formatAge(3 * 3_600_000)).toBe('3 h');
 		expect(formatAge(5 * 86_400_000)).toBe('5 d');
+		expect(formatAge(5 * 86_400_000, 'j')).toBe('5 j');
 	});
 });

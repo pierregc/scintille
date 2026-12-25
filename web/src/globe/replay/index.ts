@@ -6,7 +6,8 @@ import type { FlyToOptions } from '../flight';
 import { frameStorm, grazeStorm } from './framing';
 import type { ReplayLocation } from './url';
 import { sameFrame } from './checkpoint';
-import { ReplayExpiredError, REPLAY_RETENTION_DAYS, replayStart } from '../archive/storm';
+import type { ReplayError } from './error';
+import { ReplayExpiredError, replayStart } from '../archive/storm';
 
 type Origin = 'user' | 'navigation';
 
@@ -16,7 +17,7 @@ export const END_GRACE_MS = 10_000;
 export interface ReplayState {
 	selected: StormDetail | null;
 	loading: string | null;
-	error: string | null;
+	error: ReplayError | null;
 }
 
 /** Production entry shared by discovery and URL restoration; SceneData owns all data transitions. */
@@ -68,10 +69,7 @@ export class StormReplay {
 			return revision === this.#revision;
 		} catch (error) {
 			if (revision !== this.#revision) return false;
-			const message = error instanceof ReplayExpiredError
-				? `Replays are kept ${REPLAY_RETENTION_DAYS} days. Try a more recent storm or return to live.`
-				: 'This storm replay could not be opened. Try another storm or return to live.';
-			this.#state = { ...this.#state, loading: null, error: message };
+			this.#state = { ...this.#state, loading: null, error: error instanceof ReplayExpiredError ? 'expired' : 'unavailable' };
 			return false;
 		}
 	}

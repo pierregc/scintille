@@ -54,19 +54,21 @@ export function timeAtFraction(w: ScaleWindow, fraction: number): number {
 
 const QUARTER_MS = 900_000;
 
-/** Half-hour ticks and labels every six local hours, as fractions of the window. */
-export function scaleMarks(w: ScaleWindow, timeZone?: string): { ticks: number[]; labels: { at: number; text: string }[] } {
+/** Half-hour ticks and labels every six local hours, as fractions of the window; `now` names its right end. */
+export function scaleMarks(w: ScaleWindow, now: string, timeZone?: string): { ticks: number[]; labels: { at: number; text: string }[] } {
 	const ticks: number[] = [];
 	const labels: { at: number; text: string }[] = [];
+	// Room the last label takes on a phone.
+	const last = 0.95 - 0.04 * (now.length - 3);
 	for (let t = Math.ceil(w.start / QUARTER_MS) * QUARTER_MS; t <= w.end; t += QUARTER_MS) {
 		const { hour, minute } = wallTime(t, timeZone);
 		if (minute % 30) continue;
 		const at = windowFraction(w, t);
 		ticks.push(at);
-		if (minute || hour % 6 || (w.recent && at > 0.95)) continue;
+		if (minute || hour % 6 || (w.recent && at > last)) continue;
 		labels.push({ at, text: !w.recent && t === w.end ? '24' : String(hour).padStart(2, '0') });
 	}
-	if (w.recent) labels.push({ at: 1, text: 'now' });
+	if (w.recent) labels.push({ at: 1, text: now });
 	return { ticks, labels };
 }
 

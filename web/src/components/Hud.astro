@@ -8,6 +8,18 @@ import StormSuggestions from './StormSuggestions.astro';
 import ActiveCyclones from './ActiveCyclones.astro';
 import Hints from './Hints.astro';
 import Intro from './Intro.astro';
+import { DEFAULT_LANG, DICTIONARIES, LANGS, localePath } from '../i18n';
+
+interface Props {
+	lang: string;
+	/** Address of the page in English. */
+	path: string;
+}
+const { lang, path } = Astro.props;
+const t = DICTIONARIES[lang].page;
+const others = LANGS.filter((other) => other !== lang);
+// Methodology and Status are in English only.
+const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 ---
 
 <main class="hud" data-hud data-mode="live">
@@ -15,27 +27,28 @@ import Intro from './Intro.astro';
 
 	<header class="id">
 		<h1>Scintille</h1>
-		<p class="tag cap">Lightning · seen from orbit</p>
+		<p class="tag cap">{t.tagline}</p>
 	</header>
-	<Intro />
+	<Intro {t} />
 
 	<div class="corner">
-		<a class="cap main" href="/methodology/">Methodology</a>
-		<a class="cap" href="/status/">Status</a>
+		<a class="cap main" href="/methodology/" hreflang={english}>{t.methodology}</a>
+		<a class="cap" href="/status/" hreflang={english}>{t.status}</a>
+		{others.map((other) => <a class="cap" href={localePath(other, path)} hreflang={other} lang={other} data-language>{DICTIONARIES[other].name}</a>)}
 	</div>
 
-	<StormSuggestions />
-	<ActiveCyclones />
+	<StormSuggestions {t} />
+	<ActiveCyclones {t} />
 
-	<section class="clock" aria-label="Time">
+	<section class="clock" aria-label={t.time}>
 		<p class="t"><time data-time>--:--:--</time><span class="side"><small data-zone></small><span class="d" data-date></span></span></p>
 		<div class="state">
 			<span class="pulse" aria-hidden="true"></span>
-			<span class="cap" data-state role="status">Live</span>
-			<span class="cap rate" data-rate title="Shown: flashes played on the globe, each counted once. Received: plus the copies seen by two satellites, 10 min average." hidden></span>
-			<button class="golive" type="button" data-live>Back to live</button>
+			<span class="cap" data-state role="status">{t.live}</span>
+			<span class="cap rate" data-rate title={t.rateHelp} hidden></span>
+			<button class="golive" type="button" data-live>{t.backToLive}</button>
 		</div>
-		<ul class="sources" aria-label="Sources" data-sources hidden></ul>
+		<ul class="sources" aria-label={t.sources} data-sources hidden></ul>
 		<p class="note" data-sources-note hidden></p>
 	</section>
 
@@ -43,38 +56,38 @@ import Intro from './Intro.astro';
 	<div class="storm" data-storm-panel>
 		<p class="replay-status" role="status" data-replay-status hidden></p>
 		<div class="tools" data-storm-tools hidden>
-			<button type="button" aria-pressed="false" data-follow>Follow</button>
-			<button type="button" aria-pressed="false" data-horizon>Horizon</button>
-			<button type="button" data-globe hidden>Globe</button>
-			<button type="button" data-restart hidden>Replay from start</button>
+			<button type="button" aria-pressed="false" data-follow>{t.follow}</button>
+			<button type="button" aria-pressed="false" data-horizon>{t.horizon}</button>
+			<button type="button" data-globe hidden>{t.globe}</button>
+			<button type="button" data-restart hidden>{t.restart}</button>
 		</div>
 	</div>
 
 	<div class="layers" data-layers hidden>
-		<div class="group" role="group" aria-label="Layers">
-			<button class="sw" type="button" aria-pressed="true" data-clouds><span class="cap">Clouds</span><i aria-hidden="true"></i></button>
+		<div class="group" role="group" aria-label={t.layers}>
+			<button class="sw" type="button" aria-pressed="true" data-clouds><span class="cap">{t.clouds}</span><i aria-hidden="true"></i></button>
 			<div class="wind">
-				<span class="cap" id="wind-label">Wind</span>
+				<span class="cap" id="wind-label">{t.wind}</span>
 				<div class="choice" role="radiogroup" aria-labelledby="wind-label">
-					<button type="button" role="radio" aria-checked="true" data-wind="off">Off</button>
-					<button type="button" role="radio" aria-checked="false" tabindex="-1" data-wind="jet">Jet stream</button>
-					<button type="button" role="radio" aria-checked="false" tabindex="-1" data-wind="surface">Surface</button>
+					<button type="button" role="radio" aria-checked="true" data-wind="off">{t.windOff}</button>
+					<button type="button" role="radio" aria-checked="false" tabindex="-1" data-wind="jet">{t.windJet}</button>
+					<button type="button" role="radio" aria-checked="false" tabindex="-1" data-wind="surface">{t.windSurface}</button>
 				</div>
 			</div>
-			<p class="wind-note" data-wind-note hidden>GFS model forecast</p>
-			<button class="sw" type="button" aria-pressed="false" data-sound hidden><span class="cap">Sound</span><i aria-hidden="true"></i></button>
+			<p class="wind-note" data-wind-note hidden>{t.windNote}</p>
+			<button class="sw" type="button" aria-pressed="false" data-sound hidden><span class="cap">{t.sound}</span><i aria-hidden="true"></i></button>
 			<div class="mix" data-mix hidden>
-				<label class="level"><span class="cap">Music</span><input type="range" min="0" max="100" step="1" value="60" data-level="music" /></label>
-				<label class="level"><span class="cap">Flashes</span><input type="range" min="0" max="100" step="1" value="80" data-level="flashes" /></label>
+				<label class="level"><span class="cap">{t.music}</span><input type="range" min="0" max="100" step="1" value="60" data-level="music" /></label>
+				<label class="level"><span class="cap">{t.flashes}</span><input type="range" min="0" max="100" step="1" value="80" data-level="flashes" /></label>
 			</div>
 		</div>
 		<div class="afterglow" data-afterglow>
-			<span class="cap" id="afterglow-label">Afterglow</span>
+			<span class="cap" id="afterglow-label">{t.afterglow}</span>
 			<div class="opts" role="radiogroup" aria-labelledby="afterglow-label" data-display></div>
 		</div>
 	</div>
 
-	<Timeline />
+	<Timeline {t} />
 	<Hints />
 </main>
 
@@ -548,8 +561,15 @@ import Intro from './Intro.astro';
 		bottom: var(--gut);
 		z-index: 2;
 		display: grid;
-		gap: 10px;
+		gap: 10px 22px;
 		justify-items: end;
+	}
+	/* The language sits beside, so the two other links never move. */
+	.corner [data-language] {
+		grid-area: 1 / 1;
+	}
+	.corner :not([data-language]) {
+		grid-column: 2;
 	}
 	.hud[data-mode='replay'] .corner {
 		bottom: calc(var(--gut) + 64px);
@@ -628,6 +648,9 @@ import Intro from './Intro.astro';
 			font-size: 9px;
 			letter-spacing: 0.1em;
 		}
+		.clock .d:not(:lang(en)) {
+			letter-spacing: 0.02em;
+		}
 		.layers {
 			top: calc(var(--gut) + 112px);
 		}
@@ -704,7 +727,7 @@ import Intro from './Intro.astro';
 		.group,
 		.mix,
 		.corner {
-			gap: 20px;
+			row-gap: 20px;
 		}
 		.mix {
 			margin-top: 0;
@@ -738,15 +761,18 @@ import Intro from './Intro.astro';
 	import type { GlobeApp } from '../globe/app';
 	import { GLOBE_FALLBACK, GLOBE_GONE, GLOBE_READY } from '../globe/island';
 	import { DISPLAY_MINUTES } from '../globe/lightning/display';
+	import { replayErrorText } from '../globe/replay/error';
 	import { trackCaption } from '../globe/replay/track';
-	import { feedLabel, formatAge, SOURCE_REGIONS, sourcesNote } from '../globe/live/freshness';
+	import { feedLabel, formatAge, sourcesNote } from '../globe/live/freshness';
 	import { trackObservation } from '../globe/scene-time';
+	import { pageText } from '../i18n/text';
 	import { flashRate, rateLabel, excludedRate } from './hud/rate';
 	import { endedCaption, formatDate, formatTime, liveCaption, positionCaption, zoneLabel } from './hud/format';
 	import { LEVELS_KEY, levelKey, savedLevels } from './hud/levels';
 
 	const root = document.querySelector<HTMLElement>('[data-hud]');
 	if (root) {
+		const t = pageText();
 		const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector);
 		const time = $<HTMLTimeElement>('[data-time]');
 		const date = $('[data-date]');
@@ -780,10 +806,10 @@ import Intro from './Intro.astro';
 			const status = live && app ? app.feedStatus() : undefined;
 			const starting = live && !app && !fallback;
 			const label = status
-				? feedLabel(status)
+				? feedLabel(status, t)
 				: starting
-					? { state: 'Connecting', banner: 'Acquiring satellite data', loading: true }
-					: { state: live ? 'Live' : replayLabel, banner: '' };
+					? { state: t.connecting, banner: t.acquiring, loading: true }
+					: { state: live ? t.live : replayLabel, banner: '' };
 			root.toggleAttribute('data-late', Boolean(status?.stale));
 			if (state && state.textContent !== label.state) state.textContent = label.state;
 			if (staleBanner) {
@@ -794,7 +820,7 @@ import Intro from './Intro.astro';
 			if (sources) {
 				const lines = (status?.sources ?? []).map((s) => ({
 					state: s.state,
-					text: [SOURCE_REGIONS[s.source] ?? s.label, s.state === 'live' ? null : s.state, s.ageMs === null ? null : formatAge(s.ageMs)]
+					text: [t.regions[s.source] ?? s.label, s.state === 'live' ? null : t.sourceStates[s.state], s.ageMs === null ? null : formatAge(s.ageMs, t.day)]
 						.filter(Boolean)
 						.join(' · '),
 				}));
@@ -813,7 +839,7 @@ import Intro from './Intro.astro';
 				}
 			}
 			if (sourcesNoteLine) {
-				const note = sourcesNote(status?.sources ?? []);
+				const note = sourcesNote(status?.sources ?? [], t);
 				sourcesNoteLine.hidden = !note;
 				if (sourcesNoteLine.textContent !== note) sourcesNoteLine.textContent = note;
 			}
@@ -824,7 +850,7 @@ import Intro from './Intro.astro';
 		const updateRate = () => {
 			if (!rate) return;
 			const text = app && rateShown()
-				? rateLabel(flashRate(app.debug.ring, app.debug.delays(), app.clock.time()), excludedRate(app.debug.client.manifest))
+				? rateLabel(flashRate(app.debug.ring, app.debug.delays(), app.clock.time()), excludedRate(app.debug.client.manifest), t)
 				: '';
 			if (text === rateText && rate.hidden === !text) return;
 			rateText = text;
@@ -860,12 +886,12 @@ import Intro from './Intro.astro';
 				}
 				const observed = app?.observedTime() ?? 0;
 				const position = selected && !replay.loading
-					? positionCaption(trackObservation(trackTimes.times, observed), observed)
+					? positionCaption(trackObservation(trackTimes.times, observed), observed, t)
 					: '';
-				const ended = selected && !replay.loading ? endedCaption(selected.storm, observed) : '';
-				const caption = replay?.loading ? 'Opening storm replay…' : replay?.error ?? (selected
-					? [`${selected.storm.label} · ${trackCaption(selected)}`, position, ended].filter(Boolean).join('\n')
-					: app ? liveCaption(app.focus.status(), app.clock.wallTime()).join('\n') : '');
+				const ended = selected && !replay.loading ? endedCaption(selected.storm, observed, t) : '';
+				const caption = replay?.loading ? t.opening : replay?.error ? replayErrorText(replay.error, t) : (selected
+					? [trackCaption(selected, t), position, ended].filter(Boolean).join('\n')
+					: app ? liveCaption(app.focus.status(), app.clock.wallTime(), t).join('\n') : '');
 				replayStatus.hidden = !caption;
 				if (replayStatus.textContent !== caption) replayStatus.textContent = caption;
 			}
@@ -877,13 +903,13 @@ import Intro from './Intro.astro';
 				time.textContent = text;
 				time.dateTime = new Date(now).toISOString();
 			}
-			const day = formatDate(now);
+			const day = formatDate(now, undefined, t.locale);
 			if (date && date.textContent !== day) date.textContent = day;
 			const place = zoneLabel(undefined, now);
 			if (zone && zone.textContent !== place) zone.textContent = place;
 			const mode = app?.clock.mode === 'live' || !app ? 'live' : 'replay';
 			if (root.dataset.mode !== mode) root.dataset.mode = mode;
-			showFreshness(mode === 'live', app?.hasData(now) ? 'Replay' : 'Replay · no data');
+			showFreshness(mode === 'live', app?.hasData(now) ? t.replay : t.replayEmpty);
 			if (rate && rate.hidden === rateShown()) updateRate();
 			clouds?.setAttribute('aria-pressed', String(app?.clouds.visible ?? false));
 			const look = app?.wind.look ?? 'off';
@@ -894,12 +920,12 @@ import Intro from './Intro.astro';
 			}
 			if (windNote) {
 				windNote.hidden = look === 'off';
-				windNote.title = app?.wind.attribution ?? '';
+				windNote.title = app?.wind.attribution ? t.windCredit : '';
 			}
 			sound?.setAttribute('aria-pressed', String(app?.sound.enabled ?? false));
 			if (mix) mix.hidden = !app?.sound.enabled;
 			const stormView = app?.lightning.stormView ?? false;
-			if (afterglow) afterglow.title = stormView ? 'Storm views show each flash alone' : '';
+			if (afterglow) afterglow.title = stormView ? t.stormAfterglow : '';
 			for (const { minutes, button } of displayButtons) {
 				const checked = (stormView ? 0 : app?.lightning.displayMinutes) === minutes;
 				button.setAttribute('aria-checked', String(checked));
@@ -919,7 +945,7 @@ import Intro from './Intro.astro';
 			const button = document.createElement('button');
 			button.type = 'button';
 			button.setAttribute('role', 'radio');
-			button.setAttribute('aria-label', minutes === 0 ? 'No afterglow' : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`);
+			button.setAttribute('aria-label', minutes === 0 ? t.noAfterglow : minutes.toLocaleString(t.locale, { style: 'unit', unit: 'minute', unitDisplay: 'long' }));
 			button.textContent = String(minutes);
 			button.addEventListener('click', () => chooseDisplay(index));
 			button.addEventListener('keydown', (event) => {
@@ -953,6 +979,11 @@ import Intro from './Intro.astro';
 		window.addEventListener(GLOBE_FALLBACK, () => {
 			fallback = true;
 		});
+		for (const link of root.querySelectorAll<HTMLAnchorElement>('[data-language]')) {
+			const keepAddress = () => { link.search = location.search; };
+			link.addEventListener('pointerdown', keepAddress);
+			link.addEventListener('click', keepAddress);
+		}
 		$('[data-live]')?.addEventListener('click', () => {
 			void app?.replay.live();
 			tick();

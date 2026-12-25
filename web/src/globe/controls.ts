@@ -12,9 +12,7 @@ import {
 	tiltSurface,
 	zoomSurface,
 } from './surface';
-
-/** Placeholder until live activity can pick the view: the Atlantic, seen by both GOES and MTG. */
-export const DEFAULT_VIEW = { lat: 15, lon: -40 };
+import { ATLANTIC } from './views';
 
 const AUTO_ROTATE_SPEED = 0.4;
 const DAMPING = 0.08;
@@ -72,6 +70,8 @@ export interface GlobeControls {
 
 interface Options {
 	now?: () => number;
+	/** Point the globe opens on. */
+	start?: { lat: number; lon: number };
 }
 
 type Gesture = 'tilt' | 'pan' | 'pinch' | 'undecided' | 'globe';
@@ -80,7 +80,7 @@ export function createGlobeControls(
 	camera: PerspectiveCamera,
 	element: HTMLElement,
 	radius: number,
-	{ now = () => performance.now() }: Options = {},
+	{ now = () => performance.now(), start = ATLANTIC }: Options = {},
 ): GlobeControls {
 	const controls = new OrbitControls(camera, element);
 	controls.enableDamping = true;
@@ -337,7 +337,7 @@ export function createGlobeControls(
 	element.addEventListener('wheel', onWheel, { passive: false, capture: true });
 	element.addEventListener('contextmenu', onContextMenu);
 
-	const direction = latLonToVector(DEFAULT_VIEW.lat, DEFAULT_VIEW.lon);
+	const direction = latLonToVector(start.lat, start.lon);
 	camera.position.set(...direction);
 
 	const placeCamera = (unit: Vector3, distance: number) => {

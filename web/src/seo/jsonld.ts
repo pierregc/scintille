@@ -1,3 +1,5 @@
+import { DEFAULT_LANG, DICTIONARIES, localePath } from '../i18n';
+
 /** schema.org JSON-LD builders; each page passes its nodes to BaseLayout. */
 export type JsonLd = Record<string, unknown>;
 
@@ -21,32 +23,35 @@ const SOURCES = [
 	},
 ];
 
-export function website(): JsonLd {
+/** Address of the home page in a language. */
+const homeUrl = (lang: string) => new URL(localePath(lang, '/'), SITE_URL).href;
+
+export function website(lang = DEFAULT_LANG): JsonLd {
 	return {
 		'@context': CONTEXT,
 		'@type': 'WebSite',
 		name: 'Scintille',
-		url: SITE_URL,
-		description: 'Lightning across the planet, in near real time, on a globe seen from orbit.',
-		inLanguage: 'en',
+		url: homeUrl(lang),
+		description: DICTIONARIES[lang].seo.site,
+		inLanguage: lang,
 		author: AUTHOR,
 	};
 }
 
 /** The live flash feed: one hour of normalized flashes from GLM and LI, refreshed about every 20 seconds. */
-export function liveDataset(): JsonLd {
+export function liveDataset(lang = DEFAULT_LANG): JsonLd {
+	const { seo } = DICTIONARIES[lang];
 	return {
 		'@context': CONTEXT,
 		'@type': 'Dataset',
-		name: 'Scintille live lightning flashes',
-		description:
-			'Lightning flashes detected from geostationary orbit by NOAA GOES GLM and EUMETSAT MTG LI, normalized to one schema (time, position, optical energy, area, duration, quality) and published about every 20 seconds, covering the last hour.',
-		url: SITE_URL,
+		name: seo.dataset,
+		description: seo.datasetDescription,
+		url: homeUrl(lang),
 		isAccessibleForFree: true,
-		keywords: ['lightning', 'GOES GLM', 'MTG Lightning Imager', 'near real time'],
+		keywords: seo.keywords,
 		spatialCoverage: {
 			'@type': 'Place',
-			name: 'Americas, Europe, Africa and the Atlantic Ocean (GOES-East, GOES-West and MTG fields of view)',
+			name: seo.coverage,
 		},
 		creator: AUTHOR,
 		isBasedOn: SOURCES.map((s) => ({ '@type': 'Dataset', name: s.name, url: s.url })),

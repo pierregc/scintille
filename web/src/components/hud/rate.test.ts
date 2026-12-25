@@ -6,7 +6,9 @@ import { FlashRing } from '../../globe/live/ring';
 import { encodeChunk, type FakeFlash } from '../../globe/live/testing';
 import type { ChunkRef, LiveManifest } from '../../contract/types';
 import { flashRate, rateLabel, excludedRate } from './rate';
+import { textOf } from '../../i18n';
 
+const t = textOf('en');
 const START = 1_800_000_000;
 const T0 = START * 1000;
 
@@ -79,12 +81,13 @@ describe('excludedRate', () => {
 
 describe('rateLabel', () => {
 	it('rounds large rates and keeps a decimal for small ones', () => {
-		expect(rateLabel(47.4)).toBe('47 flashes/s shown');
-		expect(rateLabel(3.26)).toBe('3.3 flashes/s shown');
-		expect(rateLabel(0)).toBe('0.0 flashes/s shown');
+		expect(rateLabel(47.4, null, t)).toBe('47 flashes/s shown');
+		expect(rateLabel(3.26, null, t)).toBe('3.3 flashes/s shown');
+		expect(rateLabel(0, null, t)).toBe('0.0 flashes/s shown');
 	});
 
 	it('adds what was left out to get the received rate', () => {
-		expect(rateLabel(47.4, 13.8)).toBe('47 flashes/s shown · 61 received');
+		expect(rateLabel(47.4, 13.8, t)).toBe('47 flashes/s shown · 61 received');
+		expect(rateLabel(3.26, 1, textOf('fr'))).toBe('3,3 éclairs/s · 4,3 reçus');
 	});
 });

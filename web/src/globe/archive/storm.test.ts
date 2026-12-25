@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import fixture from '../../../../fixtures/storms/2026-07-15-orlando.json';
 import type { StormDetail } from '../../contract/types';
-import { REPLAY_LIMITS, REPLAY_RETENTION_DAYS, ReplayExpiredError, replayStart, stormSource } from './storm';
+import { REPLAY_RETENTION_DAYS } from '../replay/error';
+import { REPLAY_LIMITS, ReplayExpiredError, replayStart, stormSource } from './storm';
 
 async function fixtureFetch() {
 	const requests: string[] = [];

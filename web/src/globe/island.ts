@@ -1,3 +1,4 @@
+import type { Text } from '../i18n/text';
 import type { GlobeApp } from './app';
 import { getWebGL2Context } from './webgl';
 
@@ -11,6 +12,7 @@ interface IslandElements {
 	/** Shown until the globe draws, or for good without WebGL2. */
 	intro: HTMLElement;
 	fallback: HTMLElement;
+	text: Text;
 	coverageLabel?: HTMLElement;
 	cycloneLabels?: HTMLElement;
 	mapHolder?: HTMLElement;
@@ -28,7 +30,7 @@ export async function afterLoadIdle(): Promise<void> {
 }
 
 /** Mounts the globe after load/idle, or shows the fallback when WebGL2 is unavailable. */
-export function mountGlobeIsland({ canvas, intro, fallback, coverageLabel, cycloneLabels, mapHolder }: IslandElements): void {
+export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel, cycloneLabels, mapHolder }: IslandElements): void {
 	let app: GlobeApp | undefined;
 	let generation = 0;
 
@@ -48,6 +50,7 @@ export function mountGlobeIsland({ canvas, intro, fallback, coverageLabel, cyclo
 			const { createGlobeApp } = await import('./app');
 			if (current !== generation) return;
 			app = createGlobeApp(canvas, context, {
+				text,
 				coverageLabel,
 				cycloneLabels,
 				mapHolder,

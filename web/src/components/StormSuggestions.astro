@@ -1,15 +1,24 @@
+---
+import type { Dictionary } from '../i18n';
+
+interface Props {
+	t: Dictionary['page'];
+}
+const { t } = Astro.props;
+---
+
 <details class="suggestions" data-storm-suggestions hidden>
 	<summary>
 		<svg width="14" height="16" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" aria-hidden="true"
 			><path d="M7 1 2.5 8H6l-1 5 4.5-7H6z"></path></svg
 		>
-		Explore storms
+		{t.storms}
 	</summary>
 	<div class="panel">
 		<p role="status" data-catalog-status></p>
-		<ul aria-label="Available storm replays" data-storm-cards></ul>
-		<p class="note">Levels describe measured electrical activity. Replay bounds may include nearby flashes.</p>
-		<button type="button" data-catalog-retry>Refresh storms</button>
+		<ul aria-label={t.stormList} data-storm-cards></ul>
+		<p class="note">{t.stormNote}</p>
+		<button type="button" data-catalog-retry>{t.stormRefresh}</button>
 	</div>
 </details>
 
@@ -70,11 +79,14 @@
 <script>
 	import type { GlobeApp } from '../globe/app';
 	import { GLOBE_GONE, GLOBE_READY } from '../globe/island';
-	import { CATALOG_LIMITS, loadSuggestions, stormDay, stormFigure } from '../globe/replay/catalog';
-	import { formatDate, formatTime } from './hud/format';
+	import { replayErrorText } from '../globe/replay/error';
+	import { CATALOG_LIMITS, loadSuggestions, reason, stormDay, stormFigure } from '../globe/replay/catalog';
+	import { fill, pageText } from '../i18n/text';
+	import { formatDate, formatTime, stormLabel } from './hud/format';
 
 	const root = document.querySelector<HTMLDetailsElement>('[data-storm-suggestions]');
 	if (root) {
+		const t = pageText();
 		const status = root.querySelector<HTMLElement>('[data-catalog-status]');
 		const list = root.querySelector<HTMLElement>('[data-storm-cards]');
 		const retry = root.querySelector<HTMLButtonElement>('[data-catalog-retry]');
@@ -90,44 +102,49 @@
 			request = current;
 			loaded = false;
 			list.replaceChildren();
-			setStatus('Loading available storms…');
+			setStatus(t.catalog.loading);
 			try {
 				const result = await loadSuggestions(app.replay.baseUrl, current.signal);
 				if (current.signal.aborted) return;
 				loaded = true;
-				const date = `${formatDate(result.publishedAt)}, ${formatTime(result.publishedAt).slice(0, 5)}`;
+				const published = fill(t.catalog.published, {
+					date: formatDate(result.publishedAt, undefined, t.locale),
+					time: formatTime(result.publishedAt).slice(0, 5),
+				});
 				const stale = Date.now() - result.publishedAt > CATALOG_LIMITS.staleMs;
-				setStatus(!result.cards.length ? 'No published storm replays are available yet.' :
-					`Catalog published ${date}.${stale ? ' Recent storms may be missing.' : ''}${result.partial ? ' Only part of the catalog could be loaded.' : ''}`);
+				setStatus(!result.cards.length ? t.catalog.empty :
+					[published, stale && t.catalog.stale, result.partial && t.catalog.partial].filter(Boolean).join(' '));
 				for (const card of result.cards) {
-					const { storm, reason } = card;
+					const { storm } = card;
+					const label = stormLabel(storm, t);
+					const why = reason(card, t);
 					const item = document.createElement('li');
 					const button = document.createElement('button');
 					button.type = 'button';
-					if (reason) {
-						const why = document.createElement('em');
-						why.textContent = reason;
-						button.append(why);
+					if (why) {
+						const line = document.createElement('em');
+						line.textContent = why;
+						button.append(line);
 					}
 					const title = document.createElement('strong');
-					title.textContent = storm.label;
+					title.textContent = label;
 					const facts = document.createElement('span');
-					facts.textContent = `${stormDay(storm)} · ${stormFigure(card)}`;
+					facts.textContent = `${stormDay(storm, t)} · ${stormFigure(card, t)}`;
 					button.append(title, facts);
 					button.addEventListener('click', async () => {
 						const currentApp = app;
 						if (!currentApp) return;
-						setStatus(`Opening ${storm.label}…`);
+						setStatus(fill(t.openingStorm, { storm: label }));
 						const opened = await currentApp.replay.open(storm.slug);
 						if (app !== currentApp) return;
 						if (opened) { root.open = false; document.querySelector<HTMLButtonElement>('[data-play]')?.focus(); }
-						else if (currentApp.replay.state.error) setStatus(currentApp.replay.state.error);
+						else if (currentApp.replay.state.error) setStatus(replayErrorText(currentApp.replay.state.error, t));
 					});
 					item.append(button);
 					list.append(item);
 				}
 			} catch {
-				if (!current.signal.aborted) setStatus('The storm catalog is unavailable. Refresh to try again; live viewing remains available.');
+				if (!current.signal.aborted) setStatus(t.catalog.unavailable);
 			}
 		};
 		root.addEventListener('toggle', () => {

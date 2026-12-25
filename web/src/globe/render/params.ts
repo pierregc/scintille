@@ -1,4 +1,4 @@
-import { DEFAULT_VIEW } from '../controls';
+import { ATLANTIC } from '../views';
 import { type QualityTier, TIERS } from '../quality';
 
 export interface RenderView {
@@ -26,7 +26,7 @@ export const RENDER_DEFAULTS = {
 	width: 1920,
 	height: 1080,
 	quality: 'high' as QualityTier,
-	view: { lat: DEFAULT_VIEW.lat, lon: DEFAULT_VIEW.lon, altitude: 20_000, tilt: 0 },
+	view: { ...ATLANTIC, altitude: 20_000, tilt: 0 },
 };
 
 const MAX_FRAMES = 100_000;
