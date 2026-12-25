@@ -1,8 +1,9 @@
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from scintille_contract.models import CycloneFeed
+from scintille_contract.models import SCHEMA_VERSION, CycloneFeed
 from scintille_pipelines.cyclones import (
     PATH,
     cycles,
@@ -133,6 +134,25 @@ def test_update_writes_only_when_the_feed_changes() -> None:
     feed, written = update(store, later, NOON + 9 * H)
     assert written and len(feed.cyclones[0].track) == 2
     assert feed.generated_at == NOON + 9 * H
+
+
+def test_update_reads_a_feed_written_by_an_older_minor_version() -> None:
+    store = MemoryStore()
+    feed, _ = update(store, server({NOON: XAVIER_12}), NOON + 3 * H)
+    old = json.loads(store.objects[PATH]) | {"schema_version": "2.11.0"}
+    store.objects[PATH] = json.dumps(old).encode()
+    assert read_feed(store) == feed
+    later = server({NOON: XAVIER_12, NOON + 6 * H: XAVIER_18})
+    feed, written = update(store, later, NOON + 9 * H)
+    assert written and len(feed.cyclones[0].track) == 2
+    assert json.loads(store.objects[PATH])["schema_version"] == SCHEMA_VERSION
+
+
+def test_a_feed_of_another_major_version_is_refused() -> None:
+    store = MemoryStore()
+    store.objects[PATH] = b'{"schema_version": "1.0.0"}'
+    with pytest.raises(ValueError, match="unsupported cyclone feed version"):
+        read_feed(store)
 
 
 def test_update_fails_when_no_cycle_is_found_and_keeps_the_feed() -> None:
