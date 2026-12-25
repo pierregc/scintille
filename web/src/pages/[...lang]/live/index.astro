@@ -1,0 +1,49 @@
+---
+import Frame from '../../../components/country/Frame.astro';
+import { byContinent, COUNTRIES, countryName, countryPath, LIST_PATH } from '../../../countries/list';
+import { DEFAULT_LANG, DICTIONARIES, LANGS, localePath } from '../../../i18n';
+import { fill } from '../../../i18n/text';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { breadcrumbs } from '../../../seo/jsonld';
+
+export function getStaticPaths() {
+	return LANGS.map((lang) => ({ params: { lang: lang === DEFAULT_LANG ? undefined : lang }, props: { lang } }));
+}
+
+const { lang } = Astro.props;
+const { country: t, page } = DICTIONARIES[lang];
+---
+
+<BaseLayout
+	{lang}
+	translated={LIST_PATH}
+	title={`${t.list} · Scintille`}
+	description={fill(t.listDescription, { n: COUNTRIES.length })}
+	jsonLd={[
+		breadcrumbs([
+			{ name: 'Scintille', path: localePath(lang, '/') },
+			{ name: page.countries, path: localePath(lang, LIST_PATH) },
+		]),
+	]}
+>
+	<Frame {lang} path={LIST_PATH}>
+		<h1>{t.list}</h1>
+		{byContinent(lang).map(({ continent, countries }) => (
+			<section>
+				<h2>{t.continents[continent]}</h2>
+				<ul class="places">
+					{countries.map((country) => <li><a href={localePath(lang, countryPath(country))}>{countryName(country, lang)}</a></li>)}
+				</ul>
+			</section>
+		))}
+	</Frame>
+</BaseLayout>
+
+<style>
+	section {
+		margin-top: 52px;
+	}
+	section h2 {
+		margin-bottom: 8px;
+	}
+</style>

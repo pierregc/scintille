@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { countryRoute } from './countries.mjs';
 import { changedOn, content, pageDates, sources } from './page-dates.mjs';
 
 const repo = mkdtempSync(join(tmpdir(), 'page-dates-'));
@@ -65,7 +66,9 @@ describe('page dates', () => {
 		expect(home).not.toContain('BaseLayout.astro');
 	});
 
-	it('covers every page', () => {
-		expect(pageDates()).toMatchObject({ '/': expect.any(String), '/fr/': expect.any(String), '/privacy/': expect.any(String), '/methodology/': expect.any(String) });
+	// Git runs for each page and component.
+	it('covers every page', { timeout: 30_000 }, () => {
+		const dates = pageDates();
+		for (const path of ['/', '/fr/', '/privacy/', '/methodology/', '/live/', '/fr/live/', countryRoute('/live/france/'), countryRoute('/fr/live/france/')]) expect(dates[path], path).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 	});
 });

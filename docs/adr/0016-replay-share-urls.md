@@ -2,6 +2,9 @@
 
 - Status: accepted
 - Date: 2026-10-17
+- Amended 2026-12-25 (#90): `view` without `storm` opens the live globe on that view, as the country
+  pages do. Its range fits a screen as wide as tall, a narrower one starts higher. It stays in the
+  address until a storm opens.
 
 ## Context
 

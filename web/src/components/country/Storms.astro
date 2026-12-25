@@ -1,0 +1,60 @@
+---
+import type { Country, RegionStorm } from '../../contract/types';
+import type { Words } from '../../countries/words';
+import { localePath } from '../../i18n';
+
+interface Props {
+	title: string;
+	storms: RegionStorm[];
+	country: Country;
+	lang: string;
+	w: Words;
+}
+const { title, storms, country, lang, w } = Astro.props;
+---
+
+<section>
+	<h2>{title}</h2>
+	<ol>
+		{storms.map((storm) => (
+			<li>
+				<a href={`${localePath(lang, '/')}?storm=${storm.slug}`}>{w.stormName(storm, country)}</a>
+				<span>{w.stormFacts(storm)}</span>
+			</li>
+		))}
+	</ol>
+</section>
+
+<style>
+	ol {
+		display: grid;
+		gap: 10px;
+		padding: 0;
+		margin: 0;
+		list-style: none;
+	}
+	li {
+		position: relative;
+		padding: 8px 0 8px 16px;
+		border-left: 1px solid var(--hair);
+		transition: border-color 0.4s ease;
+	}
+	li:hover {
+		border-color: var(--soft);
+	}
+	a {
+		display: block;
+		color: var(--ink);
+		font: 200 20px/1.3 var(--sans);
+	}
+	/* The whole entry opens the replay. */
+	a::after {
+		position: absolute;
+		inset: 0;
+		content: '';
+	}
+	span {
+		color: var(--dim);
+		font-size: 13px;
+	}
+</style>

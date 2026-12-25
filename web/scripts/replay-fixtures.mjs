@@ -1,5 +1,5 @@
 // @ts-check
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { buildInfo } from './build-info.mjs';
@@ -21,6 +21,7 @@ export function replayFixtures() {
 					await mkdir(dirname(target), { recursive: true });
 					await copyFile(join(root, path), target);
 				}
+				await cp(join(root, 'regions'), join(fileURLToPath(dir), '_replay-fixtures', 'regions'), { recursive: true });
 				const cloudPath = 'archive/clouds/manifests/2026-07-15.json';
 				/** @type {import('../src/globe/clouds/manifest').CloudManifest} */
 				const cloud = JSON.parse(await readFile(join(root, cloudPath), 'utf8'));

@@ -3,10 +3,10 @@ name: web
 on:
   pull_request:
     types: [labeled, synchronize, reopened, closed]
-    paths: ["web/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "data/packages/scintille-contract/src/scintille_contract/countries.json", ".github/workflows/web.yml"]
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "data/packages/scintille-contract/src/scintille_contract/countries.json", ".github/workflows/web.yml"]
   workflow_dispatch:
 
 concurrency:

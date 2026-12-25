@@ -4,6 +4,26 @@
 - Date: 2026-10-09
 - Amended 2026-12-25 (#532): the pipeline no longer writes `sitemaps/*.xml`. The only sitemap is the one built
   with the site.
+- Amended 2026-12-25 (#90): the country pages are built, with these differences from the text below.
+  - Addresses use names, not codes: `/live/france/`, `/fr/live/france/`, the same slug in every
+    language, from `countries.json`. `/live/`, the list, is prerendered.
+  - The sitemap built with the site lists them, from the same file.
+  - Freshness is read in `regions/index.json`, written every hour. `regions/<CC>.json` is written
+    every 3 hours and says nothing about the last hours.
+  - A missing or unreadable file answers 503, as when R2 is unreachable, and is never kept.
+  - A silent satellite turns the counts into minimums, under a warning. The page then never says that
+    no lightning was seen.
+  - Every page stays 5 minutes at the edge. Nothing purges it.
+  - The Worker's own answers do not get the headers of `_headers`: the middleware adds them.
+  - `src/worker.ts` loads the page and its date and number formats before the first request, out of
+    its 10 ms. Measured in Node on Brazil, the busiest country: 2.6 ms of CPU per page, and about
+    25 ms for the first page of a new instance, against 40 to 70 without it. Cloudflare tolerates a
+    request over the limit now and then: watch CPU time and error 1102 after the deploy.
+  - Cost on Free: one Worker request per view, and two R2 reads when the page is not in the cache.
+    Ten crawlers reading every page every day make 3,220 requests in two languages, 9,660 in six (10%
+    of the cap), and at most 19,320 reads, 0.6 of the 10 million free reads a month. At the cap of
+    100,000 requests a day, with nothing in the cache, 6 million. These pages cannot cause a bill:
+    past the cap they fail until 00:00 UTC, and the static site stays up.
 
 ## Context
 Storm pages (`/storms/<slug>`, #88) and region pages (`/live/<country>`, #90) appear and change

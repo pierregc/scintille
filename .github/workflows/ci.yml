@@ -46,7 +46,7 @@ jobs:
           printf '%s\n' "$files"
           has() { grep -qE "$1" <<< "$files" && echo true || echo false; }
           echo "data=$(has '^(data/|fixtures/|web/src/contract/|docs/data-contract\.md|\.github/workflows/ci\.yml)')" >> "$GITHUB_OUTPUT"
-          echo "web=$(has '^(web/|fixtures/live/|\.github/workflows/ci\.yml)')" >> "$GITHUB_OUTPUT"
+          echo "web=$(has '^(web/|fixtures/(live|regions)/|data/packages/scintille-contract/src/scintille_contract/countries\.json|\.github/workflows/ci\.yml)')" >> "$GITHUB_OUTPUT"
 
   data:
     needs: changes

@@ -1,0 +1,102 @@
+{
+  "schema_version": "2.12.0",
+  "published_at": "2026-07-15T19:52:20Z",
+  "code": "US",
+  "first_day": "2026-06-15",
+  "days": [
+    {"day": "2026-06-15", "flashes": 28087, "completeness": 1.0},
+    {"day": "2026-06-16", "flashes": 23542, "completeness": 1.0},
+    {"day": "2026-06-17", "flashes": 45558, "completeness": 1.0},
+    {"day": "2026-06-18", "flashes": 62684, "completeness": 1.0},
+    {"day": "2026-06-19", "flashes": 53090, "completeness": 1.0},
+    {"day": "2026-06-20", "flashes": 24531, "completeness": 1.0},
+    {"day": "2026-06-21", "flashes": 128665, "completeness": 1.0},
+    {"day": "2026-06-22", "flashes": 33059, "completeness": 1.0},
+    {"day": "2026-06-23", "flashes": 168899, "completeness": 1.0},
+    {"day": "2026-06-24", "flashes": 48851, "completeness": 1.0},
+    {"day": "2026-06-25", "flashes": 22211, "completeness": 1.0},
+    {"day": "2026-06-26", "flashes": 38387, "completeness": 1.0},
+    {"day": "2026-06-27", "flashes": 26073, "completeness": 1.0},
+    {"day": "2026-06-28", "flashes": 125596, "completeness": 1.0},
+    {"day": "2026-06-29", "flashes": 74075, "completeness": 1.0},
+    {"day": "2026-06-30", "flashes": 46252, "completeness": 1.0},
+    {"day": "2026-07-01", "flashes": 23036, "completeness": 1.0},
+    {"day": "2026-07-02", "flashes": 31798, "completeness": 1.0},
+    {"day": "2026-07-03", "flashes": 52371, "completeness": 1.0},
+    {"day": "2026-07-04", "flashes": 74739, "completeness": 1.0},
+    {"day": "2026-07-05", "flashes": 39275, "completeness": 1.0},
+    {"day": "2026-07-06", "flashes": 96483, "completeness": 1.0},
+    {"day": "2026-07-07", "flashes": 72888, "completeness": 1.0},
+    {"day": "2026-07-08", "flashes": 143440, "completeness": 1.0},
+    {"day": "2026-07-09", "flashes": 38243, "completeness": 1.0},
+    {"day": "2026-07-10", "flashes": 71234, "completeness": 1.0},
+    {"day": "2026-07-11", "flashes": 109977, "completeness": 1.0},
+    {"day": "2026-07-12", "flashes": 60131, "completeness": 1.0},
+    {"day": "2026-07-13", "flashes": 90024, "completeness": 1.0},
+    {"day": "2026-07-14", "flashes": 72659, "completeness": 1.0}
+  ],
+  "latest_storms": [
+    {
+      "slug": "2026-07-15-orlando",
+      "name": "Orlando",
+      "label": "Orlando, Florida, United States",
+      "t_start": "2026-07-15T18:00:01Z",
+      "t_end": "2026-07-15T18:02:00Z",
+      "flashes": 3,
+      "level": 3,
+      "level_name": "Strong"
+    },
+    {
+      "slug": "2026-07-14-amarillo",
+      "name": "Amarillo",
+      "label": "Amarillo, Texas, United States of America",
+      "t_start": "2026-07-14T21:15:42Z",
+      "t_end": "2026-07-15T06:40:42Z",
+      "flashes": 38720,
+      "level": 5,
+      "level_name": "Exceptional"
+    },
+    {
+      "slug": "2026-07-11-des-moines",
+      "name": "Des Moines",
+      "label": "Des Moines, Iowa, United States of America",
+      "t_start": "2026-07-11T22:30:05Z",
+      "t_end": "2026-07-12T09:05:05Z",
+      "flashes": 52180,
+      "level": 5,
+      "level_name": "Exceptional"
+    }
+  ],
+  "biggest_storms": [
+    {
+      "slug": "2026-07-11-des-moines",
+      "name": "Des Moines",
+      "label": "Des Moines, Iowa, United States of America",
+      "t_start": "2026-07-11T22:30:05Z",
+      "t_end": "2026-07-12T09:05:05Z",
+      "flashes": 52180,
+      "level": 5,
+      "level_name": "Exceptional"
+    },
+    {
+      "slug": "2026-07-14-amarillo",
+      "name": "Amarillo",
+      "label": "Amarillo, Texas, United States of America",
+      "t_start": "2026-07-14T21:15:42Z",
+      "t_end": "2026-07-15T06:40:42Z",
+      "flashes": 38720,
+      "level": 5,
+      "level_name": "Exceptional"
+    },
+    {
+      "slug": "2026-07-15-orlando",
+      "name": "Orlando",
+      "label": "Orlando, Florida, United States",
+      "t_start": "2026-07-15T18:00:01Z",
+      "t_end": "2026-07-15T18:02:00Z",
+      "flashes": 3,
+      "level": 3,
+      "level_name": "Strong"
+    }
+  ]
+}

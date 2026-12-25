@@ -24,6 +24,7 @@ Update cadence: the live feed publishes about every 20 seconds, clouds and storm
 ## Pages
 
 - [Home](https://scintille.app/): the live lightning globe. Also in French (https://scintille.app/fr/), Spanish (https://scintille.app/es/), Portuguese (https://scintille.app/pt/), Italian (https://scintille.app/it/) and German (https://scintille.app/de/).
+- [Countries](https://scintille.app/live/): one page per country, such as https://scintille.app/live/france/, with the flashes seen in the last hour, 24 hours, 7 days and 30 days, and the latest and biggest storms. Counts are updated every hour. Also under /fr/, /es/, /pt/, /it/ and /de/, such as https://scintille.app/fr/live/.
 - [Status](https://scintille.app/status/): live health of the feed (throughput, latency, completeness, freshness, lakehouse and storms).
 - [Methodology](https://scintille.app/methodology/): sources, live pipeline, lakehouse, storm catalog, stack, storage, coverage, limits and credits.
 - [Privacy](https://scintille.app/privacy/): what the site collects (no cookies, anonymous visit counts).

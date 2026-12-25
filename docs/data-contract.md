@@ -547,8 +547,9 @@ marked `delayed`, so clients can exercise the degraded state.
 the chunks) and feeds `/status` in development.
 `fixtures/live/clouds/` holds a cloud manifest with one real frame at 18:00 UTC.
 
-`fixtures/regions/` holds the country index and four synthetic countries: `BR` (busy), `IS` (quiet,
-no storm), `CA` (partly covered) and `NG` (MTG LI down on 2026-07-10).
+`fixtures/regions/` holds the country index and seven synthetic countries: `BR` (busy), `IS` (quiet,
+no storm), `CA` and `IN` (partly covered), `NG` (MTG LI down on 2026-07-10), `FR`, and `US`, whose
+Orlando storm has its replay in `fixtures/storms/`.
 
 ```sh
 python3 fixtures/serve.py        # http://localhost:8787/ shows the decoded hour

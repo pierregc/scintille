@@ -8,6 +8,7 @@ import StormSuggestions from './StormSuggestions.astro';
 import ActiveCyclones from './ActiveCyclones.astro';
 import Hints from './Hints.astro';
 import Intro from './Intro.astro';
+import { LIST_PATH } from '../countries/list';
 import { DEFAULT_LANG, DICTIONARIES, LANGS, localePath } from '../i18n';
 
 interface Props {
@@ -34,6 +35,7 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 	<div class="corner">
 		<a class="cap main" href="/methodology/" hreflang={english}>{t.methodology}</a>
 		<a class="cap" href="/status/" hreflang={english}>{t.status}</a>
+		<a class="cap" href={localePath(lang, LIST_PATH)} data-countries>{t.countries}</a>
 		<details class="languages" data-languages>
 			<summary class="cap" aria-label={`${t.language}, ${DICTIONARIES[lang].name}`}>
 				{DICTIONARIES[lang].name}
@@ -580,6 +582,9 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 	.corner > a {
 		grid-column: 2;
 	}
+	.corner [data-countries] {
+		grid-area: 2 / 1;
+	}
 	.languages summary {
 		gap: 6px;
 		list-style: none;
@@ -715,12 +720,21 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		.corner .main {
 			font-size: 13px;
 		}
+		.corner :is(.languages, .main) {
+			grid-row: 2;
+		}
+		.corner [data-countries] {
+			grid-area: 1 / 2;
+		}
 		.hud[data-mode='replay'] .corner {
 			bottom: calc(var(--gut) + 96px);
 			display: flex;
 			flex-direction: row-reverse;
 			gap: 22px;
 			align-items: center;
+		}
+		.hud[data-mode='replay'] [data-countries] {
+			display: none;
 		}
 		.hud[data-mode='replay'] .languages ul {
 			right: auto;

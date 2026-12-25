@@ -1,9 +1,12 @@
 // Checks every built page has a unique title, description and canonical URL, that its JSON-LD
 // parses, that no placeholder is left, that the versions of a page in each language answer each
-// other and hold no English text, and that robots.txt, llms.txt and the dated sitemap are built.
+// other and hold no English text, that the list of countries links to every one and the sitemap
+// has them all in every language, and that robots.txt, llms.txt and the dated sitemap are built.
 import { access, readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import process from 'node:process';
+import { COUNTRIES, COUNTRY_PATHS } from './countries.mjs';
+import { countryWorker, STORM_PLACES } from './country-worker.mjs';
 import { DEFAULT_LANG, LANGS } from './languages.mjs';
 
 const DIST = join(import.meta.dirname, '..', 'dist', 'client');
@@ -12,13 +15,16 @@ const SITE = 'https://scintille.app/';
 const NAMES = [
 	'Scintille', 'English', 'Français', 'Español', 'Português', 'Italiano', 'Deutsch', 'Pierre Gunet-Caplain',
 	'GLM data courtesy of NOAA. Contains modified EUMETSAT data', 'NOAA GOES Geostationary Lightning Mapper (GLM) L2 LCFA',
-	'EUMETSAT MTG Lightning Imager (LI) Level 2', 'GOES GLM', 'MTG Lightning Imager',
+	'EUMETSAT MTG Lightning Imager (LI) Level 2', 'GOES GLM', 'MTG Lightning Imager', 'GeoNames', 'CC BY 4.0',
+	...STORM_PLACES,
 ];
 /** Words a language spells as English does. */
 const SHARED = {
 	de: ['Live', 'live', 'Status', 'Wind'],
-	fr: ['Cyclone', 'Date', 'Globe', 'Horizon', 'Pause', 'Sources', 'Surface'],
-	pt: ['Status'],
+	fr: ['Cyclone', 'Date', 'Europe', 'Globe', 'Horizon', 'Pause', 'Sources', 'Surface'],
+	es: ['Asia'],
+	it: ['Africa', 'Asia', 'Oceania'],
+	pt: ['Oceania', 'Status'],
 };
 /** Keys of the data in a page that hold no text to read. */
 const SETTINGS = /^(@.*|url|contentUrl|sameAs|encodingFormat|names)$/;
@@ -91,20 +97,32 @@ function texts(html) {
 	const markup = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
 	const attributes = [...markup.matchAll(/\s(?:aria-label|title|alt)="([^"]*)"|:?(?:description|title|alt)" content="([^"]*)"/g)].map((match) => match[1] ?? match[2]);
 	const nodes = markup.split(/<[^>]*>/);
-	return [...data, ...attributes, ...nodes].map((text) => text.trim()).filter((text) => /\p{L}{2}/u.test(text.replace(/\{\w+\}/g, '')));
+	return [...data, ...attributes, ...nodes].map((text) => text.trim()).filter((text) => /\p{L}{2}/u.test(text.replace(/\{\w+\}|\bUTC\b/g, '')));
 }
 
 const pageOf = (url) => join(url.slice(SITE.length), 'index.html');
+const hreflangs = (xml) => (xml.match(/<(?:link|xhtml:link)\b[^>]*\shreflang=[^>]*>/g) ?? []).map((tag) => `${attr(tag, 'hreflang')} ${attr(tag, 'href')}`).sort();
+
+/** The list of each language links to every country page, and the sitemap has them all. */
+function checkCountries(pages, sitemap) {
+	const listed = new Map([...sitemap.matchAll(/<url>.*?<\/url>/gs)].map(([entry]) => [entry.match(/<loc>(.*?)<\/loc>/)?.[1], hreflangs(entry)]));
+	for (const path of COUNTRY_PATHS) {
+		const [, prefix, slug] = path.match(/^(.*)\/live\/(.+)\/$/) ?? [];
+		if (!pages.get(join(prefix, 'live', 'index.html').replace(/^\//, ''))?.includes(`href="${path}"`)) errors.push(`${prefix}/live/: no link to ${path}`);
+		const versions = [...LANGS.map((lang) => [lang, lang === DEFAULT_LANG ? '' : `${lang}/`]), ['x-default', '']];
+		const expected = versions.map(([lang, folder]) => `${lang} ${SITE}${folder}live/${slug}/`).sort();
+		if (listed.get(SITE + path.slice(1))?.join() !== expected.join()) errors.push(`sitemap-0.xml: ${path} is missing or lacks a language`);
+	}
+}
 
 /** The versions of a page name each other the same way, in its head and in the sitemap, and speak their own language. */
 function checkLanguages(pages, sitemap) {
-	const versions = (html) => (html.match(/<(?:link|xhtml:link)\b[^>]*\shreflang=[^>]*>/g) ?? []).map((tag) => `${attr(tag, 'hreflang')} ${attr(tag, 'href')}`).sort();
-	const listed = new Map([...sitemap.matchAll(/<url>.*?<\/url>/gs)].map(([entry]) => [entry.match(/<loc>(.*?)<\/loc>/)?.[1], versions(entry).join()]));
+	const listed = new Map([...sitemap.matchAll(/<url>.*?<\/url>/gs)].map(([entry]) => [entry.match(/<loc>(.*?)<\/loc>/)?.[1], hreflangs(entry).join()]));
 	for (const [page, html] of pages) {
 		const lang = attr(html.match(/<html\b[^>]*>/)?.[0] ?? '', 'lang');
 		const [canonical] = extract(html).canonical;
 		if (canonical && !/^(404|render)/.test(page) && pageOf(canonical) !== page) errors.push(`${page}: canonical "${canonical}" is another page`);
-		const own = versions(html);
+		const own = hreflangs(html);
 		if (own.length === 0) {
 			if (page === 'index.html') errors.push(`${page}: no hreflang links`);
 			continue;
@@ -117,11 +135,11 @@ function checkLanguages(pages, sitemap) {
 		if (listed.get(canonical) !== own.join()) errors.push(`${page}: the sitemap lists other languages`);
 		for (const url of links.values()) {
 			const other = pages.get(pageOf(url));
-			if (!other || versions(other).join() !== own.join()) errors.push(`${page}: ${url} does not answer its hreflang link`);
+			if (!other || hreflangs(other).join() !== own.join()) errors.push(`${page}: ${url} does not answer its hreflang link`);
 		}
 		if (lang === DEFAULT_LANG) continue;
 		const english = new Set(texts(pages.get(pageOf(links.get(DEFAULT_LANG))) ?? ''));
-		const kept = new Set([...NAMES, ...(SHARED[lang] ?? [])]);
+		const kept = new Set([...NAMES, ...(SHARED[lang] ?? []), ...COUNTRIES.flatMap(({ names }) => (names[lang] === names.en ? [names.en] : []))]);
 		const left = new Set(texts(html).filter((text) => english.has(text) && !kept.has(text)));
 		if (left.size > 0) errors.push(`${page}: still in English: ${[...left].map((text) => `"${text}"`).join(', ')}`);
 	}
@@ -132,10 +150,16 @@ function checkPlaceholders(name, text) {
 }
 
 const pages = new Map();
-for (const file of files) {
-	const page = relative(DIST, file);
-	const html = await readFile(file, 'utf8');
-	pages.set(page, html);
+for (const file of files) pages.set(relative(DIST, file), await readFile(file, 'utf8'));
+const worker = await countryWorker();
+await Promise.all(COUNTRY_PATHS.map(async (path) => {
+	const response = await worker.get(path);
+	const html = await response.text();
+	if (response.status === 200) pages.set(join(path.slice(1), 'index.html'), html);
+	else errors.push(`${path}: answers ${response.status}`);
+}));
+await worker.close();
+for (const [page, html] of pages) {
 	checkJsonLd(page, html);
 	checkPlaceholders(page, html);
 	const fields = extract(html);
@@ -161,7 +185,10 @@ if (llms === null) errors.push('llms.txt is missing');
 else checkPlaceholders('llms.txt', llms);
 const sitemap = await readFile(join(DIST, 'sitemap-0.xml'), 'utf8').catch(() => null);
 if (sitemap === null) errors.push('sitemap-0.xml is missing');
-else checkLanguages(pages, sitemap);
+else {
+	checkLanguages(pages, sitemap);
+	checkCountries(pages, sitemap);
+}
 for (const [url] of sitemap?.matchAll(/<url>.*?<\/url>/gs) ?? []) {
 	if (!/<lastmod>\d{4}-\d{2}-\d{2}/.test(url)) errors.push(`sitemap-0.xml: no lastmod in ${url}`);
 }
@@ -175,5 +202,5 @@ if (errors.length > 0) {
 	process.stderr.write(`SEO check failed:\n${errors.map((e) => `  - ${e}`).join('\n')}\n`);
 	process.exitCode = 1;
 } else {
-	process.stdout.write(`SEO check passed for ${files.length} page(s).\n`);
+	process.stdout.write(`SEO check passed for ${pages.size} page(s).\n`);
 }

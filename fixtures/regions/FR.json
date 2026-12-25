@@ -1,0 +1,142 @@
+{
+  "schema_version": "2.12.0",
+  "published_at": "2026-07-15T01:52:20Z",
+  "code": "FR",
+  "first_day": "2026-06-15",
+  "days": [
+    {"day": "2026-06-15", "flashes": 266, "completeness": 1.0},
+    {"day": "2026-06-16", "flashes": 423, "completeness": 1.0},
+    {"day": "2026-06-17", "flashes": 6, "completeness": 1.0},
+    {"day": "2026-06-18", "flashes": 0, "completeness": 1.0},
+    {"day": "2026-06-19", "flashes": 16445, "completeness": 1.0},
+    {"day": "2026-06-20", "flashes": 8702, "completeness": 1.0},
+    {"day": "2026-06-21", "flashes": 2547, "completeness": 1.0},
+    {"day": "2026-06-22", "flashes": 555, "completeness": 1.0},
+    {"day": "2026-06-23", "flashes": 0, "completeness": 1.0},
+    {"day": "2026-06-24", "flashes": 3250, "completeness": 1.0},
+    {"day": "2026-06-25", "flashes": 1221, "completeness": 1.0},
+    {"day": "2026-06-26", "flashes": 6, "completeness": 1.0},
+    {"day": "2026-06-27", "flashes": 383, "completeness": 1.0},
+    {"day": "2026-06-28", "flashes": 12194, "completeness": 1.0},
+    {"day": "2026-06-29", "flashes": 153, "completeness": 1.0},
+    {"day": "2026-06-30", "flashes": 3531, "completeness": 1.0},
+    {"day": "2026-07-01", "flashes": 4894, "completeness": 1.0},
+    {"day": "2026-07-02", "flashes": 1935, "completeness": 1.0},
+    {"day": "2026-07-03", "flashes": 5474, "completeness": 1.0},
+    {"day": "2026-07-04", "flashes": 9646, "completeness": 1.0},
+    {"day": "2026-07-05", "flashes": 0, "completeness": 1.0},
+    {"day": "2026-07-06", "flashes": 6894, "completeness": 1.0},
+    {"day": "2026-07-07", "flashes": 504, "completeness": 1.0},
+    {"day": "2026-07-08", "flashes": 200, "completeness": 1.0},
+    {"day": "2026-07-09", "flashes": 60, "completeness": 1.0},
+    {"day": "2026-07-10", "flashes": 45, "completeness": 0.125},
+    {"day": "2026-07-11", "flashes": 773, "completeness": 1.0},
+    {"day": "2026-07-12", "flashes": 5148, "completeness": 1.0},
+    {"day": "2026-07-13", "flashes": 711, "completeness": 1.0},
+    {"day": "2026-07-14", "flashes": 2392, "completeness": 1.0}
+  ],
+  "latest_storms": [
+    {
+      "slug": "2026-07-14-grenoble",
+      "name": "Grenoble",
+      "label": "Grenoble, Auvergne-Rhône-Alpes, France",
+      "t_start": "2026-07-14T14:22:10Z",
+      "t_end": "2026-07-14T18:40:10Z",
+      "flashes": 1840,
+      "level": 3,
+      "level_name": "Strong"
+    },
+    {
+      "slug": "2026-07-12-ajaccio",
+      "name": "Ajaccio",
+      "label": "Ajaccio, Corsica, France",
+      "t_start": "2026-07-12T11:05:31Z",
+      "t_end": "2026-07-12T16:31:31Z",
+      "flashes": 3960,
+      "level": 4,
+      "level_name": "Intense"
+    },
+    {
+      "slug": "2026-07-04-toulouse",
+      "name": "Toulouse",
+      "label": "Toulouse, Occitanie, France",
+      "t_start": "2026-07-04T15:48:02Z",
+      "t_end": "2026-07-04T23:12:02Z",
+      "flashes": 7420,
+      "level": 4,
+      "level_name": "Intense"
+    },
+    {
+      "slug": "2026-07-02-off-nice",
+      "name": "Nice",
+      "label": "Mediterranean Sea, off Nice, France",
+      "t_start": "2026-07-02T03:10:44Z",
+      "t_end": "2026-07-02T08:02:44Z",
+      "flashes": 1210,
+      "level": 3,
+      "level_name": "Strong"
+    },
+    {
+      "slug": "2026-06-28-bordeaux",
+      "name": "Bordeaux",
+      "label": "Bordeaux, Nouvelle-Aquitaine, France",
+      "t_start": "2026-06-28T18:30:27Z",
+      "t_end": "2026-06-29T04:10:27Z",
+      "flashes": 9380,
+      "level": 5,
+      "level_name": "Exceptional"
+    }
+  ],
+  "biggest_storms": [
+    {
+      "slug": "2026-06-19-clermont-ferrand",
+      "name": "Clermont-Ferrand",
+      "label": "Clermont-Ferrand, Auvergne-Rhône-Alpes, France",
+      "t_start": "2026-06-19T13:55:09Z",
+      "t_end": "2026-06-19T21:20:09Z",
+      "flashes": 12650,
+      "level": 5,
+      "level_name": "Exceptional"
+    },
+    {
+      "slug": "2026-06-28-bordeaux",
+      "name": "Bordeaux",
+      "label": "Bordeaux, Nouvelle-Aquitaine, France",
+      "t_start": "2026-06-28T18:30:27Z",
+      "t_end": "2026-06-29T04:10:27Z",
+      "flashes": 9380,
+      "level": 5,
+      "level_name": "Exceptional"
+    },
+    {
+      "slug": "2026-07-04-toulouse",
+      "name": "Toulouse",
+      "label": "Toulouse, Occitanie, France",
+      "t_start": "2026-07-04T15:48:02Z",
+      "t_end": "2026-07-04T23:12:02Z",
+      "flashes": 7420,
+      "level": 4,
+      "level_name": "Intense"
+    },
+    {
+      "slug": "2026-05-31-dijon",
+      "name": "Dijon",
+      "label": "Dijon, Bourgogne-Franche-Comté, France",
+      "t_start": "2026-05-31T16:12:51Z",
+      "t_end": "2026-05-31T22:47:51Z",
+      "flashes": 5870,
+      "level": 4,
+      "level_name": "Intense"
+    },
+    {
+      "slug": "2026-07-12-ajaccio",
+      "name": "Ajaccio",
+      "label": "Ajaccio, Corsica, France",
+      "t_start": "2026-07-12T11:05:31Z",
+      "t_end": "2026-07-12T16:31:31Z",
+      "flashes": 3960,
+      "level": 4,
+      "level_name": "Intense"
+    }
+  ]
+}
