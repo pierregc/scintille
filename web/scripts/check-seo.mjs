@@ -1,5 +1,5 @@
 // Checks every built page has a unique title, description and canonical URL, that its JSON-LD
-// parses, and that robots.txt, llms.txt and the sitemap are built.
+// parses, that no placeholder is left, and that robots.txt, llms.txt and the dated sitemap are built.
 import { access, readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import process from 'node:process';
@@ -63,10 +63,15 @@ function checkJsonLd(page, html) {
 	}
 }
 
+function checkPlaceholders(name, text) {
+	if (text.includes('TO COMPLETE')) errors.push(`${name}: "TO COMPLETE" is still there`);
+}
+
 for (const file of files) {
 	const page = relative(DIST, file);
 	const html = await readFile(file, 'utf8');
 	checkJsonLd(page, html);
+	checkPlaceholders(page, html);
 	const fields = extract(html);
 	for (const [field, values] of Object.entries(fields)) {
 		if (values.length !== 1 || !values[0]) {
@@ -84,13 +89,19 @@ for (const file of files) {
 }
 
 const SITEMAP = 'sitemap-index.xml';
-for (const name of [SITEMAP, 'sitemap-0.xml', 'llms.txt']) {
-	await access(join(DIST, name)).catch(() => errors.push(`${name} is missing`));
+await access(join(DIST, SITEMAP)).catch(() => errors.push(`${SITEMAP} is missing`));
+const llms = await readFile(join(DIST, 'llms.txt'), 'utf8').catch(() => null);
+if (llms === null) errors.push('llms.txt is missing');
+else checkPlaceholders('llms.txt', llms);
+const pages = await readFile(join(DIST, 'sitemap-0.xml'), 'utf8').catch(() => null);
+if (pages === null) errors.push('sitemap-0.xml is missing');
+for (const [url] of pages?.matchAll(/<url>.*?<\/url>/gs) ?? []) {
+	if (!/<lastmod>\d{4}-\d{2}-\d{2}/.test(url)) errors.push(`sitemap-0.xml: no lastmod in ${url}`);
 }
 const robots = await readFile(join(DIST, 'robots.txt'), 'utf8').catch(() => null);
 if (robots === null) errors.push('robots.txt is missing');
-else if (!robots.split('\n').some((l) => l.trim() === `Sitemap: ${SITE}${SITEMAP}`)) {
-	errors.push(`robots.txt does not reference ${SITE}${SITEMAP}`);
+else if (robots.match(/^sitemap:.*$/gim)?.join() !== `Sitemap: ${SITE}${SITEMAP}`) {
+	errors.push(`robots.txt does not name ${SITE}${SITEMAP} alone`);
 }
 
 if (errors.length > 0) {

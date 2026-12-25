@@ -66,7 +66,7 @@ a PR is opened, pushed or reopened while not a draft, and when a draft is marked
    by default).
 4. **`web`**, from `web/`: the same commands a contributor runs locally (`check`, `lint`,
    `test`, `build`), plus `test:seo` (unique title, description and canonical URL per page, valid
-   JSON-LD, robots.txt, llms.txt and sitemap built) and `wrangler deploy --dry-run`, which validates
+   JSON-LD, no placeholder left, robots.txt, llms.txt and dated sitemap built) and `wrangler deploy --dry-run`, which validates
    the generated Wrangler config without uploading anything.
 
 The contract check (`scintille-contract check --base <ref>`) regenerates the TypeScript contract in
@@ -88,6 +88,11 @@ variable `DEPLOY_ENABLED` is `true`:
 - **`deploy`** (push to `main` or a manual run on `main`, without re-running the checks): rebuilds with the production-only
   variables (Web Analytics token), runs `wrangler deploy --message <sha>`, then polls
   `https://scintille.app/version.json` until it reports the commit just deployed (up to 5 minutes).
+  It checks out the full history: each page's `lastmod` in the sitemap is the day the markup of the
+  page or its components last changed on `main` (`web/scripts/page-dates.mjs`). Last, it sends the
+  pages whose `lastmod` moved to [IndexNow](https://www.indexnow.org/documentation)
+  (`web/scripts/indexnow.mjs`); a failed call shows in the log and never fails the deploy. The key in
+  `web/public/indexnow.txt` is public by design.
   Deploys are serialized by the `web-deploy-production` concurrency group and never cancelled.
 
 To redeploy `main` without a change: Actions > web > Run workflow, or

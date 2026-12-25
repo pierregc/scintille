@@ -9,7 +9,6 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import duckdb
-import obstore
 import polars as pl
 from dagster import (
     AssetExecutionContext,
@@ -151,7 +150,7 @@ def summaries(
     backfill_policy=BACKFILL,
     group_name="feeds",
     pool="storm-tracks",
-    description="Storm metadata, replay, index, highlights and sitemaps, published in order.",
+    description="Storm metadata, replay, index and highlights, published in order.",
 )
 def storm_catalog(
     context: AssetExecutionContext, lake: LakeResource, feed_bucket: FeedResource
@@ -240,13 +239,6 @@ def storm_catalog(
         if (storm.slug in published or storm.storm_id in ids)
         and (storm.slug not in rejected or rejected[storm.slug] is not None)
     ]
-    regions: list[str] = []
-    for batch in obstore.list(feed_bucket.store(), prefix="regions/", chunk_size=1000):
-        regions.extend(
-            item["path"].removeprefix("regions/").removesuffix(".json")
-            for item in batch
-            if item["path"].endswith(".json") and item["path"].count("/") == 1
-        )
     storm_stats = storm_metrics(storms, levels, names)
 
     def pick(effective: Sequence[StormSummary]) -> StormHighlights | None:
@@ -275,7 +267,7 @@ def storm_catalog(
 
     purge = purge_tags if purge_configured() else None
     metrics = publish_catalog(
-        store, details, objects, visible, now, purge, regions, highlights=pick, search=index
+        store, details, objects, visible, now, purge, highlights=pick, search=index
     )
     metrics["detected"] = len(classified)
     metrics["invalid_exports"] = len(rejected)

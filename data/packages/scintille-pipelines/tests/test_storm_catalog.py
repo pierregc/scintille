@@ -3,7 +3,6 @@ from collections.abc import Iterator, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from xml.etree import ElementTree as ET
 
 import numpy as np
 import polars as pl
@@ -37,13 +36,11 @@ from scintille_pipelines.storm_catalog import (
     PUBLISHED_PATH,
     PURGE_MAX_TAGS,
     PURGE_PATH,
-    XMLNS,
     index_pages,
     publish_catalog,
     read_detail,
     replay_chunks,
     selected_flashes,
-    sitemaps,
 )
 from scintille_pipelines.storm_cells import BACKFILL
 from scintille_pipelines.storm_publication import (
@@ -84,9 +81,6 @@ class Store:
     def get(self, path: str) -> bytes | None:
         return self.files.get(path)
 
-    def exists(self, path: str) -> bool:
-        return path in self.files
-
 
 def chunks(document: StormDetail) -> dict[str, bytes]:
     return {ref.path: (ROOT / "fixtures" / ref.path).read_bytes() for ref in document.replay.chunks}
@@ -101,14 +95,6 @@ def test_interruption_keeps_references_valid(after: int) -> None:
         if path.startswith("storms/index/"):
             for summary in json.loads(body)["storms"]:
                 assert f"storms/{summary['slug']}.json" in store.files
-        elif path.startswith("sitemaps/"):
-            for element in ET.fromstring(body).iter(f"{{{XMLNS}}}loc"):
-                assert element.text is not None
-                suffix = element.text.removeprefix("https://scintille.app/")
-                if suffix.startswith("storms/"):
-                    assert f"{suffix}.json" in store.files
-                elif suffix.startswith("sitemaps/"):
-                    assert suffix in store.files
         elif path.endswith(".json") and path.startswith("storms/"):
             for ref in json.loads(body)["replay"]["chunks"]:
                 assert ref["path"] in store.files
@@ -219,8 +205,8 @@ def test_search_indexes_the_published_storms_after_their_index_pages() -> None:
 
     def index(storms: Sequence[StormSummary]) -> dict[str, int]:
         detail_path = f"storms/{document.storm.slug}.json"
-        seen.append(([s.slug for s in storms], store.exists(detail_path)))
-        assert store.exists("storms/index/latest.json")
+        seen.append(([s.slug for s in storms], detail_path in store.files))
+        assert "storms/index/latest.json" in store.files
         return {"search_upserted": len(storms)}
 
     result = publish_catalog(
@@ -278,7 +264,6 @@ def test_oversized_storm_does_not_block_new_storm(caplog: pytest.LogCaptureFixtu
     assert [s["slug"] for s in json.loads(store.files["storms/index/0.json"])["storms"]] == [
         fresh.storm.slug
     ]
-    assert oversized.storm.slug.encode() not in store.files["sitemaps/pages-0.xml"]
 
 
 def test_oversized_update_keeps_previous_detail_and_index() -> None:
@@ -328,18 +313,10 @@ def test_only_strong_storms_are_published() -> None:
     assert [s.level for s in publishable(storms)] == list(range(PUBLISHED_MIN_LEVEL, 6))
 
 
-def test_regions_use_existence_checks_without_downloading_bodies() -> None:
-    class HeadStore(Store):
-        def get(self, path: str) -> bytes | None:
-            assert not path.startswith("regions/")
-            return super().get(path)
-
-    store = HeadStore()
-    store.files["regions/FR.json"] = b"{}"
-    publish_catalog(store, [], {}, [], NOW, lambda _: True, ["FR", "US"])
-    body = store.files["sitemaps/pages-0.xml"]
-    assert b"https://scintille.app/live/fr" in body
-    assert b"https://scintille.app/live/us" not in body
+def test_a_run_writes_only_storm_files() -> None:
+    store, document = Store(), detail()
+    publish_catalog(store, [document], chunks(document), [document.storm], NOW, lambda _: True)
+    assert {path.split("/")[0] for path in store.files} == {"storms", "_pipeline"}
 
 
 def test_purge_programming_errors_are_not_hidden() -> None:
@@ -417,15 +394,6 @@ def test_published_replay_chunks_are_not_sent_again() -> None:
     )
     publish_catalog(store, [changed], chunks(document), [changed.storm], NOW, lambda _: True)
     assert not any(path.startswith("storms/chunks/") for path in store.files)
-
-
-def test_sitemap_splits_and_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("scintille_pipelines.storm_catalog.SITEMAP_URLS", 2)
-    base = detail().storm
-    maps = sitemaps([base.model_copy(update={"slug": f"storm-{n}"}) for n in range(5)], NOW)
-    assert len(maps) == 4
-    assert all(b"published_at=" in body and b"schema_version=" in body for body in maps.values())
-    assert len(list(ET.fromstring(maps["sitemaps/pages-0.xml"]))) == 2
 
 
 def test_track_bounds_cross_antimeridian_without_double_counting() -> None:

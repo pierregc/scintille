@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-10-09
+- Amended 2026-12-25 (#532): the pipeline no longer writes `sitemaps/*.xml`. The only sitemap is the one built
+  with the site.
 
 ## Context
 Storm pages (`/storms/<slug>`, #88) and region pages (`/live/<country>`, #90) appear and change

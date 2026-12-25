@@ -33,6 +33,9 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The sitemap dates come from the history.
+          fetch-depth: 0
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           package_json_file: web/package.json
@@ -45,6 +48,9 @@ jobs:
       - run: pnpm build
         env:
           PUBLIC_CF_WEB_ANALYTICS_TOKEN: ${{ vars.CF_WEB_ANALYTICS_TOKEN }}
+      - name: Keep the sitemap online before the deploy
+        continue-on-error: true
+        run: curl -fsS --max-time 20 https://scintille.app/sitemap-0.xml -o "$RUNNER_TEMP/sitemap-before.xml"
       - run: pnpm exec wrangler deploy --x-auto-create=false --message "$GITHUB_SHA"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -56,6 +62,10 @@ jobs:
             sleep 10
           done
           exit 1
+      - name: Tell IndexNow which pages changed
+        continue-on-error: true
+        timeout-minutes: 1
+        run: node scripts/indexnow.mjs "$RUNNER_TEMP/sitemap-before.xml" dist/client/sitemap-0.xml
 
   # On demand: PRs labeled `preview` get one Preview, bound to scintille-live-preview.
   preview:

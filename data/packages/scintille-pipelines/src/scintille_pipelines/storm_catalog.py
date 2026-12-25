@@ -1,4 +1,4 @@
-"""Bounded storm documents, immutable replay chunks, then indexes and sitemaps."""
+"""Bounded storm documents, immutable replay chunks, then indexes."""
 
 import hashlib
 import json
@@ -7,7 +7,6 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Protocol
-from xml.etree import ElementTree as ET
 
 import obstore
 import polars as pl
@@ -28,10 +27,6 @@ DETAIL_MAX_BYTES = 256 * 1024
 IO_THREADS = 16
 INDEX_PAGE_SIZE = 50
 CHUNK_FLASHES = 65536
-SITEMAP_URLS = 50000
-SITEMAP_BYTES = 50 * 1024 * 1024
-XMLNS = "http://www.sitemaps.org/schemas/sitemap/0.9"
-ET.register_namespace("", XMLNS)
 JSON_HEADERS = {"Content-Type": "application/json", "Cache-Control": "public, max-age=60"}
 CHUNK_HEADERS = {
     "Content-Type": "application/octet-stream",
@@ -52,8 +47,6 @@ class CatalogStore(Protocol):
 
     def get(self, path: str) -> bytes | None: ...
 
-    def exists(self, path: str) -> bool: ...
-
 
 class ObjectCatalogStore:
     def __init__(self, store: ObjectStore) -> None:
@@ -67,13 +60,6 @@ class ObjectCatalogStore:
             return obstore.get(self.store, path).bytes().to_bytes()
         except FileNotFoundError:
             return None
-
-    def exists(self, path: str) -> bool:
-        try:
-            obstore.head(self.store, path)
-            return True
-        except FileNotFoundError:
-            return False
 
 
 def read_detail(body: bytes) -> StormDetail:
@@ -163,49 +149,6 @@ def page_digest(page: StormIndexPage) -> str:
     return hashlib.sha256(b"\n".join(s.model_dump_json().encode() for s in page.storms)).hexdigest()
 
 
-def _xml(root: ET.Element, now: datetime, last: datetime | None) -> bytes:
-    stamp = now.isoformat().replace("+00:00", "Z")
-    observation = last.isoformat().replace("+00:00", "Z") if last else "unknown"
-    metadata = (
-        f"<!-- schema_version={SCHEMA_VERSION} published_at={stamp} "
-        f"last_observation_time={observation} -->\n"
-    ).encode()
-    return b'<?xml version="1.0" encoding="utf-8"?>\n' + metadata + ET.tostring(root)
-
-
-def sitemaps(
-    storms: Sequence[StormSummary], now: datetime, region_codes: Sequence[str] = ()
-) -> dict[str, bytes]:
-    objects: dict[str, bytes] = {}
-    last = max((storm.t_end for storm in storms), default=None)
-    urls = [(f"https://scintille.app/storms/{s.slug}", s.t_end) for s in storms]
-    urls.extend((f"https://scintille.app/live/{code.lower()}", now) for code in region_codes)
-    root = ET.Element(f"{{{XMLNS}}}urlset")
-    count = 0
-    size = len(_xml(root, now, last))
-    for location, modified in urls:
-        element = ET.Element(f"{{{XMLNS}}}url")
-        ET.SubElement(element, f"{{{XMLNS}}}loc").text = location
-        ET.SubElement(element, f"{{{XMLNS}}}lastmod").text = modified.isoformat()
-        element_size = len(ET.tostring(element))
-        if count == SITEMAP_URLS or size + element_size > SITEMAP_BYTES:
-            objects[f"sitemaps/pages-{len(objects)}.xml"] = _xml(root, now, last)
-            root = ET.Element(f"{{{XMLNS}}}urlset")
-            count = 0
-            size = len(_xml(root, now, last))
-        root.append(element)
-        size += element_size
-        count += 1
-    objects[f"sitemaps/pages-{len(objects)}.xml"] = _xml(root, now, last)
-    index = ET.Element(f"{{{XMLNS}}}sitemapindex")
-    for path in objects:
-        entry = ET.SubElement(index, f"{{{XMLNS}}}sitemap")
-        ET.SubElement(entry, f"{{{XMLNS}}}loc").text = f"https://scintille.app/{path}"
-        ET.SubElement(entry, f"{{{XMLNS}}}lastmod").text = now.isoformat()
-    objects["sitemaps/index.xml"] = _xml(index, now, last)
-    return objects
-
-
 def content(document: StormDetail) -> dict[str, object]:
     result: dict[str, object] = document.model_dump(mode="json")
     result.pop("published_at")
@@ -219,7 +162,6 @@ def publish_catalog(
     all_storms: Sequence[StormSummary],
     now: datetime,
     purge: Callable[[list[str]], bool] | None,
-    region_codes: Sequence[str] = (),
     highlights: Callable[[Sequence[StormSummary]], StormHighlights | None] | None = None,
     search: Callable[[Sequence[StormSummary]], dict[str, int]] | None = None,
 ) -> dict[str, int]:
@@ -324,9 +266,6 @@ def publish_catalog(
     picked = highlights(all_storms) if highlights is not None else None
     if picked is not None:
         store.put(HIGHLIGHTS_PATH, picked.model_dump_json().encode(), JSON_HEADERS)
-    available_regions = [code for code in region_codes if store.exists(f"regions/{code}.json")]
-    for path, body in sitemaps(all_storms, now, available_regions).items():
-        store.put(path, body, {"Content-Type": "application/xml", "Cache-Control": "max-age=60"})
     # One batch per run; hourly retries stay within the Free request limit.
     batch = list(pending)[:100]
     if purge and batch:

@@ -33,14 +33,14 @@ export function website(): JsonLd {
 	};
 }
 
-/** The live flash feed: one hour of normalized flashes from GLM and LI, refreshed every 30 seconds. */
+/** The live flash feed: one hour of normalized flashes from GLM and LI, refreshed about every 20 seconds. */
 export function liveDataset(): JsonLd {
 	return {
 		'@context': CONTEXT,
 		'@type': 'Dataset',
 		name: 'Scintille live lightning flashes',
 		description:
-			'Lightning flashes detected from geostationary orbit by NOAA GOES GLM and EUMETSAT MTG LI, normalized to one schema (time, position, optical energy, area, duration, quality) and published as 30-second chunks covering the last hour.',
+			'Lightning flashes detected from geostationary orbit by NOAA GOES GLM and EUMETSAT MTG LI, normalized to one schema (time, position, optical energy, area, duration, quality) and published about every 20 seconds, covering the last hour.',
 		url: SITE_URL,
 		isAccessibleForFree: true,
 		keywords: ['lightning', 'GOES GLM', 'MTG Lightning Imager', 'near real time'],
