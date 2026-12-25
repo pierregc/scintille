@@ -39,6 +39,12 @@ default for `postgresql://`, every event write fails on `NOTIFY` and runs never 
 | Asset check | `valid_levels` | Blocking: one level per storm, within the rule, from positive counts |
 | Asset | `gold/storm_names` | Place name and slug of each new storm, from embedded open data ([below](#storm-names)) |
 | Asset check | `unique_slugs` | Blocking: one name per storm, no slug used twice |
+| Asset | `gold/region_hourly` | Flashes per UTC hour, country and source, each flash once ([below](#lightning-per-country)) |
+| Asset check | `valid_regions` | Blocking: one row per key, known country, positive count |
+| Asset | `feeds/region_index` | Publishes `regions/index.json` to R2: last hour, last 24 hours and today per country |
+| Asset | `feeds/regions` | Publishes the `regions/<CC>.json` that changed to R2: 30 closed days, latest and biggest storms |
+| Schedule | `hourly_regions_schedule` | Minute 30 UTC: counts the finished hour and the ones that received late flashes, then the index |
+| Schedule | `region_files_schedule` | Minute 52 UTC every 3 hours from 01:52: the country files |
 | Asset | `feeds/cyclones` | Publishes `cyclones/tracks.json` to R2: tropical cyclone tracks from NCEP TC vitals, 60 days ([ADR 0040](adr/0040-tropical-cyclones.md)) |
 | Schedule | `hourly_cyclones_schedule` | Minute 50 UTC: reads the last four advisory cycles, rewrites the feed only when it changed |
 | Schedule | `daily_gold_schedule` | Yesterday's partition at 01:30 UTC |
@@ -197,12 +203,15 @@ North Pacific Ocean that day), mostly small storms.
 | File | Source | License |
 |---|---|---|
 | `countries.geojson.gz` | [Natural Earth](https://www.naturalearthdata.com/) v5.1.2, 1:50m admin-0 countries (same file and checksum as `gold.region_daily`) | Public domain |
+| `territories.geojson.gz` | Natural Earth v5.1.2, 1:50m admin-0 countries and map units: France without its overseas parts, French Guiana, Guadeloupe, Martinique, Mayotte, Réunion, Somalia with Somaliland, Cyprus with its north. They replace the borders of the same codes for [figures per country](#lightning-per-country); storm names keep the file above | Public domain |
 | `marine.geojson.gz` | Natural Earth v5.1.2, 1:10m marine areas (oceans, seas, gulfs, bays, straits…) | Public domain |
 | `places.tsv.gz` | [GeoNames](https://www.geonames.org/) `cities15000` and `admin1CodesASCII` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): credit GeoNames wherever the names are shown |
 
 Coordinates are rounded to 0.001°. `manifest.json` records each source's URL and checksum; Natural
 Earth checksums are pinned, GeoNames dumps change daily, so the snapshot date is the version.
-Rebuild with `uv run python -m scintille_pipelines.geodata.build` from `data/`.
+Rebuild with `uv run python -m scintille_pipelines.geodata.build` from `data/`. With `--countries` it
+only rebuilds `territories.geojson.gz` and `countries.json`, the list of countries shared with the
+site; do it after a change of `SATELLITES` in the ownership mask. Slugs already published are kept.
 
 ## Resources
 
@@ -292,6 +301,46 @@ A failure keeps the previous file; the site falls back to the biggest storms of 
 The remaining deployment prerequisites, schedule decision and dated evidence for #74 are tracked
 in [storm publication acceptance](qa/storm-publication-acceptance.md). Source defaults and unit
 tests do not establish production schedule state or measured publication freshness.
+
+## Lightning per country
+
+`gold/region_hourly` feeds the country pages ([contract](data-contract.md#lightning-per-country)). It
+replaces nothing: `gold/region_daily` counts a flash once per satellite that saw it, and its old days
+cannot be rebuilt.
+
+- **Hours read.** Each run reads the silver files added since the snapshot of the last one, from
+  their column statistics only, to find the hours that received flashes, then counts these hours and
+  the ones finished since. Compaction adds no row, so it triggers nothing. The first run counts every
+  day silver has, and so does a run whose last snapshot silver no longer knows. The snapshot, the
+  hours counted and the last flash of each satellite are in the summary of the table's snapshot.
+  Manifests written before the first hour to count are left unread, since a flash is never in silver
+  before it happens.
+- **Borders.** Flashes are matched with prepared shapely polygons, after a cut on each bounding box:
+  0.14 s for 400,000 flashes, 15 times faster than a tree query, with no DuckDB extension to load.
+- **Writes.** One commit per run rewrites the month, about 100,000 rows in one file, so 30 days are
+  read from two files.
+- **Country files.** The state in `_pipeline/regions/state.json` holds a digest of each file, the
+  storms that can still enter a list, and the start of the oldest storm that may still change. A run
+  reads the index pages and `gold/storms` from there on, places each finished storm by its centre and
+  writes the files whose digest changed. Completeness comes from `gold/source_sla_daily`, final after
+  01:30, before the first run of the day; days older than two are kept in the state.
+- **Rebuild.** `rebuild: true` in the run config counts every hour of silver again (`region_hourly`,
+  after a change of borders) or reads the 60 days of storms again (`regions`, after a new storm
+  chain).
+
+R2 requests of a day, HEAD included, counted by a local S3 server on a simulated day: a silver commit
+every 6 minutes, 1,560 published storms, storms in every country. `metadata.json` is left out, since the
+R2 catalog serves it.
+
+| Job | Runs | Reads | Writes |
+|---|---|---|---|
+| `hourly_regions` | 24 | 4,345 | 387 |
+| `region_files` | 8 | 1,252 | 837 |
+| Total | 32 | 5,597 | 1,224 |
+| Budget (#75) | | 10,000 | 2,000 |
+
+If every country changed at every run, the writes would reach 1,683. The first run, which counts the 21
+days of silver, reads about 2,800 objects once.
 
 ## Active storms
 

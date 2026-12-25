@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scintille:contract:region",
+  "title": "RegionIndex",
+  "description": "regions/index.json: hourly flash counts of every listed country, rewritten every hour. Each flash counts once, for the satellite with the best view, and only over land.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "published_at", "until", "day", "sources", "regions"],
+  "properties": {
+    "schema_version": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
+    "published_at": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+    "until": {
+      "description": "End of the last complete UTC hour: every figure here stops there.",
+      "$ref": "common.schema.json#/$defs/UtcTimestamp"
+    },
+    "day": {
+      "description": "UTC day of the last complete hour, YYYY-MM-DD.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "sources": {
+      "description": "One entry per source, in Source order.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/RegionSource" }
+    },
+    "regions": {
+      "description": "Every country of countries.json, by code; one without lightning has zeros.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/RegionCounts" }
+    }
+  },
+  "$defs": {
+    "RegionSource": {
+      "description": "How recent a satellite's data is.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "last_observation_time"],
+      "properties": {
+        "source": { "$ref": "common.schema.json#/$defs/Source" },
+        "last_observation_time": {
+          "description": "Latest flash of this satellite in the lake, anywhere on Earth; null if none. More than a few minutes before until, the latest hours of its countries are incomplete, not quiet.",
+          "anyOf": [
+            { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "RegionCounts": {
+      "description": "Flashes over one country.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "last_hour", "last_24_hours", "today"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z]{2}$" },
+        "last_hour": {
+          "description": "During the hour before until.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_24_hours": {
+          "description": "During the 24 hours before until.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "today": {
+          "description": "From 00:00 UTC of day to until.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "RegionDay": {
+      "description": "Flashes over the country during one closed UTC day.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["day", "flashes", "completeness"],
+      "properties": {
+        "day": {
+          "description": "UTC day, YYYY-MM-DD.",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "flashes": { "type": "integer", "minimum": 0 },
+        "completeness": {
+          "description": "Share of the expected satellite files received that day, each satellite weighted by the part of the country it counts. Well under 1, a satellite was down: the count is a minimum and the day was not quiet. Null while it is not measured, a few hours after the day ends.",
+          "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }]
+        }
+      }
+    },
+    "RegionStorm": {
+      "description": "A published storm that is over, so its figures are final.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "name", "label", "t_start", "t_end", "flashes", "level", "level_name"],
+      "properties": {
+        "slug": {
+          "description": "Storm of storms/<slug>.json, which has the replay.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 200
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "t_start": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "t_end": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "flashes": { "type": "integer", "minimum": 0 },
+        "level": { "type": "integer", "minimum": 1 },
+        "level_name": { "type": "string", "minLength": 1, "maxLength": 80 }
+      }
+    },
+    "RegionDetail": {
+      "description": "regions/<CC>.json: the last 30 closed UTC days and the storms of the last 60 days over one country. Rewritten only when one of them changes, so an old published_at is not stale data: freshness is in regions/index.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "published_at",
+        "code",
+        "first_day",
+        "days",
+        "latest_storms",
+        "biggest_storms"
+      ],
+      "properties": {
+        "schema_version": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
+        "published_at": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "code": { "type": "string", "pattern": "^[A-Z]{2}$" },
+        "first_day": {
+          "description": "First UTC day counted: fewer than 30 days before the last one while the history is shorter.",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "days": {
+          "description": "Every closed UTC day since first_day, oldest first; a day without lightning has a zero.",
+          "type": "array",
+          "maxItems": 30,
+          "items": { "$ref": "#/$defs/RegionDay" }
+        },
+        "latest_storms": {
+          "description": "The five latest storms centred over the country, latest start first. Only storms of level 3 and above are published: an empty list does not mean no lightning.",
+          "type": "array",
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/RegionStorm" }
+        },
+        "biggest_storms": {
+          "description": "The five storms of the last 60 days with the most flashes, most first.",
+          "type": "array",
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/RegionStorm" }
+        }
+      }
+    }
+  }
+}

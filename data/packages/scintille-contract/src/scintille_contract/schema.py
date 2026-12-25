@@ -20,6 +20,8 @@ SCHEMA_FILES = (
     "active.schema.json",
     "search.schema.json",
     "cyclone.schema.json",
+    "country.schema.json",
+    "region.schema.json",
 )
 VERSION_DEF = "SchemaVersion"
 

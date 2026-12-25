@@ -1,0 +1,82 @@
+{
+  "schema_version": "2.12.0",
+  "published_at": "2026-07-15T01:52:20Z",
+  "code": "CA",
+  "first_day": "2026-06-15",
+  "days": [
+    {"day": "2026-06-15", "flashes": 8727, "completeness": 1.0},
+    {"day": "2026-06-16", "flashes": 8267, "completeness": 1.0},
+    {"day": "2026-06-17", "flashes": 13169, "completeness": 1.0},
+    {"day": "2026-06-18", "flashes": 58097, "completeness": 1.0},
+    {"day": "2026-06-19", "flashes": 5897, "completeness": 1.0},
+    {"day": "2026-06-20", "flashes": 14826, "completeness": 1.0},
+    {"day": "2026-06-21", "flashes": 13839, "completeness": 1.0},
+    {"day": "2026-06-22", "flashes": 18280, "completeness": 1.0},
+    {"day": "2026-06-23", "flashes": 26284, "completeness": 0.998},
+    {"day": "2026-06-24", "flashes": 14448, "completeness": 1.0},
+    {"day": "2026-06-25", "flashes": 22015, "completeness": 1.0},
+    {"day": "2026-06-26", "flashes": 26843, "completeness": 1.0},
+    {"day": "2026-06-27", "flashes": 10339, "completeness": 1.0},
+    {"day": "2026-06-28", "flashes": 9360, "completeness": 1.0},
+    {"day": "2026-06-29", "flashes": 14943, "completeness": 1.0},
+    {"day": "2026-06-30", "flashes": 17608, "completeness": 1.0},
+    {"day": "2026-07-01", "flashes": 9524, "completeness": 1.0},
+    {"day": "2026-07-02", "flashes": 33363, "completeness": 1.0},
+    {"day": "2026-07-03", "flashes": 16156, "completeness": 1.0},
+    {"day": "2026-07-04", "flashes": 11678, "completeness": 1.0},
+    {"day": "2026-07-05", "flashes": 22216, "completeness": 1.0},
+    {"day": "2026-07-06", "flashes": 9704, "completeness": 0.998},
+    {"day": "2026-07-07", "flashes": 22092, "completeness": 1.0},
+    {"day": "2026-07-08", "flashes": 14518, "completeness": 1.0},
+    {"day": "2026-07-09", "flashes": 12872, "completeness": 1.0},
+    {"day": "2026-07-10", "flashes": 12554, "completeness": 0.999},
+    {"day": "2026-07-11", "flashes": 14385, "completeness": 1.0},
+    {"day": "2026-07-12", "flashes": 17535, "completeness": 1.0},
+    {"day": "2026-07-13", "flashes": 22989, "completeness": 1.0},
+    {"day": "2026-07-14", "flashes": 17114, "completeness": 1.0}
+  ],
+  "latest_storms": [
+    {
+      "slug": "2026-07-14-winnipeg",
+      "name": "Winnipeg",
+      "label": "Winnipeg, Manitoba, Canada",
+      "t_start": "2026-07-14T21:04:32Z",
+      "t_end": "2026-07-15T04:14:32Z",
+      "flashes": 9450,
+      "level": 4,
+      "level_name": "Intense"
+    },
+    {
+      "slug": "2026-07-09-calgary",
+      "name": "Calgary",
+      "label": "Calgary, Alberta, Canada",
+      "t_start": "2026-07-09T19:06:04Z",
+      "t_end": "2026-07-10T01:46:04Z",
+      "flashes": 13200,
+      "level": 5,
+      "level_name": "Exceptional"
+    }
+  ],
+  "biggest_storms": [
+    {
+      "slug": "2026-07-09-calgary",
+      "name": "Calgary",
+      "label": "Calgary, Alberta, Canada",
+      "t_start": "2026-07-09T19:06:04Z",
+      "t_end": "2026-07-10T01:46:04Z",
+      "flashes": 13200,
+      "level": 5,
+      "level_name": "Exceptional"
+    },
+    {
+      "slug": "2026-07-14-winnipeg",
+      "name": "Winnipeg",
+      "label": "Winnipeg, Manitoba, Canada",
+      "t_start": "2026-07-14T21:04:32Z",
+      "t_end": "2026-07-15T04:14:32Z",
+      "flashes": 9450,
+      "level": 4,
+      "level_name": "Intense"
+    }
+  ]
+}

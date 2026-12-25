@@ -13,8 +13,8 @@ class BinaryColumn(NamedTuple):
     scale: float
 
 
-SchemaVersion = Literal["2.11.0"]
-SCHEMA_VERSION: Final = "2.11.0"
+SchemaVersion = Literal["2.12.0"]
+SCHEMA_VERSION: Final = "2.12.0"
 """Contract version (SemVer). Any change that breaks existing readers needs a major bump."""
 
 
@@ -1006,4 +1006,231 @@ class CycloneFeed(BaseModel):
         description=(
             "Tropical cyclones with a fix in the last 60 days, by first fix, oldest first."
         )
+    )
+
+
+Continent = Literal["africa", "asia", "europe", "north-america", "south-america", "oceania"]
+CONTINENT_VALUES: Final[tuple[Continent, ...]] = (
+    "africa",
+    "asia",
+    "europe",
+    "north-america",
+    "south-america",
+    "oceania",
+)
+"""Continent a country is listed under."""
+
+
+class CountryNames(BaseModel):
+    """Display name in each language."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    en: str = Field(min_length=1)
+    fr: str = Field(min_length=1)
+    es: str = Field(min_length=1)
+    pt: str = Field(min_length=1)
+    it: str = Field(min_length=1)
+    de: str = Field(min_length=1)
+
+
+class CountryView(BaseModel):
+    """Camera over the main part of the country that satellites see."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    altitude_km: float = Field(
+        gt=0,
+        description="Height at which that part fits a square view; a narrow screen needs more.",
+    )
+
+
+class CountrySatellite(BaseModel):
+    """What one satellite sees of a country."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: Source
+    seen: float = Field(ge=0, le=1, description="Share of the country's area in its field of view.")
+    counted: float = Field(
+        ge=0,
+        le=1,
+        description=(
+            "Share of the country's area where it has the best view, so where its flashes"
+            " are the ones counted."
+        ),
+    )
+
+
+class Country(BaseModel):
+    """One country, or one territory with its own ISO code."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: str = Field(pattern="^[A-Z]{2}$", description="ISO 3166-1 alpha-2 code (XK for Kosovo).")
+    slug: str = Field(
+        pattern="^[a-z0-9]+(-[a-z0-9]+)*$",
+        description="Part of the page address. It never changes, even if the name does.",
+    )
+    names: CountryNames
+    continent: Continent
+    view: CountryView
+    coverage: float = Field(
+        ge=0,
+        le=1,
+        description=(
+            "Share of the country's area at least one satellite sees; under 1, part of "
+            "the country has no data."
+        ),
+    )
+    best_source: Source = Field(
+        description="Satellite with the best view of the largest part of the country."
+    )
+    satellites: list[CountrySatellite] = Field(
+        description="Satellites that see at least 1 % of the country, most counted first."
+    )
+    neighbours: list[Annotated[str, Field(pattern="^[A-Z]{2}$")]] = Field(
+        description="Codes of the listed countries it shares a land border with."
+    )
+
+
+class CountryList(BaseModel):
+    """scintille_contract/countries.json: the countries with published figures, shared by the
+    pipeline and the site. Built from Natural Earth and the coverage map by
+    scintille_pipelines.geodata.build.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    natural_earth: str = Field(description="Natural Earth release the borders and names come from.")
+    mask_version: int = Field(
+        ge=1,
+        description=(
+            "Version of the satellite list the coverage comes from, as in ownership.geojson."
+        ),
+    )
+    countries: list[Country] = Field(
+        description="At least 1,000 km2, and at least a tenth of it seen by a satellite; by code."
+    )
+
+
+class RegionSource(BaseModel):
+    """How recent a satellite's data is."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: Source
+    last_observation_time: UtcTimestamp | None = Field(
+        description=(
+            "Latest flash of this satellite in the lake, anywhere on Earth; null if none."
+            " More than a few minutes before until, the latest hours of its countries are"
+            " incomplete, not quiet."
+        )
+    )
+
+
+class RegionCounts(BaseModel):
+    """Flashes over one country."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: str = Field(pattern="^[A-Z]{2}$")
+    last_hour: int = Field(ge=0, description="During the hour before until.")
+    last_24_hours: int = Field(ge=0, description="During the 24 hours before until.")
+    today: int = Field(ge=0, description="From 00:00 UTC of day to until.")
+
+
+class RegionDay(BaseModel):
+    """Flashes over the country during one closed UTC day."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    day: str = Field(pattern="^\\d{4}-\\d{2}-\\d{2}$", description="UTC day, YYYY-MM-DD.")
+    flashes: int = Field(ge=0)
+    completeness: float | None = Field(
+        description=(
+            "Share of the expected satellite files received that day, each satellite "
+            "weighted by the part of the country it counts. Well under 1, a satellite was"
+            " down: the count is a minimum and the day was not quiet. Null while it is "
+            "not measured, a few hours after the day ends."
+        )
+    )
+
+
+class RegionStorm(BaseModel):
+    """A published storm that is over, so its figures are final."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    slug: str = Field(
+        pattern="^[a-z0-9][a-z0-9-]*$",
+        max_length=200,
+        description="Storm of storms/<slug>.json, which has the replay.",
+    )
+    name: str = Field(min_length=1, max_length=256)
+    label: str = Field(min_length=1, max_length=512)
+    t_start: UtcTimestamp
+    t_end: UtcTimestamp
+    flashes: int = Field(ge=0)
+    level: int = Field(ge=1)
+    level_name: str = Field(min_length=1, max_length=80)
+
+
+class RegionDetail(BaseModel):
+    """regions/<CC>.json: the last 30 closed UTC days and the storms of the last 60 days over one
+    country. Rewritten only when one of them changes, so an old published_at is not stale data:
+    freshness is in regions/index.json.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: SchemaVersion
+    published_at: UtcTimestamp
+    code: str = Field(pattern="^[A-Z]{2}$")
+    first_day: str = Field(
+        pattern="^\\d{4}-\\d{2}-\\d{2}$",
+        description=(
+            "First UTC day counted: fewer than 30 days before the last one while the "
+            "history is shorter."
+        ),
+    )
+    days: list[RegionDay] = Field(
+        description=(
+            "Every closed UTC day since first_day, oldest first; a day without lightning "
+            "has a zero."
+        )
+    )
+    latest_storms: list[RegionStorm] = Field(
+        description=(
+            "The five latest storms centred over the country, latest start first. Only "
+            "storms of level 3 and above are published: an empty list does not mean no "
+            "lightning."
+        )
+    )
+    biggest_storms: list[RegionStorm] = Field(
+        description="The five storms of the last 60 days with the most flashes, most first."
+    )
+
+
+class RegionIndex(BaseModel):
+    """regions/index.json: hourly flash counts of every listed country, rewritten every hour. Each
+    flash counts once, for the satellite with the best view, and only over land.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: SchemaVersion
+    published_at: UtcTimestamp
+    until: UtcTimestamp = Field(
+        description="End of the last complete UTC hour: every figure here stops there."
+    )
+    day: str = Field(
+        pattern="^\\d{4}-\\d{2}-\\d{2}$",
+        description="UTC day of the last complete hour, YYYY-MM-DD.",
+    )
+    sources: list[RegionSource] = Field(description="One entry per source, in Source order.")
+    regions: list[RegionCounts] = Field(
+        description="Every country of countries.json, by code; one without lightning has zeros."
     )

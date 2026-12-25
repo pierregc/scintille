@@ -1,0 +1,102 @@
+{
+  "schema_version": "2.12.0",
+  "published_at": "2026-07-15T01:52:20Z",
+  "code": "NG",
+  "first_day": "2026-06-15",
+  "days": [
+    {"day": "2026-06-15", "flashes": 13862, "completeness": 1.0},
+    {"day": "2026-06-16", "flashes": 16503, "completeness": 1.0},
+    {"day": "2026-06-17", "flashes": 22958, "completeness": 1.0},
+    {"day": "2026-06-18", "flashes": 15883, "completeness": 1.0},
+    {"day": "2026-06-19", "flashes": 21178, "completeness": 1.0},
+    {"day": "2026-06-20", "flashes": 27289, "completeness": 1.0},
+    {"day": "2026-06-21", "flashes": 22608, "completeness": 1.0},
+    {"day": "2026-06-22", "flashes": 17382, "completeness": 1.0},
+    {"day": "2026-06-23", "flashes": 45027, "completeness": 1.0},
+    {"day": "2026-06-24", "flashes": 44766, "completeness": 1.0},
+    {"day": "2026-06-25", "flashes": 24470, "completeness": 1.0},
+    {"day": "2026-06-26", "flashes": 57149, "completeness": 1.0},
+    {"day": "2026-06-27", "flashes": 13848, "completeness": 1.0},
+    {"day": "2026-06-28", "flashes": 44672, "completeness": 1.0},
+    {"day": "2026-06-29", "flashes": 54588, "completeness": 1.0},
+    {"day": "2026-06-30", "flashes": 12379, "completeness": 1.0},
+    {"day": "2026-07-01", "flashes": 56569, "completeness": 1.0},
+    {"day": "2026-07-02", "flashes": 9557, "completeness": 1.0},
+    {"day": "2026-07-03", "flashes": 23781, "completeness": 1.0},
+    {"day": "2026-07-04", "flashes": 10573, "completeness": 1.0},
+    {"day": "2026-07-05", "flashes": 21201, "completeness": 1.0},
+    {"day": "2026-07-06", "flashes": 8202, "completeness": 1.0},
+    {"day": "2026-07-07", "flashes": 13163, "completeness": 1.0},
+    {"day": "2026-07-08", "flashes": 12546, "completeness": 1.0},
+    {"day": "2026-07-09", "flashes": 20894, "completeness": 1.0},
+    {"day": "2026-07-10", "flashes": 2648, "completeness": 0.125},
+    {"day": "2026-07-11", "flashes": 15441, "completeness": 1.0},
+    {"day": "2026-07-12", "flashes": 16745, "completeness": 1.0},
+    {"day": "2026-07-13", "flashes": 30459, "completeness": 1.0},
+    {"day": "2026-07-14", "flashes": 20999, "completeness": 1.0}
+  ],
+  "latest_storms": [
+    {
+      "slug": "2026-07-14-jos",
+      "name": "Jos",
+      "label": "Jos, Plateau, Nigeria",
+      "t_start": "2026-07-14T15:16:43Z",
+      "t_end": "2026-07-14T20:36:43Z",
+      "flashes": 6120,
+      "level": 4,
+      "level_name": "Intense"
+    },
+    {
+      "slug": "2026-07-13-makurdi",
+      "name": "Makurdi",
+      "label": "Makurdi, Benue, Nigeria",
+      "t_start": "2026-07-13T16:47:25Z",
+      "t_end": "2026-07-14T02:45:25Z",
+      "flashes": 11980,
+      "level": 5,
+      "level_name": "Exceptional"
+    },
+    {
+      "slug": "2026-07-08-kano",
+      "name": "Kano",
+      "label": "Kano, Nigeria",
+      "t_start": "2026-07-08T14:32:45Z",
+      "t_end": "2026-07-08T19:12:45Z",
+      "flashes": 3370,
+      "level": 3,
+      "level_name": "Strong"
+    }
+  ],
+  "biggest_storms": [
+    {
+      "slug": "2026-07-13-makurdi",
+      "name": "Makurdi",
+      "label": "Makurdi, Benue, Nigeria",
+      "t_start": "2026-07-13T16:47:25Z",
+      "t_end": "2026-07-14T02:45:25Z",
+      "flashes": 11980,
+      "level": 5,
+      "level_name": "Exceptional"
+    },
+    {
+      "slug": "2026-07-14-jos",
+      "name": "Jos",
+      "label": "Jos, Plateau, Nigeria",
+      "t_start": "2026-07-14T15:16:43Z",
+      "t_end": "2026-07-14T20:36:43Z",
+      "flashes": 6120,
+      "level": 4,
+      "level_name": "Intense"
+    },
+    {
+      "slug": "2026-07-08-kano",
+      "name": "Kano",
+      "label": "Kano, Nigeria",
+      "t_start": "2026-07-08T14:32:45Z",
+      "t_end": "2026-07-08T19:12:45Z",
+      "flashes": 3370,
+      "level": 3,
+      "level_name": "Strong"
+    }
+  ]
+}

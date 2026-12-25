@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scintille:contract:country",
+  "title": "CountryList",
+  "description": "scintille_contract/countries.json: the countries with published figures, shared by the pipeline and the site. Built from Natural Earth and the coverage map by scintille_pipelines.geodata.build.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["natural_earth", "mask_version", "countries"],
+  "properties": {
+    "natural_earth": {
+      "description": "Natural Earth release the borders and names come from.",
+      "type": "string"
+    },
+    "mask_version": {
+      "description": "Version of the satellite list the coverage comes from, as in ownership.geojson.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "countries": {
+      "description": "At least 1,000 km2, and at least a tenth of it seen by a satellite; by code.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/Country" }
+    }
+  },
+  "$defs": {
+    "Continent": {
+      "description": "Continent a country is listed under.",
+      "type": "string",
+      "enum": ["africa", "asia", "europe", "north-america", "south-america", "oceania"]
+    },
+    "CountryNames": {
+      "description": "Display name in each language.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en", "fr", "es", "pt", "it", "de"],
+      "properties": {
+        "en": { "type": "string", "minLength": 1 },
+        "fr": { "type": "string", "minLength": 1 },
+        "es": { "type": "string", "minLength": 1 },
+        "pt": { "type": "string", "minLength": 1 },
+        "it": { "type": "string", "minLength": 1 },
+        "de": { "type": "string", "minLength": 1 }
+      }
+    },
+    "CountryView": {
+      "description": "Camera over the main part of the country that satellites see.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lat", "lon", "altitude_km"],
+      "properties": {
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+        "altitude_km": {
+          "description": "Height at which that part fits a square view; a narrow screen needs more.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "CountrySatellite": {
+      "description": "What one satellite sees of a country.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "seen", "counted"],
+      "properties": {
+        "source": { "$ref": "common.schema.json#/$defs/Source" },
+        "seen": {
+          "description": "Share of the country's area in its field of view.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "counted": {
+          "description": "Share of the country's area where it has the best view, so where its flashes are the ones counted.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "Country": {
+      "description": "One country, or one territory with its own ISO code.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "slug",
+        "names",
+        "continent",
+        "view",
+        "coverage",
+        "best_source",
+        "satellites",
+        "neighbours"
+      ],
+      "properties": {
+        "code": {
+          "description": "ISO 3166-1 alpha-2 code (XK for Kosovo).",
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "slug": {
+          "description": "Part of the page address. It never changes, even if the name does.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "names": { "$ref": "#/$defs/CountryNames" },
+        "continent": { "$ref": "#/$defs/Continent" },
+        "view": { "$ref": "#/$defs/CountryView" },
+        "coverage": {
+          "description": "Share of the country's area at least one satellite sees; under 1, part of the country has no data.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "best_source": {
+          "description": "Satellite with the best view of the largest part of the country.",
+          "$ref": "common.schema.json#/$defs/Source"
+        },
+        "satellites": {
+          "description": "Satellites that see at least 1 % of the country, most counted first.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/CountrySatellite" }
+        },
+        "neighbours": {
+          "description": "Codes of the listed countries it shares a land border with.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Z]{2}$" }
+        }
+      }
+    }
+  }
+}
