@@ -3,6 +3,7 @@
 import argparse
 import csv
 import io
+import json
 import os
 import urllib.error
 import urllib.request
@@ -241,8 +242,14 @@ def read_cycles(times: list[datetime], fetch: Fetch) -> tuple[list[Fix], datetim
 
 
 def read_feed(store: CatalogStore) -> CycloneFeed | None:
+    """The published feed from any minor version of the current major, read as the current one."""
     body = store.get(PATH)
-    return None if body is None else CycloneFeed.model_validate_json(body)
+    if body is None:
+        return None
+    value = json.loads(body)
+    if str(value.get("schema_version", "")).split(".")[0] != SCHEMA_VERSION.split(".")[0]:
+        raise ValueError(f"unsupported cyclone feed version: {value.get('schema_version')}")
+    return CycloneFeed.model_validate(value | {"schema_version": SCHEMA_VERSION})
 
 
 def update(
