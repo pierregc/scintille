@@ -17,6 +17,7 @@ What you can do on the globe:
 - See hourly clouds, in relief from their cloud-top heights.
 - Follow storms: flashes are grouped into storms, tracked, ranked and named. Storms can be followed while active and the strongest ones replayed for 60 days.
 - Travel in time through the last three weeks of lightning, hour by hour.
+- Zoom in to a map with town names, to see which places a storm is over.
 
 Update cadence: the live feed publishes about every 20 seconds, clouds and storm tops every hour, the storm catalog every hour. Static pages are rebuilt when the site is deployed.
 
@@ -33,6 +34,7 @@ Update cadence: the live feed publishes about every 20 seconds, clouds and storm
 - [EUMETSAT Meteosat Third Generation](https://www.eumetsat.int/meteosat-third-generation): satellite programme carrying the MTG Lightning Imager.
 - Clouds: hourly composite of the NOAA GOES-East and GOES-West, JMA Himawari-9 (via NOAA) and EUMETSAT MTG full disks, gaps filled by NOAA NESDIS GMGSI. Cloud-top heights come from the infrared and the GFS temperature profile.
 - Storm tops over Asia and Oceania: Himawari-9 infrared, the same frames as the clouds.
+- Map with town names: OpenFreeMap tiles, made from OpenStreetMap data.
 
 ## Optional
 
