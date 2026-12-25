@@ -12,8 +12,9 @@ interface Props {
 }
 const { days, period, t, w } = Astro.props;
 
-const SLOTS = 30;
-const STEP = 20;
+const WIDTH = 600;
+/** The days fill the width, so the dates under the chart are those of its ends. */
+const STEP = WIDTH / days.length;
 const HEIGHT = 84;
 const RADIUS = 3;
 /** Room above the bars for the figure of the day pointed at. */
@@ -21,13 +22,12 @@ const TOP = 22;
 const peak = days.reduce((most, day) => (day.flashes > most.flashes ? day : most));
 const bars = days.map((day, i) => {
 	const height = peak.flashes ? Math.round((day.flashes / peak.flashes) * HEIGHT * 10) / 10 : 0;
-	const slot = SLOTS - days.length + i;
 	return {
-		x: slot * STEP,
+		x: i * STEP,
 		y: HEIGHT - (day.flashes ? Math.max(height, 1.5) : 0),
 		pale: day.state !== 'complete',
 		text: fill(t.bar, { date: w.day(day.start), n: w.count(day) }),
-		at: slot < SLOTS / 2 ? { x: slot * STEP, 'text-anchor': 'start' as const } : { x: (slot + 1) * STEP, 'text-anchor': 'end' as const },
+		at: i < days.length / 2 ? { x: i * STEP, 'text-anchor': 'start' as const } : { x: (i + 1) * STEP, 'text-anchor': 'end' as const },
 	};
 });
 const most = peak.flashes ? fill(t.most, { n: w.number(peak.flashes), date: w.day(peak.start) }) : undefined;
@@ -35,7 +35,7 @@ const most = peak.flashes ? fill(t.most, { n: w.number(peak.flashes), date: w.da
 
 <figure>
 	<figcaption class="cap">{t.perDay}{most && <span>{most}</span>}</figcaption>
-	<svg viewBox={`0 ${-TOP} ${SLOTS * STEP} ${TOP + HEIGHT + 1}`} role="img" aria-label={[t.perDay, w.range(period), most].filter(Boolean).join(' · ')}>
+	<svg viewBox={`0 ${-TOP} ${WIDTH} ${TOP + HEIGHT + 1}`} role="img" aria-label={[t.perDay, w.range(period), most].filter(Boolean).join(' · ')}>
 		{bars.map(({ x, y, pale, text, at }) => (
 			<g class:list={{ pale }}>
 				<rect class="slot" x={x} width={STEP} height={HEIGHT} />
@@ -43,7 +43,7 @@ const most = peak.flashes ? fill(t.most, { n: w.number(peak.flashes), date: w.da
 				{y < HEIGHT && <rect x={x + 3} y={y} width={STEP - 6} height={HEIGHT - y + RADIUS * 2} rx={RADIUS} />}
 			</g>
 		))}
-		<rect class="base" y={HEIGHT} width={SLOTS * STEP} height="2" />
+		<rect class="base" y={HEIGHT} width={WIDTH} height="2" />
 	</svg>
 	<p class="axis"><span>{w.day(period.from)}</span><span>{w.day(period.to)}</span></p>
 	{bars.some(({ pale }) => pale) && <p class="axis">{t.pale}</p>}
