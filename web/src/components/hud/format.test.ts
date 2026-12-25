@@ -21,6 +21,8 @@ describe('HUD formatting', () => {
 		expect(formatTime(at, NEW_YORK)).toBe('23:04:09');
 		expect(formatDate(at, NEW_YORK)).toBe('04 Jul 2026');
 		expect(formatDate(at, PARIS, 'fr-FR')).toBe('05 juil. 2026');
+		expect(formatDate(at, PARIS, 'pt-BR')).toBe('05 jul. 2026');
+		expect(formatDate(at, PARIS, 'de-DE')).toBe('05. Juli 2026');
 	});
 
 	it('follows daylight saving time', () => {
@@ -60,6 +62,7 @@ describe('HUD formatting', () => {
 		expect(stormLabel(orlando, t)).toBe(orlando.label);
 		expect(stormLabel(orlando, fr)).toBe('Orlando, Florida, États-Unis');
 		expect(stormLabel({ label: 'Spain', country_code: 'ES' }, fr)).toBe('Espagne');
+		expect(['es', 'pt', 'it', 'de'].map((lang) => stormLabel(orlando, textOf(lang)).split(', ')[2])).toEqual(['Estados Unidos', 'Estados Unidos', 'Stati Uniti', 'Vereinigte Staaten']);
 		expect(stormLabel({ label: 'Somaliland', country_code: null }, fr)).toBe('Somaliland');
 		expect(stormLabel({ label: 'Somewhere', country_code: '-99' }, fr)).toBe('Somewhere');
 	});

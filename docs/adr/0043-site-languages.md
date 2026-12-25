@@ -31,14 +31,14 @@ need as JSON, and they read it with `pageText()`: a visitor loads one language o
 - Place names stay as published, in English, apart from the country, known by its code.
 - Methodology, Status and Privacy stay in English.
 
-To add a language, add `web/src/i18n/<code>.ts`. The page, the language links, `hreflang`, the
+To add a language, add `web/src/i18n/<code>.ts`. The page, the language menu, `hreflang`, the
 sitemap and the checks of `pnpm test:seo` follow from the files of that folder. To translate another page,
 move it under `web/src/pages/[...lang]/` and give its English path to `BaseLayout` as `translated`.
 
 ## Consequences
 
 - `pnpm test:seo` fails when the built page of another language still holds an English text. Words
-  spelled the same in both go to its `SHARED` list.
+  spelled the same in both go to its `SHARED` list, by language.
 - Changing an English text means changing it in every language.
 - Sea names, and the country of an offshore storm, show in English on every page: the catalog
   publishes no code for them.

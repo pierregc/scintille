@@ -22,6 +22,7 @@ const fr: Dictionary = {
 
 	page: {
 		tagline: 'Éclairs · vus de l’espace',
+		language: 'Langue',
 		methodology: 'Méthodologie',
 		status: 'État',
 		about: 'À propos de Scintille',

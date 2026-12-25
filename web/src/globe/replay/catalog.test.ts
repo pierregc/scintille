@@ -128,6 +128,7 @@ it('words the day and the one figure that makes a storm notable', () => {
 		stormFigure({ storm, kind: kind ?? undefined, area, metric: { name, value, rank } }, text);
 	expect(stormDay({ t_start: '2026-07-15T18:00:00Z' }, t, 'UTC')).toBe('15 Jul');
 	expect(stormDay({ t_start: '2026-07-15T18:00:00Z' }, fr, 'UTC')).toBe('15 juil.');
+	expect(stormDay({ t_start: '2026-07-15T18:00:00Z' }, textOf('de'), 'UTC')).toBe('15. Juli');
 	expect(card('week', 'flashes', 205272)).toBe('205,272 flashes, the most this week');
 	expect(card('day', 'countries', 4, 2)).toBe('Crossed 4 countries, 2nd most today');
 	expect(card('area', 'distance_km', 1045.2, 1, 'europe')).toBe('Travelled 1,045 km, the farthest in Europe today');
@@ -138,4 +139,8 @@ it('words the day and the one figure that makes a storm notable', () => {
 	expect(stormFigure({ storm: { ...storm, flashes: 12345 } }, t)).toBe('12,345 flashes');
 	expect(card('week', 'flashes', 205272, 1, null, fr)).toBe('205\u202f272 éclairs, record de la semaine');
 	expect(card('area', 'distance_km', 145.2, 2, 'europe', fr)).toBe('145 km parcourus, 2e du jour en Europe');
+	expect(card('week', 'flashes', 205272, 1, null, textOf('es'))).toBe('205.272 rayos, récord de la semana');
+	expect(card('week', 'peak_rate', 1106, 2, null, textOf('pt'))).toBe('Pico de 1.106 raios por minuto, 2º lugar da semana');
+	expect(card('area', 'distance_km', 145.2, 2, 'europe', textOf('it'))).toBe('145 km percorsi, 2º posto del giorno in Europa');
+	expect(card('area', 'distance_km', 145.2, 2, 'europe', textOf('de'))).toBe('145 km gezogen, Platz 2 des Tages in Europa');
 });

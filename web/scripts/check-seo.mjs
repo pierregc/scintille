@@ -8,12 +8,18 @@ import { DEFAULT_LANG, LANGS } from './languages.mjs';
 
 const DIST = join(import.meta.dirname, '..', 'dist', 'client');
 const SITE = 'https://scintille.app/';
-/** Texts of the English pages that other languages may keep: names, credits and words they share. */
-const SHARED = new Set([
-	'Scintille', 'English', 'Français', 'Pierre Gunet-Caplain', 'GLM data courtesy of NOAA. Contains modified EUMETSAT data',
-	'NOAA GOES Geostationary Lightning Mapper (GLM) L2 LCFA', 'EUMETSAT MTG Lightning Imager (LI) Level 2', 'GOES GLM', 'MTG Lightning Imager',
-	'Cyclone', 'Date', 'Globe', 'Horizon', 'Pause', 'Sources', 'Surface',
-]);
+/** Names and credits, the same in every language. */
+const NAMES = [
+	'Scintille', 'English', 'Français', 'Español', 'Português', 'Italiano', 'Deutsch', 'Pierre Gunet-Caplain',
+	'GLM data courtesy of NOAA. Contains modified EUMETSAT data', 'NOAA GOES Geostationary Lightning Mapper (GLM) L2 LCFA',
+	'EUMETSAT MTG Lightning Imager (LI) Level 2', 'GOES GLM', 'MTG Lightning Imager',
+];
+/** Words a language spells as English does. */
+const SHARED = {
+	de: ['Live', 'live', 'Status', 'Wind'],
+	fr: ['Cyclone', 'Date', 'Globe', 'Horizon', 'Pause', 'Sources', 'Surface'],
+	pt: ['Status'],
+};
 /** Keys of the data in a page that hold no text to read. */
 const SETTINGS = /^(@.*|url|contentUrl|sameAs|encodingFormat|names)$/;
 
@@ -115,7 +121,8 @@ function checkLanguages(pages, sitemap) {
 		}
 		if (lang === DEFAULT_LANG) continue;
 		const english = new Set(texts(pages.get(pageOf(links.get(DEFAULT_LANG))) ?? ''));
-		const left = new Set(texts(html).filter((text) => english.has(text) && !SHARED.has(text)));
+		const kept = new Set([...NAMES, ...(SHARED[lang] ?? [])]);
+		const left = new Set(texts(html).filter((text) => english.has(text) && !kept.has(text)));
 		if (left.size > 0) errors.push(`${page}: still in English: ${[...left].map((text) => `"${text}"`).join(', ')}`);
 	}
 }

@@ -22,6 +22,7 @@ export default {
 	/** Text written in the page. */
 	page: {
 		tagline: 'Lightning · seen from orbit',
+		language: 'Language',
 		methodology: 'Methodology',
 		status: 'Status',
 		about: 'About Scintille',
