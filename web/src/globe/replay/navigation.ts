@@ -2,7 +2,7 @@ import { replayStart } from '../archive/storm';
 import type { SceneClock } from '../clock';
 import type { GlobeControls } from '../controls';
 import type { StormReplay } from './index';
-import { parseReplayLocation, replayUrl, type ReplayLocation } from './url';
+import { parseLiveView, parseReplayLocation, replayUrl, type ReplayLocation } from './url';
 
 export interface NavigationHost {
 	url(): URL;
@@ -21,7 +21,7 @@ export class ReplayNavigation {
 	constructor(
 		readonly replay: StormReplay,
 		readonly clock: SceneClock,
-		readonly controls: Pick<GlobeControls, 'view'>,
+		readonly controls: Pick<GlobeControls, 'view' | 'flyTo'>,
 		readonly host: NavigationHost,
 	) {
 		this.#off = [host.onPop(() => { void this.restore(); }), clock.on('seek', () => {
@@ -66,7 +66,12 @@ export class ReplayNavigation {
 			const state = parseReplayLocation(this.host.url());
 			const checkpoint = initial && state && !state.view ? this.host.initialView?.(state.slug) : undefined;
 			if (!state && this.host.url().searchParams.has('storm')) await this.replay.open(this.host.url().searchParams.get('storm') ?? '', 60, undefined, 'navigation');
-			else if (!state) await this.replay.live('navigation');
+			else if (!state) {
+				const live = this.replay.live('navigation');
+				const view = parseLiveView(this.host.url(), this.replay.view().aspect);
+				if (view) void this.controls.flyTo(initial ? { ...view, duration: 0 } : view, { preserveRange: true });
+				await live;
+			}
 			else if (state.slug === this.replay.state.selected?.storm.slug && !this.replay.state.loading) await this.replay.restore(state);
 			else await this.replay.open(state.slug, state.speed, state, 'navigation', checkpoint);
 			if (revision === this.#revision) this.#write(false);

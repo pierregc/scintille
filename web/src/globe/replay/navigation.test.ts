@@ -203,6 +203,29 @@ describe('replay browser navigation', () => {
 		expect(x.replay.state.selected).toBeNull();
 		x.dispose();
 	});
+	it('opens live on the view of a link without a storm, at once, and flies back to it from the history', async () => {
+		const x = setup('?view=46.5,2.5,1600,0');
+		try {
+			await x.navigation.restore();
+			expect(x.clock.mode).toBe('live');
+			expect(x.controls.flyTo).toHaveBeenCalledExactlyOnceWith({ lat: 46.5, lon: 2.5, altitude: 1600, tilt: 0, duration: 0 }, { preserveRange: true });
+			expect(x.url().search).toBe('?view=46.5,2.5,1600,0');
+			await x.replay.open(fixture.storm.slug);
+			expect(x.url().searchParams.get('view')).toBeNull();
+			x.controls.flyTo.mockClear();
+			x.setUrl('?view=46.5,2.5,1600,0');
+			await x.navigation.restore();
+			expect(x.clock.mode).toBe('live');
+			expect(x.controls.flyTo.mock.lastCall?.[0]).toEqual({ lat: 46.5, lon: 2.5, altitude: 1600, tilt: 0 });
+		} finally { x.dispose(); }
+	});
+	it('leaves the camera alone when a live link has no view', async () => {
+		const x = setup('?quality=low');
+		try {
+			await x.navigation.restore();
+			expect(x.controls.flyTo).not.toHaveBeenCalled();
+		} finally { x.dispose(); }
+	});
 	it('unsubscribes browser events on disposal', async () => {
 		const x = setup('');
 		x.dispose(); x.pop();

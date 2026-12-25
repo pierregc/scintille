@@ -53,7 +53,7 @@ def test_fixtures_cover_the_four_cases() -> None:
         assert path.stat().st_size < REGION_DETAIL_MAX_BYTES
         details[path.stem] = RegionDetail.model_validate_json(path.read_bytes())
         assert details[path.stem].code == path.stem
-    assert details.keys() == {"BR", "CA", "IS", "NG"}
+    assert details.keys() == {"BR", "CA", "FR", "IN", "IS", "NG", "US"}
     assert len(details["BR"].biggest_storms) == 5
     assert not details["IS"].latest_storms and sum(d.flashes for d in details["IS"].days) < 10
     assert COUNTRIES["CA"].coverage < 1

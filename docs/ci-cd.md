@@ -39,7 +39,7 @@ All workflows live in `.github/workflows/`. Typical durations are from recent ru
 | Workflow | Runs on | Jobs | Typical time |
 |---|---|---|---|
 | `ci` | Every PR that is not a draft | `secrets`, `changes`, `data`, `web` | 1 to 3 min |
-| `web` | Push to `main` touching `web/**`; PRs labeled `preview`, and their close; manual | `deploy`, `preview`, `preview-cleanup` | 1 min |
+| `web` | Push to `main` touching `web/**` or `countries.json`; PRs labeled `preview`, and their close; manual | `deploy`, `preview`, `preview-cleanup` | 1 min |
 | `images` | Push to `main` touching `data/**` or `infra/compose/**`; manual | `build` (matrix), `smoke`, `rollback`, `lake`, `deploy` | 4 to 6 min |
 | `render` | Manual | `determinism` | 5 min |
 | `terraform` | PR touching `infra/terraform/**`; manual | `plan`, `apply` | 15 s |
@@ -59,14 +59,16 @@ a PR is opened, pushed or reopened while not a draft, and when a draft is marked
 1. **`secrets`**: gitleaks scans the commits of the PR. A finding fails the check; never "fix" it by
    rewriting the check, rotate the secret ([secrets](secrets.md#rotation)).
 2. **`changes`**: compares the PR with its base. Data checks run when `data/`, `fixtures/`,
-   `web/src/contract/` or `docs/data-contract.md` change, web checks when `web/` or `fixtures/live/`
-   change, both when `ci.yml` changes. An area that did not change shows as skipped.
+   `web/src/contract/` or `docs/data-contract.md` change, web checks when `web/`, `fixtures/live/`,
+   `fixtures/regions/` or `countries.json` change, both when `ci.yml` changes. An area that did not
+   change shows as skipped.
 3. **`data`**, from `data/`: `uv sync --frozen`, `ruff check`, `ruff format --check`, `mypy`
    (strict), the contract check, then `pytest` (unit tests; `network` and `lake` tests are excluded
    by default).
 4. **`web`**, from `web/`: the same commands a contributor runs locally (`check`, `lint`,
    `test`, `build`), plus `test:seo` (unique title, description and canonical URL per page, valid
-   JSON-LD, no placeholder left, robots.txt, llms.txt and dated sitemap built) and `wrangler deploy --dry-run`, which validates
+   JSON-LD, no placeholder left, robots.txt, llms.txt and dated sitemap built, then every country page
+   and every case of its answers from the built Worker) and `wrangler deploy --dry-run`, which validates
    the generated Wrangler config without uploading anything.
 
 The contract check (`scintille-contract check --base <ref>`) regenerates the TypeScript contract in
@@ -214,7 +216,7 @@ Follow these when adding or editing a workflow:
 | Check | Usual cause | What to do |
 |---|---|---|
 | `ci / Data checks`, contract step | Schema changed without regenerating or bumping | `uv run scintille-contract generate`, bump `SchemaVersion` ([data contract](data-contract.md)) |
-| `ci / Web checks`, `test:seo` | A page lost or duplicated its title, description or canonical, or broke its JSON-LD | Fix the page, see `web/scripts/check-seo.mjs` |
+| `ci / Web checks`, `test:seo` | A page lost or duplicated its title, description or canonical, or broke its JSON-LD, or a country page answers wrong | Fix the page, see `web/scripts/check-seo.mjs` and `check-countries.mjs` |
 | `ci / Web checks`, `wrangler deploy --dry-run` | Invalid `wrangler.jsonc` or binding | Build locally and run the same command |
 | `render / Compare frames` | Something non-deterministic in the render path | Look for time, random or async ordering in `web/src/globe` ([render](render.md)) |
 | `images / smoke`, wait step | A service is unhealthy; logs are at the end of the job | Find the unhealthy container in the logs |

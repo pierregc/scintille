@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseReplayLocation, replayUrl } from './url';
+import { parseLiveView, parseReplayLocation, replayUrl } from './url';
 
 it('round trips a heading and leaves north out of the link', () => {
 	const view = { lat: 28.5, lon: -81.3, altitude: 740, tilt: 60, heading: 97.5 };
@@ -29,6 +29,22 @@ it('round trips time, speed, paused state and supported camera values while reta
 	const live = replayUrl(url, null);
 	expect(live.searchParams.has('storm')).toBe(false);
 	expect(live.searchParams.get('debug')).toBe('1');
+});
+
+it('reads a live view without a storm, from higher up on a screen narrower than tall', () => {
+	const url = new URL('https://scintille.app/fr/?view=46.5,2.5,1600,0');
+	expect(parseReplayLocation(url)).toBeNull();
+	expect(parseLiveView(url, 1.6)).toEqual({ lat: 46.5, lon: 2.5, altitude: 1600, tilt: 0 });
+	expect(parseLiveView(url, 0.5)?.altitude).toBe(3200);
+	for (const search of ['', '?view=91,0,20,0', '?view=1,2', '?storm=one&view=46.5,2.5,1600,0']) expect(parseLiveView(new URL(`https://scintille.app/${search}`), 1)).toBeUndefined();
+});
+
+it('keeps a live view in the address until a storm opens', () => {
+	const url = new URL('https://scintille.app/?view=46.5,2.5,1600,0&debug=1');
+	expect(replayUrl(url, null).href).toBe(url.href);
+	const storm = replayUrl(url, { slug: 'storm-one', speed: 60, paused: false });
+	expect(storm.search).toBe('?debug=1&storm=storm-one&speed=60');
+	expect(replayUrl(storm, null).search).toBe('?debug=1');
 });
 
 describe('URL validation', () => {

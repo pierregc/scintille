@@ -1,0 +1,238 @@
+---
+import { env } from 'cloudflare:workers';
+import Amount from '../../../components/country/Amount.astro';
+import Days from '../../../components/country/Days.astro';
+import Frame from '../../../components/country/Frame.astro';
+import Storms from '../../../components/country/Storms.astro';
+import { fixtureBucket, readCountry } from '../../../countries/feed';
+import { countryFigures } from '../../../countries/figures';
+import { countryBySlug, countryName, countryPath, globeQuery, LIST_PATH, mainSatellites, neighboursOf } from '../../../countries/list';
+import { words } from '../../../countries/words';
+import { DEFAULT_LANG, DICTIONARIES, localePath } from '../../../i18n';
+import { fill } from '../../../i18n/text';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { breadcrumbs } from '../../../seo/jsonld';
+import { BUILD } from '../../../version';
+
+export const prerender = false;
+
+const lang = Astro.params.lang ?? DEFAULT_LANG;
+const country = countryBySlug(Astro.params.country);
+if (!country || !(lang in DICTIONARIES) || Astro.params.lang === DEFAULT_LANG) return new Response(null, { status: 404 });
+
+const path = countryPath(country);
+if (!Astro.url.pathname.endsWith('/')) return Astro.redirect(localePath(lang, path), 301);
+
+// The fixtures of a Preview and of development keep their own date.
+const fixtures = import.meta.env.DEV || BUILD.pr !== null;
+const figures = await readCountry(BUILD.pr === null ? env.LIVE : fixtureBucket(env.ASSETS), country)
+	.then(({ index, detail }) => countryFigures(country, index, detail, fixtures ? Date.parse(index.published_at) : Date.now()))
+	.catch((error: unknown) => console.error('country page:', error));
+if (!figures) Astro.response.status = 503;
+
+const t = DICTIONARIES[lang].country;
+const w = words(lang);
+const name = countryName(country, lang);
+const heading = fill(t.title, { country: name });
+const [label] = fill(t.title, { country: '\n' }).split('\n');
+const neighbours = neighboursOf(country, lang);
+const seen = (family: string) => country.satellites.some(({ source, counted }) => counted > 0 && source.startsWith(family));
+const month = figures?.periods.at(-1);
+const dayBefore = (figures?.until ?? 0) - 86_400_000;
+const lastSeen = figures?.quiet ? figures.days.findLast(({ flashes }) => flashes > 0) : undefined;
+const sameStorms = figures && figures.latest.length === figures.biggest.length && figures.latest.every((storm) => figures.biggest.some(({ slug }) => slug === storm.slug));
+---
+
+<BaseLayout
+	{lang}
+	translated={path}
+	title={`${heading} · Scintille`}
+	description={fill(t.description, { country: name })}
+	jsonLd={[
+		breadcrumbs([
+			{ name: 'Scintille', path: localePath(lang, '/') },
+			{ name: DICTIONARIES[lang].page.countries, path: localePath(lang, LIST_PATH) },
+			{ name, path: localePath(lang, path) },
+		]),
+	]}
+>
+	<Frame {lang} {path}>
+		<h1><span class="cap">{label}</span>{name}</h1>
+		<p class="delay">{w.delay(mainSatellites(country))}</p>
+		<a class="open" href={localePath(lang, '/') + globeQuery(country)}>
+			<svg width="14" height="16" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" aria-hidden="true"><path d="M7 1 2.5 8H6l-1 5 4.5-7H6z"></path></svg>
+			{t.open}
+		</a>
+
+		{!figures && <p class="notice">{t.unavailable}</p>}
+		{figures && (
+			<section>
+				<h2>{DICTIONARIES[lang].page.flashes}</h2>
+				{figures.stale && <p class="notice">{w.at(t.late, figures.until)}</p>}
+				{figures.silent.map(({ source, since }) => (
+					<p class="notice">{since === null ? fill(t.silentLong, { satellites: w.satellites([source]) }) : w.at(t.silent, since, { satellites: w.satellites([source]) })}</p>
+				))}
+				{figures.quiet && <p class="notice">{w.at(t.quiet, figures.until)} {lastSeen && fill(t.lastSeen, { date: w.day(lastSeen.start) })}</p>}
+				<dl>
+					<div><dt>{t.lastHour} <small>{w.hour(figures.until)}</small></dt><dd><Amount count={figures.lastHour} {t} {w} /></dd></div>
+					<div><dt>{t.lastDay} <small>{w.at(t.since, dayBefore, { date: w.day(dayBefore) })}</small></dt><dd><Amount count={figures.lastDay} {t} {w} /></dd></div>
+					{figures.days.slice(-1).map((day) => (
+						<div><dt>{figures.yesterday ? t.yesterday : t.fullDay} <small>{w.day(day.start)}</small></dt><dd><Amount count={day} {t} {w} /></dd></div>
+					))}
+					{figures.periods.map((period) => (
+						<div><dt>{fill(t.days, { n: period.days })} <small>{w.range(period)}</small></dt><dd><Amount count={period} {t} {w} /></dd></div>
+					))}
+				</dl>
+				<p class="until">{w.at(t.until, figures.until)}</p>
+				{country.coverage < 1 && <p class="partly">{fill(t.partly, { share: w.share(country.coverage) })}</p>}
+				{month && <Days days={figures.days} period={month} {t} {w} />}
+			</section>
+		)}
+
+		{figures && (
+			<div class="storms">
+				{figures.latest.length === 0 && figures.biggest.length === 0 ? (
+					<section><h2>{t.recent}</h2><p class="none">{t.noStorm}</p></section>
+				) : sameStorms ? (
+					<Storms title={t.recent} storms={figures.latest} {country} {lang} {w} />
+				) : (
+					<Fragment>
+						<Storms title={t.latest} storms={figures.latest} {country} {lang} {w} />
+						<Storms title={t.biggest} storms={figures.biggest} {country} {lang} {w} />
+					</Fragment>
+				)}
+			</div>
+		)}
+
+		<nav class="around" aria-label={DICTIONARIES[lang].page.countries}>
+			{neighbours.length > 0 && (
+				<Fragment>
+					<h2>{t.neighbours}</h2>
+					<ul class="places">{neighbours.map((other) => <li><a href={localePath(lang, countryPath(other))}>{countryName(other, lang)}</a></li>)}</ul>
+				</Fragment>
+			)}
+			<a class="cap all" href={localePath(lang, LIST_PATH)}>{t.all}</a>
+		</nav>
+
+		<footer>
+			{seen('glm') && <p>{t.credits.glm}</p>}
+			{seen('mtg') && <p>{fill(t.credits.mtg, { year: new Date(figures?.until ?? Date.now()).getUTCFullYear() })}</p>}
+			{figures && figures.latest.length + figures.biggest.length > 0 && (
+				<p>{t.credits.places} <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
+			)}
+		</footer>
+	</Frame>
+</BaseLayout>
+
+<style>
+	h1 .cap {
+		display: block;
+		margin-bottom: 14px;
+		color: var(--soft);
+	}
+	.delay {
+		margin-top: 12px;
+		color: var(--soft);
+	}
+	.open {
+		display: inline-flex;
+		gap: 12px;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 18px 0 16px;
+		margin-top: 28px;
+		color: var(--ink);
+		font: 300 14px/1 var(--mono);
+		letter-spacing: 0.2em;
+		text-transform: uppercase;
+		border: 1px solid rgb(238 242 247 / 0.3);
+		transition: border-color 0.6s ease;
+	}
+	.open:hover {
+		border-color: var(--ink);
+	}
+	.around {
+		margin-top: 64px;
+	}
+	.notice {
+		max-width: 38rem;
+		margin-bottom: 24px;
+		color: var(--ink);
+	}
+	h1 ~ .notice {
+		margin: 44px 0 0;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 14px 22px;
+		margin: 0;
+	}
+	dl div {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		align-items: baseline;
+	}
+	dt {
+		color: var(--soft);
+	}
+	dt small {
+		margin-left: 10px;
+		color: var(--dim);
+		font-size: 13px;
+	}
+	dd {
+		order: -1;
+		margin: 0;
+		font: 200 26px/1.1 var(--mono);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+	.until {
+		margin-top: 22px;
+		color: var(--dim);
+		font-size: 13px;
+	}
+	.partly {
+		margin-top: 18px;
+	}
+	.storms {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+		column-gap: 48px;
+		align-items: start;
+	}
+	.none {
+		color: var(--soft);
+	}
+	.all {
+		display: inline-block;
+		padding: 12px 0;
+		margin-top: 8px;
+		color: var(--soft);
+	}
+	.all:hover {
+		color: var(--ink);
+	}
+	footer {
+		margin-top: 56px;
+		color: var(--dim);
+		font-size: 13px;
+	}
+	footer a {
+		color: var(--soft);
+	}
+	@media (max-width: 640px) {
+		dl {
+			column-gap: 16px;
+		}
+		dd {
+			font-size: 21px;
+		}
+		dt small {
+			display: block;
+			margin-left: 0;
+		}
+	}
+</style>

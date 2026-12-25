@@ -11,6 +11,22 @@ export interface ReplayLocation {
 const KEYS = ['storm', 'time', 'speed', 'paused', 'view'];
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
+function parseView(url: URL): CameraView | undefined {
+	const fields = url.searchParams.get('view')?.split(',');
+	if (!fields || (fields.length !== 4 && fields.length !== 5) || !fields.every((field) => field.trim() !== '' && Number.isFinite(Number(field)))) return undefined;
+	const [lat, lon, altitude, tilt, heading] = fields.map(Number);
+	if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined;
+	const view: CameraView = { lat, lon, altitude: clamp(altitude, 20, 200_000), tilt: clamp(tilt, 0, FLIGHT.maxTiltDeg + FLIGHT.maxGazeDeg) };
+	if (heading !== undefined) view.heading = ((heading % 360) + 360) % 360;
+	return view;
+}
+
+/** Live view of a link without a storm. Its altitude fits a square screen; a narrower one starts higher to show as much. */
+export function parseLiveView(url: URL, aspect: number): CameraView | undefined {
+	const view = url.searchParams.has('storm') ? undefined : parseView(url);
+	return view && { ...view, altitude: view.altitude / Math.min(1, aspect) };
+}
+
 /** Invalid optional values use defaults; an invalid slug falls back to the current/live scene. */
 export function parseReplayLocation(url: URL): ReplayLocation | null {
 	const slug = url.searchParams.get('storm');
@@ -20,22 +36,13 @@ export function parseReplayLocation(url: URL): ReplayLocation | null {
 	const stamp = url.searchParams.get('time') ?? '';
 	let time = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(stamp) ? Date.parse(stamp) : NaN;
 	if (Number.isFinite(time) && new Date(time).toISOString().slice(0, 19) !== stamp.slice(0, 19)) time = NaN;
-	const rawView = url.searchParams.get('view');
-	const fields = rawView?.split(',');
-	let view: ReplayLocation['view'];
-	if (fields && (fields.length === 4 || fields.length === 5) && fields.every((field) => field.trim() !== '' && Number.isFinite(Number(field)))) {
-		const [lat, lon, altitude, tilt, heading] = fields.map(Number);
-		if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
-			view = { lat, lon, altitude: clamp(altitude, 20, 200_000), tilt: clamp(tilt, 0, FLIGHT.maxTiltDeg + FLIGHT.maxGazeDeg) };
-			if (heading !== undefined) view.heading = ((heading % 360) + 360) % 360;
-		}
-	}
-	return { slug, time: Number.isFinite(time) ? time : undefined, speed, paused: url.searchParams.get('paused') === '1', view };
+	return { slug, time: Number.isFinite(time) ? time : undefined, speed, paused: url.searchParams.get('paused') === '1', view: parseView(url) };
 }
 
-/** Preserve quality/debug and unrelated query parameters; replay owns only its explicit keys. */
+/** Preserve quality/debug and unrelated query parameters; replay owns only its explicit keys. A live view stays until a storm opens. */
 export function replayUrl(base: URL, state: ReplayLocation | null): URL {
 	const url = new URL(base);
+	if (!state && !url.searchParams.has('storm')) return url;
 	for (const key of KEYS) url.searchParams.delete(key);
 	if (!state) return url;
 	url.searchParams.set('storm', state.slug);

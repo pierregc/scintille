@@ -1,0 +1,27 @@
+---
+import type { Count } from '../../countries/figures';
+import type { Words } from '../../countries/words';
+import type { Dictionary } from '../../i18n';
+import { fill } from '../../i18n/text';
+
+interface Props {
+	count: Count;
+	t: Dictionary['country'];
+	w: Words;
+}
+const { count, t, w } = Astro.props;
+const text = w.count(count);
+const n = w.number(count.flashes);
+// Only the number is large.
+const [before, after] = text === n ? ['', ''] : fill(t.atLeast, { n: '\n' }).split('\n');
+---
+
+{text === t.missing ? <small>{text}</small> : <Fragment>{before && <small>{before}</small>}{n}{after && <small>{after}</small>}</Fragment>}
+
+<style>
+	small {
+		color: var(--dim);
+		font: 300 13px/1 var(--sans);
+		white-space: pre;
+	}
+</style>

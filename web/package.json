@@ -14,7 +14,7 @@
     "check": "astro check",
     "astro": "astro",
     "lint": "eslint .",
-    "test:seo": "node scripts/check-seo.mjs",
+    "test:seo": "node scripts/check-seo.mjs && node --test scripts/check-countries.mjs",
     "test": "vitest run",
     "textures": "node scripts/textures/build.mjs",
     "sound": "node scripts/sound/build.mjs",
