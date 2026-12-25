@@ -23,6 +23,15 @@ from .gold.assets import GOLD, daily_stats_feed
 from .lineage import BRONZE, COUNTRIES, RAW
 from .maintenance import DAILY_MAINTENANCE, WEEKLY_MAINTENANCE
 from .ops_status import ops_status
+from .region_feed import (
+    hourly_regions,
+    hourly_regions_schedule,
+    region_files,
+    region_files_schedule,
+    region_index_feed,
+    regions_feed,
+)
+from .region_hourly import region_hourly
 from .resources import resources
 from .silver_retention import silver_retention, silver_retention_schedule
 from .storm_cells import storm_cells
@@ -58,6 +67,9 @@ defs = Definitions(
         silver_flashes_backfill,
         *GOLD,
         daily_stats_feed,
+        region_hourly,
+        region_index_feed,
+        regions_feed,
     ],
     asset_checks=[*HOURLY, *DAILY, *DAILY_MAINTENANCE, *WEEKLY_MAINTENANCE],
     jobs=[
@@ -68,6 +80,8 @@ defs = Definitions(
         hourly_storm_catalog,
         hourly_flash_archive,
         hourly_cyclones,
+        hourly_regions,
+        region_files,
         silver_retention,
     ],
     schedules=[
@@ -76,6 +90,8 @@ defs = Definitions(
         flash_archive_schedule,
         flash_archive_repair_schedule,
         cyclones_schedule,
+        hourly_regions_schedule,
+        region_files_schedule,
         silver_retention_schedule,
         ScheduleDefinition(
             job=hourly_checks,

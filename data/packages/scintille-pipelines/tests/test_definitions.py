@@ -89,6 +89,8 @@ def test_code_location_loads() -> None:
         "lake_weekly_maintenance_schedule",
         "silver_retention_schedule",
         "hourly_cyclones_schedule",
+        "hourly_regions_schedule",
+        "region_files_schedule",
     }
     assert {s.name for s in repo.sensor_defs} == {
         "silver_changed",
