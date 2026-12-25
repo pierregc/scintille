@@ -13,7 +13,7 @@
 	ul :global(span) { color: var(--dim); font: 300 12px/1.5 var(--sans); white-space: nowrap; }
 	ul :global(button:focus-visible) { outline: 1px solid var(--soft); outline-offset: 3px; }
 	[hidden] { display: none !important; }
-	:global(.hud:is(:has([data-storm-suggestions][open]), :has([data-storm-tools]:not([hidden])), :has([data-replay-status]:not([hidden])))) .cyclones { visibility: hidden; }
+	:global(.hud:is(:has([data-storm-suggestions][open]), :has([data-storm-tools]:not([hidden])), :has([data-replay-status]:not([hidden])), :has([data-intro]:not([hidden])))) .cyclones { visibility: hidden; }
 	@media (max-width: 640px) {
 		.cyclones { top: auto; bottom: calc(var(--gut) + 60px); }
 		:global(.hud[data-mode='replay']) .cyclones { bottom: calc(var(--gut) + 136px); }

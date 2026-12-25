@@ -1,0 +1,157 @@
+---
+import globe from '../assets/globe.webp';
+---
+
+<section class="intro" aria-label="About Scintille" data-intro>
+	<img src={globe.src} alt="The globe at dusk: storms over Brazil and, in the night, over West Africa" width={globe.width} height={globe.height} loading="lazy" decoding="async" fetchpriority="low" />
+	<div class="text">
+		<ul data-figures hidden></ul>
+		<p data-intro-text>Lightning over the Americas, Europe and Africa, live, as weather satellites see it. The Americas run about 70 seconds behind, Europe and Africa about 12 minutes. Free, no account.</p>
+		<p class="note">Picture: the globe on 5 November 2026. <span data-globe-fallback hidden>The moving globe needs WebGL 2.</span></p>
+	</div>
+</section>
+
+<style>
+	/* The picture sits exactly where the live globe appears: same centre, same size. */
+	.intro {
+		position: fixed;
+		inset: 0;
+		z-index: -1;
+		transition: opacity 0.8s ease, display 0.8s allow-discrete;
+	}
+	.intro[hidden] {
+		display: none;
+		opacity: 0;
+	}
+	img {
+		position: absolute;
+		top: 50vh;
+		left: 50%;
+		width: 95vmin;
+		height: auto;
+		transform: translate(-50%, -50%);
+	}
+	.text {
+		position: absolute;
+		bottom: calc(var(--gut) + 62px);
+		left: var(--gut);
+		width: min(21rem, calc(100vw - 2 * var(--gut)));
+		text-shadow: 0 0 3px rgb(0 0 0 / 0.9), 0 0 14px rgb(0 0 0 / 0.9), 0 0 28px rgb(0 0 0 / 0.8);
+	}
+	p {
+		margin: 0;
+	}
+	.note {
+		margin-top: 10px;
+		color: var(--dim);
+		font-size: 12px;
+	}
+	ul {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 10px 14px;
+		padding: 0;
+		margin: 0 0 20px;
+		list-style: none;
+	}
+	ul[hidden],
+	[data-globe-fallback][hidden] {
+		display: none;
+	}
+	ul :global(li) {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		align-items: baseline;
+		color: var(--soft);
+		font-size: 13px;
+		line-height: 1.4;
+	}
+	ul :global(strong) {
+		color: var(--ink);
+		font: 200 26px/1 var(--mono);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+
+	@media (max-width: 640px) {
+		.text {
+			bottom: calc(var(--gut) + 92px);
+			left: 0;
+			width: auto;
+			padding: 32px var(--gut) 0;
+			background: linear-gradient(transparent, rgb(0 0 0 / 0.7) 40px);
+		}
+		ul {
+			margin-bottom: 14px;
+		}
+		ul :global(strong) {
+			font-size: 20px;
+		}
+	}
+
+	/* No WebGL: the block stays and the page can scroll. */
+	.intro:has([data-globe-fallback]:not([hidden])) {
+		position: relative;
+		display: flex;
+		align-items: end;
+		box-sizing: border-box;
+		min-height: 100svh;
+	}
+	.intro:has([data-globe-fallback]:not([hidden])) .text {
+		position: relative;
+		inset: auto;
+		width: min(21rem, calc(100vw - 2 * var(--gut)));
+		padding: calc(var(--gut) + 64px) var(--gut) var(--gut);
+		background: none;
+	}
+	@media (orientation: portrait) {
+		.intro:has([data-globe-fallback]:not([hidden])) {
+			flex-direction: column;
+			align-items: start;
+			justify-content: space-between;
+			padding: 72px 0 calc(var(--gut) + 80px);
+		}
+		.intro:has([data-globe-fallback]:not([hidden])) img {
+			position: static;
+			align-self: center;
+			width: clamp(220px, 100svh - 27rem, 95vw);
+			transform: none;
+		}
+		.intro:has([data-globe-fallback]:not([hidden])) .text {
+			width: min(27rem, calc(100vw - 2 * var(--gut)));
+			padding: 0 var(--gut);
+		}
+	}
+	@media (orientation: landscape) and (max-height: 480px) {
+		.intro:has([data-globe-fallback]:not([hidden])) img {
+			left: 62%;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.intro {
+			transition: none;
+		}
+	}
+</style>
+
+<script>
+	import { GLOBE_FALLBACK } from '../globe/island';
+
+	const list = document.querySelector<HTMLElement>('[data-figures]');
+	window.addEventListener(GLOBE_FALLBACK, async () => {
+		if (!list) return;
+		const { loadFigures } = await import('./hud/figures');
+		const figures = await loadFigures();
+		list.replaceChildren(
+			...figures.map(({ value, label }) => {
+				const item = document.createElement('li');
+				const number = document.createElement('strong');
+				number.textContent = value.toLocaleString('en-US');
+				item.append(number, ` ${label}`);
+				return item;
+			}),
+		);
+		list.hidden = figures.length === 0;
+	});
+</script>

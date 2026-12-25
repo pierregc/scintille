@@ -129,12 +129,14 @@ export interface GlobeAppOptions {
 	cycloneLabels?: HTMLElement;
 	/** Holder of the map drawn under the canvas. */
 	mapHolder?: HTMLElement;
+	/** Called once, when the Earth is first drawn. */
+	onFirstFrame?: () => void;
 }
 
 export function createGlobeApp(
 	canvas: HTMLCanvasElement,
 	context: WebGL2RenderingContext,
-	{ render: renderParams, coverageLabel, cycloneLabels, mapHolder }: GlobeAppOptions = {},
+	{ render: renderParams, coverageLabel, cycloneLabels, mapHolder, onFirstFrame }: GlobeAppOptions = {},
 ): GlobeApp {
 	const renderer = new WebGLRenderer({ canvas, context, ...CONTEXT_ATTRIBUTES });
 	const scene = new Scene();
@@ -153,6 +155,7 @@ export function createGlobeApp(
 	let photo = 1;
 	let fadeTime: number | undefined;
 	let disposed = false;
+	let drawn = false;
 	let mapRequested = false;
 	const loadMap = () => {
 		if (mapRequested || !mapParam || !mapHolder) return;
@@ -514,6 +517,10 @@ export function createGlobeApp(
 			post.setBloom(bloomStrength(kmPerPx, BLOOM.strength), bloomRadius(kmPerPx, BLOOM.nearRadius, BLOOM.radius));
 			post.render();
 		} else renderer.render(scene, camera);
+		if (!drawn && earth.mesh.visible) {
+			drawn = true;
+			onFirstFrame?.();
+		}
 	};
 	if (!renderParams) renderer.setAnimationLoop((time) => { if (pacer.due(time)) draw(time); });
 	const render = renderParams

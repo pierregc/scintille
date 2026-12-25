@@ -8,6 +8,8 @@ export const GLOBE_FALLBACK = 'globe:fallback';
 
 interface IslandElements {
 	canvas: HTMLCanvasElement;
+	/** Shown until the globe draws, or for good without WebGL2. */
+	intro: HTMLElement;
 	fallback: HTMLElement;
 	coverageLabel?: HTMLElement;
 	cycloneLabels?: HTMLElement;
@@ -26,7 +28,7 @@ export async function afterLoadIdle(): Promise<void> {
 }
 
 /** Mounts the globe after load/idle, or shows the fallback when WebGL2 is unavailable. */
-export function mountGlobeIsland({ canvas, fallback, coverageLabel, cycloneLabels, mapHolder }: IslandElements): void {
+export function mountGlobeIsland({ canvas, intro, fallback, coverageLabel, cycloneLabels, mapHolder }: IslandElements): void {
 	let app: GlobeApp | undefined;
 	let generation = 0;
 
@@ -45,7 +47,14 @@ export function mountGlobeIsland({ canvas, fallback, coverageLabel, cycloneLabel
 		try {
 			const { createGlobeApp } = await import('./app');
 			if (current !== generation) return;
-			app = createGlobeApp(canvas, context, { coverageLabel, cycloneLabels, mapHolder });
+			app = createGlobeApp(canvas, context, {
+				coverageLabel,
+				cycloneLabels,
+				mapHolder,
+				onFirstFrame: () => {
+					intro.hidden = true;
+				},
+			});
 			window.dispatchEvent(new CustomEvent(GLOBE_READY, { detail: app }));
 		} catch {
 			showFallback();
@@ -57,6 +66,7 @@ export function mountGlobeIsland({ canvas, fallback, coverageLabel, cycloneLabel
 		if (app) window.dispatchEvent(new CustomEvent(GLOBE_GONE));
 		app?.dispose();
 		app = undefined;
+		intro.hidden = false;
 	};
 
 	window.addEventListener('pagehide', stop);

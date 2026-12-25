@@ -5,7 +5,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { liveDataset, website } from '../seo/jsonld';
 ---
 
-<BaseLayout title="Scintille" description="Lightning across the planet, in near real time." jsonLd={[website(), liveDataset()]}>
+<BaseLayout
+	title="Live lightning map from space · Scintille"
+	description="Watch lightning live on a 3D globe, as weather satellites see it over the Americas, Europe and Africa. Free, no account."
+	jsonLd={[website(), liveDataset()]}
+>
 	<Hud />
 	<Globe />
 </BaseLayout>

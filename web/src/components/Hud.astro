@@ -7,6 +7,7 @@ import Timeline from './Timeline.astro';
 import StormSuggestions from './StormSuggestions.astro';
 import ActiveCyclones from './ActiveCyclones.astro';
 import Hints from './Hints.astro';
+import Intro from './Intro.astro';
 ---
 
 <main class="hud" data-hud data-mode="live">
@@ -16,6 +17,7 @@ import Hints from './Hints.astro';
 		<h1>Scintille</h1>
 		<p class="tag cap">Lightning · seen from orbit</p>
 	</header>
+	<Intro />
 
 	<div class="corner">
 		<a class="cap main" href="/methodology/">Methodology</a>
@@ -355,6 +357,10 @@ import Hints from './Hints.astro';
 		transform: translate(-50%, -50%);
 		animation: breathe 3.6s ease-in-out infinite;
 	}
+	/* The picture shown while the page loads takes this place. */
+	.hud:has([data-intro]:not([hidden])) .stale[data-loading] {
+		visibility: hidden;
+	}
 	@keyframes breathe {
 		0%,
 		100% {
@@ -565,40 +571,19 @@ import Hints from './Hints.astro';
 		color: var(--ink);
 	}
 
-	/* No WebGL: the text goes back in flow, above the fallback image. */
-	:global(body:has([data-globe-fallback]:not([hidden]))) .hud :is(.id, .corner, .clock) {
-		position: static;
-		width: auto;
-		margin: var(--gut);
-		text-align: left;
-	}
-	:global(body:has([data-globe-fallback]:not([hidden]))) .corner {
-		display: grid;
-		justify-items: start;
+	/* No WebGL: the page scrolls, so the HUD goes with it. */
+	:global(body:has([data-globe-fallback]:not([hidden]))) {
+		position: relative;
+		margin: 0;
 	}
 	:global(body:has([data-globe-fallback]:not([hidden]))) .hud {
 		pointer-events: auto;
 	}
-	:global(body:has([data-globe-fallback]:not([hidden]))) :is(.frame, .corner, .state) {
+	:global(body:has([data-globe-fallback]:not([hidden]))) :is(.id, .corner, .clock) {
+		position: absolute;
+	}
+	:global(body:has([data-globe-fallback]:not([hidden]))) .state {
 		display: none;
-	}
-	:global(body:has([data-globe-fallback]:not([hidden]))) .clock .t {
-		justify-content: flex-start;
-	}
-	:global(body .globe-fallback[data-globe-fallback]) {
-		max-width: 32rem;
-		margin: 0 clamp(18px, 2.6vw, 40px) clamp(18px, 2.6vw, 40px);
-		color: rgb(238 242 247 / 0.62);
-		font: 300 14px/1.6 'IBM Plex Sans', system-ui, sans-serif;
-		-webkit-font-smoothing: antialiased;
-	}
-	:global(.globe-fallback figcaption) {
-		margin-top: 20px;
-	}
-	:global(.globe-fallback a) {
-		color: rgb(238 242 247 / 0.9);
-		text-underline-offset: 3px;
-		text-decoration-color: rgb(238 242 247 / 0.3);
 	}
 
 	@media (max-width: 640px) {
