@@ -1,30 +1,41 @@
-"""Rebuilds the embedded geocoding reference from Natural Earth and GeoNames.
+"""Rebuilds the embedded geocoding reference from Natural Earth and GeoNames, and the list of
+countries from Natural Earth.
 
-Run from `data/`: `uv run python -m scintille_pipelines.geodata.build [download dir]`.
+Run from `data/`: `uv run python -m scintille_pipelines.geodata.build [download dir]`, with
+`--countries` for the list of countries and its borders alone.
 """
 
+import argparse
 import csv
 import gzip
 import hashlib
 import io
 import json
-import sys
 import urllib.request
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import scintille_contract
 import shapely
+from scintille_contract.models import CountryList
 from shapely.geometry import mapping, shape
 
+from .country_list import country_list, dumps, names_and_continents, territories
+
 HERE = Path(__file__).parent
+COUNTRY_LIST = Path(scintille_contract.__file__).parent / "countries.json"
 NATURAL_EARTH = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson"
 #: Natural Earth releases are tagged, so their checksums are pinned.
 PINNED: dict[str, tuple[str, str]] = {
     "ne_50m_admin_0_countries.geojson": (
         f"{NATURAL_EARTH}/ne_50m_admin_0_countries.geojson",
         "3e458fc036ad0a66411f2c1e6cac49c5d7bfb81cb1123bc513b22511a2b7fdeb",
+    ),
+    "ne_50m_admin_0_map_units.geojson": (
+        f"{NATURAL_EARTH}/ne_50m_admin_0_map_units.geojson",
+        "b8d421aca6e9e08e8cdf09cc26af111cc3e0deba4fe915611d58ade71e8a4db0",
     ),
     "ne_10m_geography_marine_polys.geojson": (
         f"{NATURAL_EARTH}/ne_10m_geography_marine_polys.geojson",
@@ -134,19 +145,49 @@ def places(cities: bytes, admin1: bytes, borders: list[dict[str, Any]]) -> str:
     return out.getvalue()
 
 
-def main(directory: Path) -> None:
-    directory.mkdir(parents=True, exist_ok=True)
-    sources: dict[str, dict[str, str]] = {}
+def natural_earth(directory: Path) -> tuple[dict[str, bytes], dict[str, dict[str, str]]]:
     raw: dict[str, bytes] = {}
+    sources: dict[str, dict[str, str]] = {}
     for name, (url, pinned) in PINNED.items():
         raw[name] = fetch(directory, name, url)
         if sha256(raw[name]) != pinned:
             raise ValueError(f"{name} does not match its pinned checksum")
-        sources[name] = {"url": url, "sha256": sha256(raw[name])}
+        sources[name] = {"url": url, "sha256": pinned}
+    return raw, sources
+
+
+def build_countries(raw: dict[str, bytes], borders: list[dict[str, Any]]) -> None:
+    """The borders that differ from `countries.geojson.gz`, then the list shared with the site."""
+    features = json.loads(raw["ne_50m_admin_0_countries.geojson"])["features"]
+    units = json.loads(raw["ne_50m_admin_0_map_units.geojson"])["features"]
+    own = [
+        {"type": "Feature", "properties": {"code": code}, "geometry": rounded(mapping(geometry))}
+        for code, geometry in territories(features, units)
+    ]
+    write_gzip(HERE / "territories.geojson.gz", feature_collection(own))
+    published = {}
+    if COUNTRY_LIST.exists():
+        current = CountryList.model_validate_json(COUNTRY_LIST.read_bytes())
+        published = {c.code: c.slug for c in current.countries}
+    shapes = {
+        f["properties"]["code"]: shape(f["geometry"])
+        for f in [*borders, *own]
+        if f["properties"]["code"]
+    }
+    listed = country_list(shapes, names_and_continents(features, units), published)
+    COUNTRY_LIST.write_text(dumps(listed), encoding="utf-8")
+
+
+def main(directory: Path, countries_only: bool = False) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    raw, sources = natural_earth(directory)
+    borders = countries(raw["ne_50m_admin_0_countries.geojson"])
+    build_countries(raw, borders)
+    if countries_only:
+        return
     for name, url in GEONAMES.items():
         raw[name] = fetch(directory, name, url)
         sources[name] = {"url": url, "sha256": sha256(raw[name])}
-    borders = countries(raw["ne_50m_admin_0_countries.geojson"])
     write_gzip(HERE / "countries.geojson.gz", feature_collection(borders))
     seas = marine(raw["ne_10m_geography_marine_polys.geojson"])
     write_gzip(HERE / "marine.geojson.gz", feature_collection(seas))
@@ -160,4 +201,10 @@ def main(directory: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / ".cache" / "scintille")
+    parser = argparse.ArgumentParser(description="Rebuilds the embedded reference data.")
+    parser.add_argument(
+        "directory", nargs="?", type=Path, default=Path.home() / ".cache" / "scintille"
+    )
+    parser.add_argument("--countries", action="store_true", help="only the list of countries")
+    args = parser.parse_args()
+    main(args.directory, args.countries)
