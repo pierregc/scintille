@@ -47,9 +47,6 @@ class MemoryStore:
     def get(self, path: str) -> bytes | None:
         return self.objects.get(path)
 
-    def exists(self, path: str) -> bool:
-        return path in self.objects
-
 
 def server(files: dict[datetime, str | None]):  # type: ignore[no-untyped-def]
     """Cycles with vitals (text) or without a storm (None); other cycles do not exist yet."""

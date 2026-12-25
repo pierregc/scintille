@@ -82,9 +82,6 @@ class Store:
     def get(self, path: str) -> bytes | None:
         return self.files.get(path)
 
-    def exists(self, path: str) -> bool:
-        return path in self.files
-
     def delete(self, path: str) -> None:
         self.deleted.append(path)
         self.files.pop(path, None)

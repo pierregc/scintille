@@ -223,8 +223,8 @@ store, probes the DuckDB write path, tests the Postgres lock and runs a job on D
 
 ## Storm catalog publication
 
-`feeds/storm_catalog` exports `storms/<slug>.json`, immutable replay chunks, zero-based index pages
-of 50 summaries and XML sitemaps. `hourly_storm_catalog` materializes its upstream storm assets;
+`feeds/storm_catalog` exports `storms/<slug>.json`, immutable replay chunks, and zero-based index
+pages of 50 summaries. `hourly_storm_catalog` materializes its upstream storm assets;
 `storm_catalog_schedule` runs at minute 35 UTC, after the hourly clouds frame, and is **stopped by
 default**. It requests the hours
 after the last published one, up to the previous hour, at most 6 per run, and skips while a catalog
@@ -250,13 +250,11 @@ may fall in the overlap before the hour, to the end of the hour, and deduplicate
 count is distinct from classified `storm.flashes`. It is not an exact cell membership export.
 No archive cloud manifest exists yet; historical cloud frame discovery remains #79's prerequisite.
 
-All replay chunks are written before their metadata, then all detail files before index pages,
-then sitemap parts before their sitemap index. A durable published-slug ledger avoids fetching every archived detail on each run. Old detail and
+All replay chunks are written before their metadata, then all detail files before index pages. A durable published-slug ledger avoids fetching every archived detail on each run. Old detail and
 chunk files are retained, so an
 interrupted update leaves old references readable. This job does not remove orphaned files.
-Regional sitemaps discover detail objects already published under `regions/` by #75, including
-covered countries with no storms. Indexes are rebuilt over the full catalog in the batch
-pipeline; a web request only reads the requested page.
+Indexes are rebuilt over the full catalog in the batch pipeline; a web request only reads the
+requested page.
 
 `SCINTILLE_PURGE_TOKEN` and `SCINTILLE_CF_ZONE_ID` enable batched cache tag purges. Changed closed
 storms queue `storm:<slug>`, affected `region:<CC>` tags and `storms-index` before detail writes.
@@ -272,7 +270,7 @@ Historical bootstrap exports at most 100 previously unpublished storms per run, 
 Storms touched in the current and previous hour always take priority and are not counted against
 that cap. The public index includes only storms whose detail exists; history drains incrementally.
 Invalid exports are logged and counted in run metadata. Oversized or invalid updates retain their
-previous public detail and summary; invalid new storms stay out of the index and sitemap.
+previous public detail and summary; invalid new storms stay out of the index.
 
 After the index, `storms/highlights.json` lists a few published storms worth replaying. DuckDB runs
 [`sql/storm_highlights.sql`](../data/packages/scintille-pipelines/src/scintille_pipelines/sql/storm_highlights.sql)
@@ -290,7 +288,6 @@ shows: the record itself (duration, peak per minute, largest cell area, flashes 
 for the day, week and area winners whichever of flashes, countries crossed (3 or more, from the
 track centroids), distance and duration ranks best among the storms they were compared with.
 A failure keeps the previous file; the site falls back to the biggest storms of the first index pages while none exists.
-Region availability uses HEAD requests, and mixed storm/region sitemaps are named `pages-N.xml`.
 
 The remaining deployment prerequisites, schedule decision and dated evidence for #74 are tracked
 in [storm publication acceptance](qa/storm-publication-acceptance.md). Source defaults and unit

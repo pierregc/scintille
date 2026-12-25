@@ -1302,9 +1302,7 @@ start, then storm id; each page lists its storms recent first. A new storm only 
 pages, so older pages are written once. `storms/index/latest.json` repeats the last page on every
 run: read it first, then step back by page number. Its totals are authoritative; an older page keeps
 the totals of its own publication. Page zero exists for an empty catalog. Old pages can remain after
-a catalog shrinks and must not be exposed beyond the total page count. Sitemap
-files include schema and freshness metadata in XML comments, preserve the sitemap protocol, and
-stay below its 50,000 URL / 50 MiB limits. Region entries require an existing #75 detail file.
+a catalog shrinks and must not be exposed beyond the total page count.
 
 ## Active storms on R2
 
