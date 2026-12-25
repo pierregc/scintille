@@ -59,7 +59,7 @@ export function formatTime(ms: number, timeZone?: string): string {
 
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/** `09 Oct 2026` in the time zone, with the month in the locale. */
+/** `09 Oct 2026` in the time zone, with the month in the locale; German numbers its days, `09. Okt. 2026`. */
 export function formatDate(ms: number, timeZone = localZone(), locale = 'en-US'): string {
 	const key = `${locale} ${timeZone}`;
 	let fmt = dateFormatters.get(key);
@@ -67,8 +67,10 @@ export function formatDate(ms: number, timeZone = localZone(), locale = 'en-US')
 		fmt = new Intl.DateTimeFormat(locale, { timeZone, day: '2-digit', month: 'short', year: 'numeric' });
 		dateFormatters.set(key, fmt);
 	}
-	const { day, month, year } = Object.fromEntries(fmt.formatToParts(ms).map((p) => [p.type, p.value]));
-	return `${day} ${month} ${year}`;
+	const parts = fmt.formatToParts(ms);
+	const { day, month, year } = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+	const dot = parts.some((p) => p.type === 'literal' && p.value.startsWith('.')) ? '.' : '';
+	return `${day}${dot} ${month} ${year}`;
 }
 
 /** Offset of the zone at `ms` (`UTC+1`, `UTC−5`, `UTC+5:30`), never a city. */

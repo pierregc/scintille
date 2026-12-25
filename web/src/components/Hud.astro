@@ -34,7 +34,15 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 	<div class="corner">
 		<a class="cap main" href="/methodology/" hreflang={english}>{t.methodology}</a>
 		<a class="cap" href="/status/" hreflang={english}>{t.status}</a>
-		{others.map((other) => <a class="cap" href={localePath(other, path)} hreflang={other} lang={other} data-language>{DICTIONARIES[other].name}</a>)}
+		<details class="languages" data-languages>
+			<summary class="cap" aria-label={`${t.language}, ${DICTIONARIES[lang].name}`}>
+				{DICTIONARIES[lang].name}
+				<svg width="7" height="5" viewBox="0 0 7 5" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="m.5 4 3-3 3 3"></path></svg>
+			</summary>
+			<ul>
+				{others.map((other) => <li><a class="cap" href={localePath(other, path)} hreflang={other} lang={other}>{DICTIONARIES[other].name}</a></li>)}
+			</ul>
+		</details>
 	</div>
 
 	<StormSuggestions {t} />
@@ -559,17 +567,38 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		position: fixed;
 		right: var(--gut);
 		bottom: var(--gut);
-		z-index: 2;
+		z-index: 3;
 		display: grid;
 		gap: 10px 22px;
 		justify-items: end;
 	}
-	/* The language sits beside, so the two other links never move. */
-	.corner [data-language] {
+	/* The languages sit beside, so the two other links never move. */
+	.languages {
+		position: relative;
 		grid-area: 1 / 1;
 	}
-	.corner :not([data-language]) {
+	.corner > a {
 		grid-column: 2;
+	}
+	.languages summary {
+		gap: 6px;
+		list-style: none;
+	}
+	.languages summary::-webkit-details-marker {
+		display: none;
+	}
+	.languages ul {
+		position: absolute;
+		right: 0;
+		bottom: 100%;
+		display: grid;
+		gap: 4px;
+		justify-items: end;
+		padding: 14px 18px 12px 22px;
+		margin: 0 -18px 4px 0;
+		list-style: none;
+		background: rgb(4 8 18 / 0.92);
+		border: 1px solid var(--hair);
 	}
 	.hud[data-mode='replay'] .corner {
 		bottom: calc(var(--gut) + 64px);
@@ -651,6 +680,9 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		.clock .d:not(:lang(en)) {
 			letter-spacing: 0.02em;
 		}
+		.clock .d:lang(de) {
+			font-size: 8.5px;
+		}
 		.layers {
 			top: calc(var(--gut) + 112px);
 		}
@@ -690,6 +722,12 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			gap: 22px;
 			align-items: center;
 		}
+		.hud[data-mode='replay'] .languages ul {
+			right: auto;
+			left: 0;
+			justify-items: start;
+			margin: 0 0 4px;
+		}
 	}
 	@media (max-width: 359px) {
 		.clock .t {
@@ -728,6 +766,10 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		.mix,
 		.corner {
 			row-gap: 20px;
+		}
+		.languages ul {
+			gap: 20px;
+			padding-block: 22px;
 		}
 		.mix {
 			margin-top: 0;
@@ -979,11 +1021,21 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		window.addEventListener(GLOBE_FALLBACK, () => {
 			fallback = true;
 		});
-		for (const link of root.querySelectorAll<HTMLAnchorElement>('[data-language]')) {
+		const languages = $<HTMLDetailsElement>('[data-languages]');
+		for (const link of languages?.querySelectorAll('a') ?? []) {
 			const keepAddress = () => { link.search = location.search; };
 			link.addEventListener('pointerdown', keepAddress);
 			link.addEventListener('click', keepAddress);
 		}
+		document.addEventListener('pointerdown', (event) => {
+			if (languages?.open && !languages.contains(event.target as Node)) languages.open = false;
+		}, { capture: true });
+		languages?.addEventListener('keydown', (event) => {
+			if (event.key !== 'Escape' || !languages.open) return;
+			event.stopPropagation();
+			languages.open = false;
+			languages.querySelector('summary')?.focus();
+		});
 		$('[data-live]')?.addEventListener('click', () => {
 			void app?.replay.live();
 			tick();
