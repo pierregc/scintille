@@ -187,7 +187,7 @@ describe('replay browser navigation', () => {
 		try {
 			await x.navigation.restore();
 			expect(x.clock.mode).toBe('live');
-			expect(x.replay.state.error).toContain('could not be opened');
+			expect(x.replay.state.error).toBe('unavailable');
 			expect(x.url().searchParams.has('storm')).toBe(false);
 		} finally { x.dispose(); }
 	});

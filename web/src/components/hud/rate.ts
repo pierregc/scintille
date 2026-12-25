@@ -1,6 +1,7 @@
 import { type LiveManifest, QUALITY_FLAG_VALUES } from '../../contract/types';
 import type { SourceDelays } from '../../globe/live/delay';
 import type { FlashRing } from '../../globe/live/ring';
+import { fill, type Text } from '../../i18n/text';
 
 const DUPLICATE = 1 << QUALITY_FLAG_VALUES.indexOf('outside-owner-zone');
 
@@ -46,10 +47,13 @@ export function excludedRate(manifest: LiveManifest | null, windowMs = 600_000):
 	return ms > 0 ? (count * 1000) / ms : null;
 }
 
-const format = (perSecond: number) => (perSecond >= 10 ? String(Math.round(perSecond)) : perSecond.toFixed(1));
+function format(perSecond: number, locale: string): string {
+	const digits = perSecond >= 10 ? 0 : 1;
+	return perSecond.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
+}
 
 /** `47 flashes/s shown · 61 received`, one decimal under 10; received is shown plus `excluded`, when known. */
-export function rateLabel(shown: number, excluded: number | null = null): string {
-	const text = `${format(shown)} flashes/s shown`;
-	return excluded === null ? text : `${text} · ${format(shown + excluded)} received`;
+export function rateLabel(shown: number, excluded: number | null, t: Text): string {
+	const rate = format(shown, t.locale);
+	return excluded === null ? fill(t.rate, { shown: rate }) : fill(t.rateReceived, { shown: rate, received: format(shown + excluded, t.locale) });
 }

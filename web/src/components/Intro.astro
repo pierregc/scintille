@@ -1,13 +1,19 @@
 ---
 import globe from '../assets/globe.webp';
+import type { Dictionary } from '../i18n';
+
+interface Props {
+	t: Dictionary['page'];
+}
+const { t } = Astro.props;
 ---
 
-<section class="intro" aria-label="About Scintille" data-intro>
-	<img src={globe.src} alt="The globe at dusk: storms over Brazil and, in the night, over West Africa" width={globe.width} height={globe.height} loading="lazy" decoding="async" fetchpriority="low" />
+<section class="intro" aria-label={t.about} data-intro>
+	<img src={globe.src} alt={t.picture} width={globe.width} height={globe.height} loading="lazy" decoding="async" fetchpriority="low" />
 	<div class="text">
 		<ul data-figures hidden></ul>
-		<p data-intro-text>Lightning over the Americas, Europe and Africa, live, as weather satellites see it. The Americas run about 70 seconds behind, Europe and Africa about 12 minutes. Free, no account.</p>
-		<p class="note">Picture: the globe on 5 November 2026. <span data-globe-fallback hidden>The moving globe needs WebGL 2.</span></p>
+		<p data-intro-text>{t.intro}</p>
+		<p class="note">{t.pictureDate} <span data-globe-fallback hidden>{t.noWebgl}</span></p>
 	</div>
 </section>
 
@@ -137,17 +143,19 @@ import globe from '../assets/globe.webp';
 
 <script>
 	import { GLOBE_FALLBACK } from '../globe/island';
+	import { pageText } from '../i18n/text';
 
+	const t = pageText();
 	const list = document.querySelector<HTMLElement>('[data-figures]');
 	window.addEventListener(GLOBE_FALLBACK, async () => {
 		if (!list) return;
 		const { loadFigures } = await import('./hud/figures');
-		const figures = await loadFigures();
+		const figures = await loadFigures(t);
 		list.replaceChildren(
 			...figures.map(({ value, label }) => {
 				const item = document.createElement('li');
 				const number = document.createElement('strong');
-				number.textContent = value.toLocaleString('en-US');
+				number.textContent = value.toLocaleString(t.locale);
 				item.append(number, ` ${label}`);
 				return item;
 			}),

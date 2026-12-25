@@ -4,6 +4,7 @@ import { LiveClient, backoffDelay, type LiveClientOptions } from './client';
 import { feedLabel, feedStatus, STALE_AFTER_MS } from './freshness';
 import { FlashRing } from './ring';
 import { FakeFeed, FakeVisibility } from './testing';
+import { textOf } from '../../i18n';
 
 const T0 = Date.UTC(2026, 6, 15, 18) / 1000;
 const POLL = 30_000;
@@ -162,7 +163,7 @@ describe('LiveClient', () => {
 		expect(errors).toHaveLength(1);
 		expect(live.loadedAt).not.toBeNull();
 		expect(ring.size).toBe(39);
-		expect(feedLabel(feedStatus(live.manifest, live.loadedAt, T0 * 1000 + 1_200_000)).state).toBe('Live');
+		expect(feedLabel(feedStatus(live.manifest, live.loadedAt, T0 * 1000 + 1_200_000), textOf('en')).state).toBe('Live');
 
 		feed.files.set(old.path, body as Uint8Array<ArrayBuffer>);
 		await tick(POLL);
@@ -285,7 +286,7 @@ describe('LiveClient', () => {
 		live.start();
 		await settle();
 		const written = ring.written;
-		expect(feedLabel(feedStatus(live.manifest, live.loadedAt, wall)).state).toBe('Live');
+		expect(feedLabel(feedStatus(live.manifest, live.loadedAt, wall), textOf('en')).state).toBe('Live');
 
 		feed.failingChunks = true;
 		for (let i = 1; i <= 8; i++) {
@@ -299,7 +300,7 @@ describe('LiveClient', () => {
 		expect(ring.written).toBe(written);
 		expect(live.failures).toBeGreaterThan(0);
 		expect(status.stale).toBe(true);
-		expect(feedLabel(status).state).toBe('Delayed');
+		expect(feedLabel(status, textOf('en')).state).toBe('Delayed');
 		live.stop();
 	});
 

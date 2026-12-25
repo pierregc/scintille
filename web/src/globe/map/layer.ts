@@ -2,6 +2,7 @@ import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import cssUrl from 'maplibre-gl/dist/maplibre-gl.css?url';
 import { type PerspectiveCamera, Vector2 } from 'three';
+import type { Text } from '../../i18n/text';
 import { surfacePoint } from '../coverage/label';
 import { mapCamera } from './camera';
 import { darkStyle, gridStyle } from './style';
@@ -20,6 +21,7 @@ interface Options {
 	radius: number;
 	/** Offline grid instead of the tile host. */
 	grid: boolean;
+	text: Text['map'];
 	onError(error: unknown): void;
 }
 
@@ -39,11 +41,12 @@ export function loadMapStylesheet(): Promise<void> {
 /** MapLibre keeps its centre within the Web Mercator latitudes. */
 const MAX_LATITUDE = 85;
 
-export function createMapLayer({ container, radius, grid, onError }: Options): MapLayer {
+export function createMapLayer({ container, radius, grid, text, onError }: Options): MapLayer {
 	setWorkerUrl(workerUrl);
 	const map = new MapLibreMap({
 		container,
-		style: grid ? gridStyle() : darkStyle(),
+		style: grid ? gridStyle() : darkStyle(text),
+		locale: { 'Map.Title': text.title, 'AttributionControl.ToggleAttribution': text.credits },
 		interactive: false,
 		maxPitch: 180,
 		fadeDuration: 0,

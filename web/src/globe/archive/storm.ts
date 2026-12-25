@@ -2,11 +2,10 @@ import type { StormDetail } from '../../contract/types';
 import { CONTRACT_MAJOR } from '../live/decode';
 import { loadArchiveChunks, type ArchiveSource } from './index';
 import { boundedBody } from '../clouds/response';
+import { REPLAY_RETENTION_DAYS } from '../replay/error';
 import { stormCap } from '../replay/framing';
 
 export const REPLAY_LIMITS = { metadataBytes: 256 * 1024, flashes: 1_000_000, storedBytes: 64 * 1024 * 1024 };
-/** The `storms/chunks/` lifecycle rule; chunks are written after the storm starts, so never deleted before this. */
-export const REPLAY_RETENTION_DAYS = 60;
 
 export class ReplayExpiredError extends Error {
 	constructor() { super('storm replay expired'); }

@@ -1,6 +1,7 @@
 import type { StormHighlight, StormHighlights, StormIndexPage, StormMetric, StormSummary } from '../../contract/types';
 import { boundedBody } from '../clouds/response';
 import { formatDate } from '../../components/hud/format';
+import { fill, type Text } from '../../i18n/text';
 import { CONTRACT_MAJOR } from '../live/decode';
 
 export const CATALOG_LIMITS = { pages: 3, pageBytes: 128 * 1024, cards: 4, highlights: 12, highlightBytes: 64 * 1024, staleMs: 24 * 3_600_000, timeoutMs: 15_000 };
@@ -32,7 +33,7 @@ function checkStorm(storm: unknown): asserts storm is StormSummary {
 
 const KINDS = ['day', 'week', 'area', 'longest', 'intense', 'largest', 'stationary'];
 const METRICS = ['flashes', 'countries', 'distance_km', 'hours', 'peak_rate', 'area_km2'];
-const AREAS: Record<string, string> = { americas: 'the Americas', europe: 'Europe', africa: 'Africa', asia: 'Asia' };
+const AREAS = ['americas', 'europe', 'africa', 'asia'];
 
 export function parseHighlights(value: unknown): StormHighlights {
 	if (!record(value) || Number(String(value.schema_version).split('.')[0]) !== CONTRACT_MAJOR ||
@@ -40,7 +41,7 @@ export function parseHighlights(value: unknown): StormHighlights {
 		throw new Error('invalid storm highlights');
 	}
 	for (const item of value.highlights as unknown[]) {
-		if (!record(item) || !KINDS.includes(String(item.kind)) || (item.kind === 'area') !== (typeof item.area === 'string' && item.area in AREAS)) {
+		if (!record(item) || !KINDS.includes(String(item.kind)) || (item.kind === 'area') !== AREAS.includes(String(item.area))) {
 			throw new Error('invalid storm highlight');
 		}
 		const metric = item.metric;
@@ -51,48 +52,33 @@ export function parseHighlights(value: unknown): StormHighlights {
 	return value as unknown as StormHighlights;
 }
 
-/** Short reason shown on a card. */
-export function reason(highlight: Pick<StormHighlight, 'kind' | 'area'>): string {
-	switch (highlight.kind) {
-		case 'day': return 'Storm of the day';
-		case 'week': return 'Storm of the week';
-		case 'area': return `Strongest in ${AREAS[highlight.area ?? ''] ?? 'its area'} today`;
-		case 'longest': return 'Longest this week';
-		case 'intense': return 'Most intense this week';
-		case 'largest': return 'Largest this week';
-		case 'stationary': return 'Stalled over one spot this week';
-	}
+const areaName = (area: StormCard['area'], t: Text) => (area ? t.areas[area] : '');
+
+/** Short reason shown on a card, or null for a storm of the recent pages. */
+export function reason({ kind, area }: Pick<StormCard, 'kind' | 'area'>, t: Text): string | null {
+	return kind ? fill(t.reasons[kind], { area: areaName(area, t) }) : null;
 }
 
-/** Start day without year, e.g. "Jul 15". */
-export function stormDay(storm: Pick<StormSummary, 't_start'>, timeZone?: string): string {
-	return formatDate(Date.parse(storm.t_start), timeZone).slice(0, -5);
+/** Start day without year, e.g. "15 Jul". */
+export function stormDay(storm: Pick<StormSummary, 't_start'>, t: Text, timeZone?: string): string {
+	return formatDate(Date.parse(storm.t_start), timeZone, t.locale).slice(0, -5);
 }
 
 const span = (minutes: number) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, '0')}` : ''}`;
-const SUPERLATIVES: Record<StormMetric['name'], string> = { flashes: 'most', countries: 'most', distance_km: 'farthest', hours: 'longest', peak_rate: 'most', area_km2: 'largest' };
-const ORDINALS = ['the', '2nd', '3rd'];
 
 /** The one figure that makes a storm notable, and how it ranks when the title compared storms. */
-export function stormFigure(card: StormCard, locale = 'en-US'): string {
-	const metric = card.metric ?? { name: 'flashes', value: card.storm.flashes, rank: 0 };
-	const n = (value: number) => Math.round(value).toLocaleString(locale);
-	const figure = {
-		flashes: `${n(metric.value)} flashes`,
-		countries: `Crossed ${n(metric.value)} countries`,
-		distance_km: `Travelled ${n(metric.value)} km`,
-		hours: `Lasted ${span(Math.round(metric.value * 60))}`,
-		peak_rate: `${n(metric.value)} flashes a minute at its peak`,
-		area_km2: `${n(Math.round(metric.value / 100) * 100)} km² wide`,
-	}[metric.name];
-	const scope = card.kind === 'day' ? 'today' : card.kind === 'week' ? 'this week' : card.kind === 'area' ? `in ${AREAS[card.area ?? '']} today` : null;
-	const place = ORDINALS[metric.rank - 1];
-	return scope && place ? `${figure}, ${place} ${SUPERLATIVES[metric.name]} ${scope}` : figure;
+export function stormFigure(card: StormCard, t: Text): string {
+	const { name, value, rank }: StormMetric = card.metric ?? { name: 'flashes', value: card.storm.flashes, rank: 0 };
+	const count = name === 'area_km2' ? Math.round(value / 100) * 100 : Math.round(value);
+	const n = name === 'hours' ? span(Math.round(value * 60)) : count.toLocaleString(t.locale);
+	const figure = fill(t.metrics[name].figure, { n });
+	const place = t.metrics[name].ranks[rank - 1];
+	if (!place || (card.kind !== 'day' && card.kind !== 'week' && card.kind !== 'area')) return figure;
+	return fill(t.ranked, { figure, rank: place, scope: fill(t.scopes[card.kind], { area: areaName(card.area, t) }) });
 }
 
 export interface StormCard {
 	storm: StormSummary;
-	reason: string | null;
 	kind?: StormHighlight['kind'];
 	area?: StormHighlight['area'];
 	metric?: StormMetric | null;
@@ -137,7 +123,7 @@ export async function loadSuggestions(baseUrl: string, signal: AbortSignal, fetc
 	if (!response.ok) throw new Error(`highlights HTTP ${response.status}`);
 	const value = parseHighlights(JSON.parse(new TextDecoder().decode(await boundedBody(response, CATALOG_LIMITS.highlightBytes))));
 	signal.throwIfAborted();
-	const cards = value.highlights.map((item) => ({ storm: item.storm, reason: reason(item), kind: item.kind, area: item.area, metric: item.metric }));
+	const cards = value.highlights.map((item) => ({ storm: item.storm, kind: item.kind, area: item.area, metric: item.metric }));
 	return cards.length ? { cards, publishedAt: Date.parse(value.published_at), partial: false } : loadRecent(root, signal, fetchFn);
 }
 
@@ -157,7 +143,7 @@ async function loadRecent(root: string, signal: AbortSignal, fetchFn: typeof fet
 		}
 	}
 	signal.throwIfAborted();
-	return { cards: chooseStorms(storms).map((storm) => ({ storm, reason: null })), publishedAt: Date.parse(latest.published_at), partial };
+	return { cards: chooseStorms(storms).map((storm) => ({ storm })), publishedAt: Date.parse(latest.published_at), partial };
 }
 
 async function fetchPage(root: string, page: number | null, signal: AbortSignal, fetchFn: typeof fetch): Promise<StormIndexPage> {

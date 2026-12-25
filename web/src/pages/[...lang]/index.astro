@@ -1,0 +1,20 @@
+---
+import Hud from '../../components/Hud.astro';
+import Globe from '../../globe/Globe.astro';
+import { DEFAULT_LANG, DICTIONARIES, LANGS, textOf } from '../../i18n';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { liveDataset, serialize, website } from '../../seo/jsonld';
+
+export function getStaticPaths() {
+	return LANGS.map((lang) => ({ params: { lang: lang === DEFAULT_LANG ? undefined : lang }, props: { lang } }));
+}
+
+const { lang } = Astro.props;
+const { seo, page } = DICTIONARIES[lang];
+---
+
+<BaseLayout {lang} translated="/" title={seo.title} description={seo.description} jsonLd={[website(lang), liveDataset(lang)]}>
+	<script type="application/json" data-text set:html={serialize(textOf(lang))} />
+	<Hud {lang} path="/" />
+	<Globe t={page} />
+</BaseLayout>

@@ -28,11 +28,14 @@ describe('timeline', () => {
 
 	it('labels local hours, and now at the right end', () => {
 		const now = Date.UTC(2026, 6, 15, 4, 40);
-		const recent = scaleMarks(scaleWindow(now, now, PARIS), PARIS);
+		const recent = scaleMarks(scaleWindow(now, now, PARIS), 'now', PARIS);
 		expect(recent.ticks).toHaveLength(48);
 		expect(recent.labels.map((l) => l.text)).toEqual(['12', '18', '00', 'now']);
 		expect(recent.labels[0].at).toBeCloseTo((5 + 1 / 3) / 24);
-		const day = scaleMarks(scaleWindow(t, t + 3 * DAY_MS, PARIS), PARIS);
+		const later = now + 160 * 60_000;
+		expect(scaleMarks(scaleWindow(later, later, PARIS), 'now', PARIS).labels.map((l) => l.text)).toEqual(['12', '18', '00', '06', 'now']);
+		expect(scaleMarks(scaleWindow(later, later, PARIS), 'direct', PARIS).labels.map((l) => l.text)).toEqual(['12', '18', '00', 'direct']);
+		const day = scaleMarks(scaleWindow(t, t + 3 * DAY_MS, PARIS), 'now', PARIS);
 		expect(day.labels.map((l) => l.text)).toEqual(['00', '06', '12', '18', '24']);
 		expect(day.ticks).toHaveLength(49);
 	});

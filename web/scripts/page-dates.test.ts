@@ -59,13 +59,13 @@ describe('page dates', () => {
 	});
 
 	it('follows components but not the shared layout', () => {
-		const home = sources(join(import.meta.dirname, '..', 'src', 'pages', 'index.astro')).map((path) => path.split('/').at(-1));
+		const home = sources(join(import.meta.dirname, '..', 'src', 'pages', '[...lang]', 'index.astro')).map((path) => path.split('/').at(-1));
 		expect(home).toContain('Hud.astro');
 		expect(home).toContain('Hints.astro');
 		expect(home).not.toContain('BaseLayout.astro');
 	});
 
 	it('covers every page', () => {
-		expect(pageDates()).toMatchObject({ '/': expect.any(String), '/privacy/': expect.any(String), '/methodology/': expect.any(String) });
+		expect(pageDates()).toMatchObject({ '/': expect.any(String), '/fr/': expect.any(String), '/privacy/': expect.any(String), '/methodology/': expect.any(String) });
 	});
 });

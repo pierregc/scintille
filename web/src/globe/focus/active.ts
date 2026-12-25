@@ -9,9 +9,6 @@ export const ACTIVE_POLL_MS = 60_000;
 export const ACTIVE_STALE_MS = 900_000;
 const MAX_BYTES = 2 << 20;
 
-/** ADR 0009 level names. */
-export const LEVEL_NAMES = ['Light', 'Moderate', 'Strong', 'Intense', 'Exceptional'];
-
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const time = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value));

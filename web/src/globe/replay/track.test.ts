@@ -4,6 +4,7 @@ import fixture from '../../../../fixtures/storms/2026-07-15-orlando.json';
 import type { StormDetail, StormTrackPoint } from '../../contract/types';
 import { latLonToVector } from '../sun';
 import { StormTrack, trackCaption, trackGeometry, TRACK_MAX_GAP_MS } from './track';
+import { textOf } from '../../i18n';
 
 const sample = (time: number, lat: number, lon: number): StormTrackPoint => ({ time: new Date(time).toISOString(), lat, lon, flash_count: 10, area_km2: 10 });
 
@@ -48,7 +49,8 @@ describe('spherical paths', () => {
 		expect(geometry.positions).toHaveLength(0);
 		expect(geometry.observations).toHaveLength(3);
 		expect(geometry.times).toEqual([Date.parse(fixture.track[0].time)]);
-		expect(trackCaption(fixture as StormDetail)).toContain('(whole storm)');
+		expect(trackCaption(fixture as StormDetail, textOf('en'))).toBe('Orlando, Florida, United States · Observed track · Light electrical activity (whole storm)');
+		expect(trackCaption(fixture as StormDetail, textOf('fr'))).toBe('Orlando, Florida, États-Unis · trajectoire observée · activité électrique faible (orage entier)');
 	});
 	it('releases geometries on reselection and removes everything on leaving replay', () => {
 		const track = new StormTrack();

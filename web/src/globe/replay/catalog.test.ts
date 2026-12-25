@@ -3,7 +3,10 @@ import fixture from '../../../../fixtures/storms/index/latest.json';
 import highlights from '../../../../fixtures/storms/highlights.json';
 import type { StormMetric, StormSummary } from '../../contract/types';
 import { CATALOG_LIMITS, chooseStorms, loadSuggestions, parseCatalogPage, parseHighlights, reason, stormDay, stormFigure } from './catalog';
+import { textOf } from '../../i18n';
 
+const t = textOf('en');
+const fr = textOf('fr');
 const missing = new Response('', { status: 404 });
 /** Serves index pages through `index`, with no highlights published yet. */
 const indexOnly = (index: (input: string) => Response | Promise<Response>): typeof fetch => async (input) =>
@@ -13,7 +16,7 @@ it('prefers pipeline highlights, with a reason per card and a single request', a
 	const requests: string[] = [];
 	const result = await loadSuggestions('https://feed.test/data', new AbortController().signal, async (input) => { requests.push(String(input)); return Response.json(highlights); });
 	expect(requests).toEqual(['https://feed.test/data/storms/highlights.json']);
-	expect(result.cards.map((card) => [card.storm.slug, card.reason])).toEqual([['2026-07-15-orlando', 'Storm of the day']]);
+	expect(result.cards.map((card) => [card.storm.slug, reason(card, t)])).toEqual([['2026-07-15-orlando', 'Storm of the day']]);
 	expect(result.publishedAt).toBe(Date.parse(highlights.published_at));
 });
 
@@ -24,7 +27,7 @@ it('falls back to recent index pages when highlights are empty, and fails on oth
 		return String(input).endsWith('/highlights.json') ? Response.json({ ...highlights, highlights: [] }) : Response.json(fixture);
 	});
 	expect(requests).toEqual(['https://feed.test/storms/highlights.json', 'https://feed.test/storms/index/latest.json']);
-	expect(empty.cards[0].reason).toBeNull();
+	expect(reason(empty.cards[0], t)).toBeNull();
 	await expect(loadSuggestions('https://feed.test/', new AbortController().signal, async () => new Response('', { status: 503 }))).rejects.toThrow('HTTP 503');
 	await expect(loadSuggestions('https://feed.test/', new AbortController().signal, async () => new Response('x'.repeat(CATALOG_LIMITS.highlightBytes + 1)))).rejects.toThrow('too large');
 });
@@ -34,7 +37,7 @@ it('shows every published highlight, weekly records included', async () => {
 	const kinds = [['day', null], ['week', null], ['area', 'americas'], ['area', 'europe'], ['area', 'africa'], ['area', 'asia'], ['longest', null], ['intense', null], ['largest', null], ['stationary', null]];
 	const all = kinds.map(([kind, area], i) => ({ kind, area, storm: { ...item.storm, slug: `storm-${i}` } }));
 	const result = await loadSuggestions('https://feed.test/', new AbortController().signal, async () => Response.json({ ...highlights, highlights: all }));
-	expect(result.cards.map((card) => card.reason)).toEqual(['Storm of the day', 'Storm of the week', 'Strongest in the Americas today', 'Strongest in Europe today',
+	expect(result.cards.map((card) => reason(card, t))).toEqual(['Storm of the day', 'Storm of the week', 'Strongest in the Americas today', 'Strongest in Europe today',
 		'Strongest in Africa today', 'Strongest in Asia today', 'Longest this week', 'Most intense this week', 'Largest this week', 'Stalled over one spot this week']);
 });
 
@@ -48,8 +51,8 @@ it('rejects malformed highlights and words every reason briefly', () => {
 		{ ...highlights, highlights: [{ ...item, metric: { name: 'flashes', value: -1, rank: 1 } }] },
 		{ ...highlights, highlights: [{ ...item, metric: { name: 'flashes', value: 1, rank: 0 } }] },
 	]) expect(() => parseHighlights(value)).toThrow('invalid');
-	expect(reason({ kind: 'area', area: 'americas' })).toBe('Strongest in the Americas today');
-	expect(reason({ kind: 'largest', area: null })).toBe('Largest this week');
+	expect(reason({ kind: 'area', area: 'americas' }, t)).toBe('Strongest in the Americas today');
+	expect(reason({ kind: 'largest', area: null }, t)).toBe('Largest this week');
 });
 
 it('reads the production catalog fixture without confusing storm metrics with replay counts', async () => {
@@ -121,9 +124,10 @@ describe('bounded, validated discovery', () => {
 
 it('words the day and the one figure that makes a storm notable', () => {
 	const storm = highlights.highlights[0].storm as StormSummary;
-	const card = (kind: 'day' | 'week' | 'area' | 'longest' | null, name: StormMetric['name'], value: number, rank = 1, area: 'europe' | null = null) =>
-		stormFigure({ storm, reason: null, kind: kind ?? undefined, area, metric: { name, value, rank } }, 'en-US');
-	expect(stormDay({ t_start: '2026-07-15T18:00:00Z' }, 'UTC')).toBe('15 Jul');
+	const card = (kind: 'day' | 'week' | 'area' | 'longest' | null, name: StormMetric['name'], value: number, rank = 1, area: 'europe' | null = null, text = t) =>
+		stormFigure({ storm, kind: kind ?? undefined, area, metric: { name, value, rank } }, text);
+	expect(stormDay({ t_start: '2026-07-15T18:00:00Z' }, t, 'UTC')).toBe('15 Jul');
+	expect(stormDay({ t_start: '2026-07-15T18:00:00Z' }, fr, 'UTC')).toBe('15 juil.');
 	expect(card('week', 'flashes', 205272)).toBe('205,272 flashes, the most this week');
 	expect(card('day', 'countries', 4, 2)).toBe('Crossed 4 countries, 2nd most today');
 	expect(card('area', 'distance_km', 1045.2, 1, 'europe')).toBe('Travelled 1,045 km, the farthest in Europe today');
@@ -131,5 +135,7 @@ it('words the day and the one figure that makes a storm notable', () => {
 	expect(card('longest', 'hours', 2)).toBe('Lasted 2 h');
 	expect(card(null, 'peak_rate', 697)).toBe('697 flashes a minute at its peak');
 	expect(card(null, 'area_km2', 82372.9)).toBe('82,400 km² wide');
-	expect(stormFigure({ storm: { ...storm, flashes: 12345 }, reason: null }, 'en-US')).toBe('12,345 flashes');
+	expect(stormFigure({ storm: { ...storm, flashes: 12345 } }, t)).toBe('12,345 flashes');
+	expect(card('week', 'flashes', 205272, 1, null, fr)).toBe('205\u202f272 éclairs, record de la semaine');
+	expect(card('area', 'distance_km', 145.2, 2, 'europe', fr)).toBe('145 km parcourus, 2e du jour en Europe');
 });

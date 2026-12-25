@@ -4,19 +4,23 @@ import s1 from '../../../../fixtures/storms/active/1.json';
 import type { ActiveCell } from '../../contract/types';
 import type { LiveSelection } from '../../globe/focus';
 import { ACTIVE_STALE_MS } from '../../globe/focus/active';
-import { ageSuffix, endedCaption, formatDate, formatTime, liveCaption, positionCaption, zoneLabel } from './format';
+import { ageSuffix, endedCaption, formatDate, formatTime, levelName, liveCaption, positionCaption, stormLabel, zoneLabel } from './format';
+import { textOf } from '../../i18n';
 
+const t = textOf('en');
+const fr = textOf('fr');
 const PARIS = 'Europe/Paris';
 const NEW_YORK = 'America/New_York';
 const MIN = 60_000;
 
 describe('HUD formatting', () => {
 	it('shows the time and date of the zone', () => {
-		const t = Date.UTC(2026, 6, 5, 3, 4, 9);
-		expect(formatTime(t, PARIS)).toBe('05:04:09');
-		expect(formatDate(t, PARIS)).toBe('05 Jul 2026');
-		expect(formatTime(t, NEW_YORK)).toBe('23:04:09');
-		expect(formatDate(t, NEW_YORK)).toBe('04 Jul 2026');
+		const at = Date.UTC(2026, 6, 5, 3, 4, 9);
+		expect(formatTime(at, PARIS)).toBe('05:04:09');
+		expect(formatDate(at, PARIS)).toBe('05 Jul 2026');
+		expect(formatTime(at, NEW_YORK)).toBe('23:04:09');
+		expect(formatDate(at, NEW_YORK)).toBe('04 Jul 2026');
+		expect(formatDate(at, PARIS, 'fr-FR')).toBe('05 juil. 2026');
 	});
 
 	it('follows daylight saving time', () => {
@@ -35,19 +39,40 @@ describe('HUD formatting', () => {
 	});
 
 	it('gives an observation its age only when it is far from the scene', () => {
-		const t = Date.UTC(2026, 6, 15, 18);
-		expect(ageSuffix(t, t + 14 * MIN)).toBe('');
-		expect(ageSuffix(t, t + 40 * MIN)).toBe(' · 40 min earlier');
-		expect(ageSuffix(t, t - 20 * MIN)).toBe(' · 20 min later');
-		expect(ageSuffix(t, t + 130 * MIN)).toBe(' · 2 h earlier');
+		const at = Date.UTC(2026, 6, 15, 18);
+		expect(ageSuffix(at, at + 14 * MIN, t)).toBe('');
+		expect(ageSuffix(at, at + 40 * MIN, t)).toBe(' · 40 min earlier');
+		expect(ageSuffix(at, at - 20 * MIN, t)).toBe(' · 20 min later');
+		expect(ageSuffix(at, at + 130 * MIN, t)).toBe(' · 2 h earlier');
 	});
 
 	it('captions the storm position, its age, or its absence', () => {
-		const t = Date.UTC(2026, 6, 15, 18, 30);
-		expect(positionCaption({ state: 'pending', time: null }, t)).toBe('');
-		expect(positionCaption({ state: 'current', time: t }, t + 5 * MIN, 'UTC')).toBe('Position observed 18:30');
-		expect(positionCaption({ state: 'current', time: t }, t + 45 * MIN, 'UTC')).toBe('Position observed 18:30 · 45 min earlier');
-		expect(positionCaption({ state: 'lost', time: t }, t + TRACK_CURRENT_MS + MIN, 'UTC')).toBe('No position since 18:30');
+		const at = Date.UTC(2026, 6, 15, 18, 30);
+		expect(positionCaption({ state: 'pending', time: null }, at, t)).toBe('');
+		expect(positionCaption({ state: 'current', time: at }, at + 5 * MIN, t, 'UTC')).toBe('Position observed 18:30');
+		expect(positionCaption({ state: 'current', time: at }, at + 45 * MIN, t, 'UTC')).toBe('Position observed 18:30 · 45 min earlier');
+		expect(positionCaption({ state: 'current', time: at }, at + 45 * MIN, fr, 'UTC')).toBe('Position observée à 18:30 · 45 min plus tôt');
+		expect(positionCaption({ state: 'lost', time: at }, at + TRACK_CURRENT_MS + MIN, t, 'UTC')).toBe('No position since 18:30');
+	});
+
+	it('names a storm with its country in the language of the page', () => {
+		const orlando = { label: 'Orlando, Florida, United States', country_code: 'US' };
+		expect(stormLabel(orlando, t)).toBe(orlando.label);
+		expect(stormLabel(orlando, fr)).toBe('Orlando, Florida, États-Unis');
+		expect(stormLabel({ label: 'Spain', country_code: 'ES' }, fr)).toBe('Espagne');
+		expect(stormLabel({ label: 'Somaliland', country_code: null }, fr)).toBe('Somaliland');
+		expect(stormLabel({ label: 'Somewhere', country_code: '-99' }, fr)).toBe('Somewhere');
+	});
+
+	it('words a storm off a coast', () => {
+		const algiers = { label: 'Mediterranean Sea, off Algiers, Algeria', country_code: null };
+		expect(stormLabel(algiers, t)).toBe(algiers.label);
+		expect(stormLabel(algiers, fr)).toBe('Mediterranean Sea, face à Algiers, Algeria');
+	});
+
+	it('names every level, and keeps to the known ones', () => {
+		expect([1, 2, 3, 4, 5].map((level) => levelName(level, t))).toEqual(['Light', 'Moderate', 'Strong', 'Intense', 'Exceptional']);
+		expect(levelName(6, t)).toBe('Exceptional');
 	});
 });
 
@@ -58,12 +83,12 @@ describe('storm captions', () => {
 	const point = { time: Date.parse('2026-07-15T18:31:00Z'), lat: 0, lon: 0, radiusKm: 10 };
 	const observation = { state: 'current' as const, point, previous: null };
 	const observed = Date.parse('2026-07-15T18:34:00Z');
-	const caption = (selection: LiveSelection, wall = publishedAt) => liveCaption({ live: selection, observation, observed }, wall, 'UTC');
+	const caption = (selection: LiveSelection, wall = publishedAt, text = t) => liveCaption({ live: selection, observation, observed }, wall, text, 'UTC');
 
 	it('names a live storm, its level and where it was last seen', () => {
 		expect(caption(live)).toEqual(['Tampa · Intense electrical activity so far', 'Position observed 18:31']);
 		expect(caption({ ...live, cell: { ...cell, name: null, level: 2 } })[0]).toBe('Storm · Moderate electrical activity so far');
-		expect(liveCaption({ live: null, observation, observed }, publishedAt)).toEqual([]);
+		expect(liveCaption({ live: null, observation, observed }, publishedAt, t)).toEqual([]);
 	});
 
 	it('explains merges, splits, ends and late updates', () => {
@@ -77,10 +102,22 @@ describe('storm captions', () => {
 		expect(caption(live, publishedAt + ACTIVE_STALE_MS)).toHaveLength(2);
 	});
 
+	it('says the same in French', () => {
+		const wall = publishedAt + ACTIVE_STALE_MS + 1;
+		const merged = { name: null, at: Date.parse('2026-07-15T18:44:10Z') };
+		expect(caption({ ...live, merged, splits: [cell, cell] }, wall, fr)).toEqual([
+			'Tampa · activité électrique intense jusqu’ici',
+			'Position observée à 18:31',
+			'L’orage suivi l’a rejoint à 18:44',
+			'2 cellules s’en sont détachées',
+			'Pas de mise à jour depuis 18:36',
+		]);
+	});
+
 	it('marks the end of a closed replay storm once the scene passes its last flash', () => {
 		const storm = { t_end: '2026-10-19T05:22:58Z', closed: true };
-		expect(endedCaption(storm, Date.parse('2026-10-19T05:22:00Z'), 'UTC')).toBe('');
-		expect(endedCaption(storm, Date.parse('2026-10-19T05:30:00Z'), 'UTC')).toBe('Ended · last flash 05:22');
-		expect(endedCaption({ ...storm, closed: false }, Date.parse('2026-10-19T05:30:00Z'), 'UTC')).toBe('');
+		expect(endedCaption(storm, Date.parse('2026-10-19T05:22:00Z'), t, 'UTC')).toBe('');
+		expect(endedCaption(storm, Date.parse('2026-10-19T05:30:00Z'), t, 'UTC')).toBe('Ended · last flash 05:22');
+		expect(endedCaption({ ...storm, closed: false }, Date.parse('2026-10-19T05:30:00Z'), t, 'UTC')).toBe('');
 	});
 });

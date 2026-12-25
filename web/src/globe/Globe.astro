@@ -1,6 +1,15 @@
+---
+import type { Dictionary } from '../i18n';
+
+interface Props {
+	t: Dictionary['page'];
+}
+const { t } = Astro.props;
+---
+
 <div class="globe-map" data-globe-map hidden></div>
 <canvas class="globe-canvas" data-globe-canvas aria-hidden="true"></canvas>
-<div class="coverage-label" role="tooltip" data-coverage-label data-kind="gap" hidden><span class="gap">No satellite lightning coverage</span><span class="storms">Storms seen by Himawari<small>Cold cloud tops, hourly. No lightning feed here.</small></span></div>
+<div class="coverage-label" role="tooltip" data-coverage-label data-kind="gap" hidden><span class="gap">{t.gap}</span><span class="storms">{t.coldTops}<small>{t.coldTopsNote}</small></span></div>
 <div class="cyclone-labels" data-cyclone-labels aria-hidden="true"></div>
 
 <style>
@@ -88,6 +97,7 @@
 </style>
 
 <script>
+	import { pageText } from '../i18n/text';
 	import { mountGlobeIsland } from './island';
 
 	const canvas = document.querySelector<HTMLCanvasElement>('[data-globe-canvas]');
@@ -96,5 +106,5 @@
 	const coverageLabel = document.querySelector<HTMLElement>('[data-coverage-label]') ?? undefined;
 	const cycloneLabels = document.querySelector<HTMLElement>('[data-cyclone-labels]') ?? undefined;
 	const mapHolder = document.querySelector<HTMLElement>('[data-globe-map]') ?? undefined;
-	if (canvas && intro && fallback) mountGlobeIsland({ canvas, intro, fallback, coverageLabel, cycloneLabels, mapHolder });
+	if (canvas && intro && fallback) mountGlobeIsland({ canvas, intro, fallback, text: pageText(), coverageLabel, cycloneLabels, mapHolder });
 </script>

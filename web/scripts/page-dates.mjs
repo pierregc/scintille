@@ -2,8 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import process from 'node:process';
+import { DEFAULT_LANG, LANGS } from './languages.mjs';
 
 const PAGES = join(import.meta.dirname, '..', 'src', 'pages');
+const I18N = join(PAGES, '..', 'i18n');
 
 function git(cwd, args) {
 	try {
@@ -13,7 +15,7 @@ function git(cwd, args) {
 	}
 }
 
-/** What an .astro file says: its source without styles, scripts, comments and spacing. */
+/** What a file says: its source without styles, scripts, comments and spacing. */
 export function content(source) {
 	return source.replace(/<(style|script)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim();
 }
@@ -45,14 +47,20 @@ export function changedOn(file, today = new Date().toISOString().slice(0, 10)) {
 	return day;
 }
 
-/** Day each page's content last changed, by path. */
+/** Day each page's content last changed, by path; a page in every language follows its own dictionary. */
 export function pageDates() {
+	const latest = (days) => days.sort().at(-1);
 	return Object.fromEntries(
 		readdirSync(PAGES, { recursive: true })
 			.filter((path) => path.endsWith('.astro'))
-			.map((path) => {
-				const route = path.replace(/(^|\/)index\.astro$/, '$1').replace(/\.astro$/, '/');
-				return [`/${route}`, sources(join(PAGES, path)).map((file) => changedOn(file)).sort().at(-1)];
+			.flatMap((path) => {
+				const route = `/${path.replace(/(^|\/)index\.astro$/, '$1').replace(/\.astro$/, '/')}`;
+				const day = latest(sources(join(PAGES, path)).map((file) => changedOn(file)));
+				if (!route.startsWith('/[...lang]/')) return [[route, day]];
+				return LANGS.map((lang) => [
+					route.replace('/[...lang]', lang === DEFAULT_LANG ? '' : `/${lang}`),
+					latest([day, changedOn(join(I18N, `${lang}.ts`))]),
+				]);
 			}),
 	);
 }

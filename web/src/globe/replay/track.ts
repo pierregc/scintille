@@ -4,6 +4,8 @@ import type { StormDetail, StormTrackPoint } from '../../contract/types';
 type TrackSample = Pick<StormTrackPoint, 'time' | 'lat' | 'lon'>;
 import { kmToWorld } from '../flight';
 import { latLonToVector } from '../sun';
+import { levelName, stormLabel } from '../../components/hud/format';
+import { fill, type Text } from '../../i18n/text';
 
 /** Centroid observations can be an hour apart; larger gaps remain disconnected. */
 export const TRACK_MAX_GAP_MS = 2 * 3_600_000;
@@ -55,8 +57,8 @@ export function trackColor(level: number): string {
 	return COLORS[level - 1] ?? COLORS[0];
 }
 
-export function trackCaption(detail: StormDetail): string {
-	return `Observed track · ${detail.storm.level_name} electrical activity (whole storm)`;
+export function trackCaption({ storm }: StormDetail, t: Text): string {
+	return fill(t.track, { storm: stormLabel(storm, t), level: levelName(storm.level, t) });
 }
 
 function observedCount(times: readonly number[], time: number): number {

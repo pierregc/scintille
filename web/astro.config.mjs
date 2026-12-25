@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 import sitemap from '@astrojs/sitemap';
 import { buildInfo } from './scripts/build-info.mjs';
+import { DEFAULT_LANG, LANGS } from './scripts/languages.mjs';
 import { pageDates } from './scripts/page-dates.mjs';
 import { places } from './scripts/places.mjs';
 import { replayFixtures } from './scripts/replay-fixtures.mjs';
@@ -22,7 +23,12 @@ export default defineConfig({
 		places(),
 		sitemap({
 			filter: (page) => !page.endsWith('/render/'),
-			serialize: (item) => ({ ...item, lastmod: dates[item.url.slice(SITE.length)] }),
+			i18n: { defaultLocale: DEFAULT_LANG, locales: Object.fromEntries(LANGS.map((lang) => [lang, lang])) },
+			serialize: (item) => ({
+				...item,
+				links: item.links?.concat(item.links.filter((link) => link.lang === DEFAULT_LANG).map((link) => ({ ...link, lang: 'x-default' }))),
+				lastmod: dates[item.url.slice(SITE.length)],
+			}),
 		}),
 	],
 });

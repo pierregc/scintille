@@ -7,12 +7,6 @@ export type Gesture = 'turn' | 'zoom' | 'tilt';
 
 export const isGesture = (step: HintStep): step is Gesture => step === 'turn' || step === 'zoom' || step === 'tilt';
 
-export const HINT_TEXT: Record<Gesture, { mouse: string; touch: string }> = {
-	turn: { mouse: 'Drag to turn', touch: 'Drag to turn' },
-	zoom: { mouse: 'Zoom', touch: 'Zoom' },
-	tilt: { mouse: 'Right-drag to tilt', touch: 'Slide two fingers to tilt' },
-};
-
 /** Steps a previous visit already showed or saw done, keeping only known ones. */
 export function parseSeen(raw: string | null): HintStep[] {
 	if (!raw) return [];

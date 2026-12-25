@@ -71,3 +71,4 @@ What becomes easier, what becomes harder, what we must watch.
 | [0039](0039-wind-layer.md) | Wind from the clouds service, two looks | accepted |
 | [0040](0040-tropical-cyclones.md) | Tropical cyclones from NCEP TC vitals | accepted |
 | [0042](0042-map-mode.md) | Map mode: MapLibre on OpenFreeMap tiles under the globe scene | proposed |
+| [0043](0043-site-languages.md) | Site languages: one dictionary per language, carried by its page | accepted |

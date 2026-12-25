@@ -115,7 +115,8 @@
 
 <script>
 	import { GLOBE_GONE, GLOBE_READY } from '../globe/island';
-	import { GestureReader, HINT_TEXT, HINTS_KEY, isGesture, nextStep, parseSeen, type HintStep } from './hud/hints';
+	import { pageText } from '../i18n/text';
+	import { GestureReader, HINTS_KEY, isGesture, nextStep, parseSeen, type HintStep } from './hud/hints';
 
 	const START_MS = 1500;
 	const HOLD_MS = 4500;
@@ -188,7 +189,7 @@
 			shownAt = performance.now();
 			if (isGesture(step)) {
 				hint.dataset.step = step;
-				text.textContent = HINT_TEXT[step][matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse'];
+				text.textContent = pageText().hints[step][matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse'];
 				hint.dataset.on = '';
 				after(HOLD_MS, leave);
 			} else {

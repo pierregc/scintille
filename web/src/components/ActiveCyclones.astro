@@ -1,5 +1,14 @@
+---
+import type { Dictionary } from '../i18n';
+
+interface Props {
+	t: Dictionary['page'];
+}
+const { t } = Astro.props;
+---
+
 <section class="cyclones" aria-labelledby="cyclones-label" data-active-cyclones hidden>
-	<h2 class="label" id="cyclones-label">Active tropical cyclones</h2>
+	<h2 class="label" id="cyclones-label">{t.cyclones}</h2>
 	<ul data-cyclone-list></ul>
 </section>
 
@@ -31,10 +40,12 @@
 	import type { GlobeApp } from '../globe/app';
 	import { listAltitude, tagText } from '../globe/cyclones';
 	import { GLOBE_GONE, GLOBE_READY } from '../globe/island';
+	import { pageText } from '../i18n/text';
 
 	const root = document.querySelector<HTMLElement>('[data-active-cyclones]');
 	const list = root?.querySelector<HTMLElement>('[data-cyclone-list]');
 	if (root && list) {
+		const t = pageText();
 		let app: GlobeApp | undefined;
 		let timer: ReturnType<typeof setInterval> | undefined;
 		let shown = '';
@@ -60,7 +71,7 @@
 				}));
 			}
 			views.forEach((view, i) => {
-				const [name, detail] = tagText(view);
+				const [name, detail] = tagText(view, t);
 				const [title, facts] = list.children[i].firstElementChild?.children ?? [];
 				if (title && title.textContent !== name) title.textContent = name;
 				if (facts && facts.textContent !== detail) facts.textContent = detail;

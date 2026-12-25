@@ -94,10 +94,10 @@ describe('production replay entry', () => {
 		data.openStorm.mockRejectedValueOnce(new Error('offline'));
 		expect(await replay.open('unavailable')).toBe(false);
 		expect(replay.state.selected).toBe(detail);
-		expect(replay.state.error).toContain('could not be opened');
+		expect(replay.state.error).toBe('unavailable');
 		data.openStorm.mockRejectedValueOnce(new ReplayExpiredError());
 		expect(await replay.open('expired')).toBe(false);
-		expect(replay.state.error).toContain('kept 60 days');
+		expect(replay.state.error).toBe('expired');
 		let resolve!: (value: StormDetail) => void;
 		data.openStorm.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
 		const pending = replay.open('slow');
