@@ -9,7 +9,6 @@ from dagster import (
     AssetCheckResult,
     AssetCheckSeverity,
     AssetCheckSpec,
-    AssetExecutionContext,
     AssetKey,
     Config,
     MaterializeResult,
@@ -317,9 +316,7 @@ class RegionHourlyConfig(Config):
     description="Flashes per UTC hour, country and source, each flash once. Reads the hours that "
     "changed in silver since the last run.",
 )
-def region_hourly(
-    context: AssetExecutionContext, config: RegionHourlyConfig, lake: LakeResource
-) -> MaterializeResult:  # type: ignore[type-arg]
+def region_hourly(config: RegionHourlyConfig, lake: LakeResource) -> MaterializeResult:  # type: ignore[type-arg]
     catalog = lake.catalog()
     sync_table(catalog, REGION_HOURLY)
     table = catalog.load_table(REGION_HOURLY.identifier)

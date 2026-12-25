@@ -10,7 +10,6 @@ from datetime import date, datetime, timedelta
 import numpy as np
 import polars as pl
 from dagster import (
-    AssetExecutionContext,
     AssetKey,
     Backoff,
     Config,
@@ -354,7 +353,6 @@ class RegionsConfig(Config):
     "latest and biggest storms of each country.",
 )
 def regions_feed(
-    context: AssetExecutionContext,
     config: RegionsConfig,
     lake: LakeResource,
     feed_bucket: FeedResource,
