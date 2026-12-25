@@ -1,5 +1,5 @@
 // Checks every built page has a unique title, description and canonical URL, that its JSON-LD
-// parses, that the home page has its text, and that robots.txt, llms.txt and the sitemap are built.
+// parses, and that robots.txt, llms.txt and the sitemap are built.
 import { access, readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import process from 'node:process';
@@ -37,6 +37,15 @@ const seen = { title: new Map(), description: new Map(), canonical: new Map() };
 
 if (files.length === 0) errors.push(`no HTML files found in ${DIST}`);
 
+// The home page says what it is without any script, under a title search results show whole.
+const home = await readFile(join(DIST, 'index.html'), 'utf8').catch(() => '');
+const intro = home.match(/<section\b[^>]*\sdata-intro[\s>][\s\S]*?<\/section>/i)?.[0] ?? '';
+const [, introTag, introText] = intro.match(/(<p\b[^>]*\sdata-intro-text\b[^>]*>)([\s\S]*?)<\/p>/i) ?? [];
+if (!introText || introText.trim().split(/\s+/).length < 15) errors.push('index.html: the introduction text is missing');
+else if ([intro.slice(0, intro.indexOf('>') + 1), introTag].some((tag) => /\shidden[\s=>]/i.test(tag))) errors.push('index.html: the introduction is hidden');
+const [homeTitle = ''] = extract(home).title;
+if (homeTitle.length > 60) errors.push(`index.html: title has ${homeTitle.length} characters, at most 60`);
+
 function checkJsonLd(page, html) {
 	for (const [, body] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gi)) {
 		let nodes;
@@ -73,15 +82,6 @@ for (const file of files) {
 		else seen[field].set(value, page);
 	}
 }
-
-// The home page says what it is without any script, under a title search results show whole.
-const home = await readFile(join(DIST, 'index.html'), 'utf8').catch(() => '');
-const intro = home.match(/<section\b[^>]*\sdata-intro[\s>][\s\S]*?<\/section>/i)?.[0] ?? '';
-const [, introTag, introText] = intro.match(/(<p\b[^>]*\sdata-intro-text\b[^>]*>)([\s\S]*?)<\/p>/i) ?? [];
-if (!introText || introText.trim().split(/\s+/).length < 15) errors.push('index.html: the introduction text is missing');
-else if ([intro.slice(0, intro.indexOf('>') + 1), introTag].some((tag) => /\shidden[\s=>]/i.test(tag))) errors.push('index.html: the introduction is hidden');
-const [homeTitle = ''] = extract(home).title;
-if (homeTitle.length > 60) errors.push(`index.html: title has ${homeTitle.length} characters, at most 60`);
 
 const SITEMAP = 'sitemap-index.xml';
 for (const name of [SITEMAP, 'sitemap-0.xml', 'llms.txt']) {
