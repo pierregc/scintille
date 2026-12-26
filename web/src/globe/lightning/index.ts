@@ -105,6 +105,8 @@ export interface Lightning {
 	viewKmPerPx: number;
 	/** Whether the cloud light shows; without it the glow keeps `ZOOM.glowLevel` near the floor. */
 	cloudLit: boolean;
+	/** Share of the veil clouds put over channels: 1 on the globe, `VEIL.overMap` over the map. */
+	veilShown: number;
 	/** Null when disabled. */
 	light: FlashLight | null;
 	/** Redraws the light map around what `camera` looks at; call once per frame before the main render. */
@@ -246,6 +248,8 @@ export function createLightning(
 	}
 	channelGeometry.instanceCount = 0;
 	const poolShift = new NumberUniform();
+	const veilShown = new NumberUniform();
+	veilShown.value = 1;
 	const pixelRatio = { value: 1 };
 	// Channel cores add to what is behind them, so they stay visible over a lit cloud; halos keep the brightest.
 	const ribbon = (halo: number) =>
@@ -255,6 +259,7 @@ export function createLightning(
 			uniforms: {
 				...material.uniforms,
 				poolShift,
+				veilShown,
 				pixelRatio,
 				viewport: { value: viewport },
 				halo: { value: halo },
@@ -416,6 +421,12 @@ export function createLightning(
 		set viewKmPerPx(kmPerPx) {
 			viewKmPerPx = kmPerPx;
 			applyBlend();
+		},
+		get veilShown() {
+			return veilShown.value;
+		},
+		set veilShown(share) {
+			veilShown.value = share;
 		},
 		get cloudLit() {
 			return cloudLit;
