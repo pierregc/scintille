@@ -105,6 +105,19 @@ describe('3D channel integration', () => {
 	});
 });
 
+describe('over the map', () => {
+	it('leaves the canvas alpha alone in every blend mode', () => {
+		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
+		const meshes = [lightning.mesh, ...lightning.mesh.children] as Mesh<InstancedBufferGeometry, ShaderMaterial>[];
+		expect(meshes).toHaveLength(4);
+		for (const { material } of meshes) {
+			expect(material.premultipliedAlpha).toBe(true);
+			expect(material.fragmentShader).toMatch(/gl_FragColor = vec4\(.*, 0\.0\);/);
+		}
+		lightning.dispose();
+	});
+});
+
 describe('storm view', () => {
 	it('shows each flash alone without forgetting the afterglow chosen for the globe', () => {
 		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
