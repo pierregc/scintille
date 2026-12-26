@@ -231,6 +231,7 @@ export function createLightning(
 		defines: cloudDefines,
 		blending: AdditiveBlending,
 		transparent: true,
+		premultipliedAlpha: true,
 		depthWrite: false,
 	});
 
@@ -261,6 +262,7 @@ export function createLightning(
 			},
 			defines: { ...cloudDefines },
 			transparent: true,
+			premultipliedAlpha: true,
 			depthWrite: false,
 			blending: halo ? CustomBlending : AdditiveBlending,
 			blendEquation: MaxEquation,
@@ -304,6 +306,7 @@ export function createLightning(
 		uniforms: { ...material.uniforms, blendWeight: screenWeight },
 		defines: cloudDefines,
 		transparent: true,
+		premultipliedAlpha: true,
 		depthWrite: false,
 	});
 	blendFlashes(screenMaterial, 'screen');

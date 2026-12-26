@@ -236,7 +236,7 @@ void main() {
 		fade = clamp(vLocal.x + 0.5, 0.0, 1.0) * clamp(vLength + 0.5 - vLocal.x, 0.0, 1.0);
 	}
 	vec3 hue = halo > 0.5 ? color * vTint : mix(vec3(1.0), color, 0.5);
-	gl_FragColor = vec4(hue * exposure * vLight * light, 1.0);
+	gl_FragColor = vec4(hue * exposure * vLight * light, 0.0);
 	#include <tonemapping_fragment>
 	vec3 value = gl_FragColor.rgb;
 	#include <colorspace_fragment>

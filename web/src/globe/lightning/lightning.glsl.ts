@@ -126,7 +126,8 @@ void main() {
 	float glow = r2 < 1.0 ? (exp(-r2 * 12.0) + 0.25 * exp(-r2 * 3.0)) * (1.0 - r2) : 0.0;
 	float light = vBrightness * glow * (1.0 - vDip);
 	if (light <= 0.0) discard;
-	gl_FragColor = vec4(color * exposure * light, 1.0);
+	// Alpha 0: light adds over the map under the canvas without hiding it.
+	gl_FragColor = vec4(color * exposure * light, 0.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
