@@ -1,6 +1,6 @@
 import { cloudLightGlsl } from '../lightning/cloud-light';
 import { flashLightGlsl } from '../lightning/light-map.glsl';
-import { reliefFieldGlsl, volumeFieldGlsl } from './field.glsl';
+import { reliefFieldGlsl, reliefToneGlsl, volumeFieldGlsl } from './field.glsl';
 
 export const cloudsVertexShader = /* glsl */ `
 uniform vec3 sunDirection;
@@ -43,6 +43,19 @@ uniform float cloudMaxOpacity;
 uniform vec2 cloudFadeLatitudes;
 uniform float cloudShown;
 
+#ifdef BAKED_RELIEF
+// Opacity, then the relief light rendered with the frame (ADR 0044): 1 leaves a colour unchanged.
+#define CLOUD vec2
+#define CLOUD_TEXEL(t) (t).rg
+#define CLOUD_OPACITY(c) (c).r
+uniform sampler2D cloudRelief;
+uniform sampler2D cloudReliefNext;
+#else
+#define CLOUD float
+#define CLOUD_TEXEL(t) (t).r
+#define CLOUD_OPACITY(c) (c)
+#endif
+
 // Cubic B-spline from four bilinear taps: rounds texel blocks off when zoomed in.
 float sampleOpacity(sampler2D map, vec2 uv, vec2 gx, vec2 gy) {
 #ifdef BICUBIC
@@ -71,6 +84,18 @@ float sampleOpacity(sampler2D map, vec2 uv, vec2 gx, vec2 gy) {
 #endif
 }
 
+#ifdef BAKED_RELIEF
+CLOUD globalCloud(int next, vec2 uv, vec2 gx, vec2 gy) {
+	return next == 0
+		? vec2(sampleOpacity(cloudMap, uv, gx, gy), textureGrad(cloudRelief, uv, gx, gy).r)
+		: vec2(sampleOpacity(cloudMapNext, uv, gx, gy), textureGrad(cloudReliefNext, uv, gx, gy).r);
+}
+#else
+CLOUD globalCloud(int next, vec2 uv, vec2 gx, vec2 gy) {
+	return next == 0 ? sampleOpacity(cloudMap, uv, gx, gy) : sampleOpacity(cloudMapNext, uv, gx, gy);
+}
+#endif
+
 #ifdef DETAIL
 uniform sampler2DArray detailTiles;
 uniform sampler2D detailPagesA;
@@ -80,7 +105,7 @@ uniform vec2 detailCells;
 uniform float detailOn;
 
 // Same B-spline inside one tile of the array; the tile's border holds its neighbours' texels.
-float tileOpacity(vec2 geo, float z, float slot) {
+CLOUD tileCloud(vec2 geo, float z, float slot) {
 	vec2 count = vec2(exp2(z + 1.0), exp2(z));
 	float size = detailGrid.x + 2.0 * detailGrid.y;
 	vec2 st = fract(geo * count) * detailGrid.x + detailGrid.y - 0.5;
@@ -96,22 +121,22 @@ float tileOpacity(vec2 geo, float z, float slot) {
 	vec2 g1 = w2 + w3;
 	vec2 h0 = (i - 0.5 + w1 / g0) / size;
 	vec2 h1 = (i + 1.5 + w3 / g1) / size;
-	float a = textureLod(detailTiles, vec3(h0.x, h0.y, slot), 0.0).r;
-	float b = textureLod(detailTiles, vec3(h1.x, h0.y, slot), 0.0).r;
-	float c = textureLod(detailTiles, vec3(h0.x, h1.y, slot), 0.0).r;
-	float d = textureLod(detailTiles, vec3(h1.x, h1.y, slot), 0.0).r;
+	CLOUD a = CLOUD_TEXEL(textureLod(detailTiles, vec3(h0.x, h0.y, slot), 0.0));
+	CLOUD b = CLOUD_TEXEL(textureLod(detailTiles, vec3(h1.x, h0.y, slot), 0.0));
+	CLOUD c = CLOUD_TEXEL(textureLod(detailTiles, vec3(h0.x, h1.y, slot), 0.0));
+	CLOUD d = CLOUD_TEXEL(textureLod(detailTiles, vec3(h1.x, h1.y, slot), 0.0));
 	return g0.y * (g0.x * a + g1.x * b) + g1.y * (g0.x * c + g1.x * d);
 }
 
 // The finest loaded tile over this cell, faded in over the one below it, else the global frame.
-float frameOpacity(sampler2D pages, sampler2D map, vec2 uv, vec2 geo, vec2 gx, vec2 gy) {
+CLOUD frameCloud(sampler2D pages, int next, vec2 uv, vec2 geo, vec2 gx, vec2 gy) {
 	ivec2 cell = ivec2(min(floor(geo * detailCells), detailCells - 1.0));
 	vec4 top = texelFetch(pages, ivec2(cell.x * 2, cell.y), 0) * 255.0;
-	if (top.g < 0.5) return sampleOpacity(map, uv, gx, gy);
-	float value = tileOpacity(geo, top.g, top.r);
+	if (top.g < 0.5) return globalCloud(next, uv, gx, gy);
+	CLOUD value = tileCloud(geo, top.g, top.r);
 	if (top.b < 254.5) {
 		vec4 under = texelFetch(pages, ivec2(cell.x * 2 + 1, cell.y), 0) * 255.0;
-		float base = under.g < 0.5 ? sampleOpacity(map, uv, gx, gy) : tileOpacity(geo, under.g, under.r);
+		CLOUD base = under.g < 0.5 ? globalCloud(next, uv, gx, gy) : tileCloud(geo, under.g, under.r);
 		value = mix(base, value, top.b / 255.0);
 	}
 	return value;
@@ -123,23 +148,32 @@ vec2 cloudGeo(vec3 n) {
 	return vec2(atan(-n.z, n.x) / 6.283185307 + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) / 3.141592654);
 }
 
-// Opacity of the blended frames at uv and geo, before the view's limb thickening.
-float cloudOpacity(vec2 uv, vec2 geo, vec2 gx, vec2 gy) {
-	float a;
-	float b;
+// The blended frames at uv and geo.
+CLOUD cloudAt(vec2 uv, vec2 geo, vec2 gx, vec2 gy) {
+	CLOUD a;
+	CLOUD b;
 #ifdef DETAIL
 	if (detailOn > 0.5) {
-		a = frameOpacity(detailPagesA, cloudMap, uv, geo, gx, gy);
-		b = cloudMix > 0.0 ? frameOpacity(detailPagesB, cloudMapNext, uv, geo, gx, gy) : a;
+		a = frameCloud(detailPagesA, 0, uv, geo, gx, gy);
+		b = cloudMix > 0.0 ? frameCloud(detailPagesB, 1, uv, geo, gx, gy) : a;
 	} else
 #endif
 	{
-		a = sampleOpacity(cloudMap, uv, gx, gy);
-		b = sampleOpacity(cloudMapNext, uv, gx, gy);
+		a = globalCloud(0, uv, gx, gy);
+		b = globalCloud(1, uv, gx, gy);
 	}
+	return mix(a, b, cloudMix);
+}
+
+float cloudCover(CLOUD cloud, vec2 geo) {
 	float sinLat = abs(sin((0.5 - geo.y) * 3.141592654));
 	float fade = 1.0 - smoothstep(cloudFadeLatitudes.x, cloudFadeLatitudes.y, sinLat);
-	return mix(a, b, cloudMix) * cloudMaxOpacity * fade * cloudShown;
+	return CLOUD_OPACITY(cloud) * cloudMaxOpacity * fade * cloudShown;
+}
+
+// Opacity of the blended frames at uv and geo, before the view's limb thickening.
+float cloudOpacity(vec2 uv, vec2 geo, vec2 gx, vec2 gy) {
+	return cloudCover(cloudAt(uv, geo, gx, gy), geo);
 }
 
 // Opacity the cloud shell shows above a direction (Earth's frame), at the frames' finest level.
@@ -174,6 +208,7 @@ varying vec3 vSun;
 varying vec3 vWorldPosition;
 
 ${cloudOpacityGlsl}
+${reliefToneGlsl}
 #ifdef VOLUME
 ${volumeFieldGlsl}
 ${reliefFieldGlsl}
@@ -227,9 +262,13 @@ void main() {
 	float level = twilight(s);
 	float direct = sqrt(max(s, 0.0)) * smoothstep(-0.02, 0.12, s);
 
-	float opacity = cloudOpacity(vUv, geo, uvDx, uvDy);
-#ifdef VOLUME
+	CLOUD cloud = cloudAt(vUv, geo, uvDx, uvDy);
+	float opacity = cloudCover(cloud, geo);
 	float relief = 1.0;
+#ifdef BAKED_RELIEF
+	relief = max(1.0 + (cloud.g * (255.0 / 128.0) - 1.0) * RELIEF_GAIN, 0.15);
+#endif
+#ifdef VOLUME
 	// Where heights are known: the shadows of taller clouds and the relief light (ADR 0034).
 	if (reliefOn > 0.0) {
 		float pxKm = distance(cameraPosition, vWorldPosition) * reliefKmPerUnit / max(dot(n, view), 0.3);
@@ -243,12 +282,14 @@ void main() {
 	float edge = exp(-(s - 0.03) * (s - 0.03) / 0.004);
 	color *= mix(vec3(1.0), warmTint, terminatorTint * edge);
 	color += nightColor * (1.0 - level);
-#ifdef VOLUME
 	color = reliefTone(color, relief);
-#endif
 	// Flashes light the cloud from inside, into its headroom and as a trace by day (at the local sun, as in the volume);
 	// clear sky has no alpha, so it never glows.
-	color += flashColor * (1.0 - exp(-flashGain * flashLightAt(vUv))) * max(1.0 - color, 0.0) * cloudLightDay(s - sunDip);
+	vec3 glow = flashColor * (1.0 - exp(-flashGain * flashLightAt(vUv))) * max(1.0 - color, 0.0) * cloudLightDay(s - sunDip);
+#ifdef BAKED_RELIEF
+	glow *= mix(1.0, relief, 0.7);
+#endif
+	color += glow;
 
 #ifdef VOLUME
 	// Near the ground, the flat layer eases dense clouds like the volume, so a storm looks as dense
@@ -260,6 +301,12 @@ void main() {
 	// Over the volume's share, so a deck keeps its cover while one renderer hands over to the other.
 	alpha *= (1.0 - drawn) / max(1.0 - drawn * alpha, 1e-3);
 
+#ifdef BAKED_RELIEF
+	// Between the clouds, the light missing from the ground is a black veil under them.
+	float under = (1.0 - alpha) * max(1.0 - relief, 0.0);
+	color *= alpha / max(alpha + under, 1e-3);
+	alpha += under;
+#endif
 	gl_FragColor = vec4(color, alpha * shown);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>

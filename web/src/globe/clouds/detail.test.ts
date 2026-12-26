@@ -9,6 +9,7 @@ import {
 	heightSource,
 	indexSlot,
 	levelFor,
+	NEUTRAL_RELIEF,
 	sourceLevels,
 	tileAt,
 	viewPoints,
@@ -100,6 +101,21 @@ describe('detailSource', () => {
 		expect(detailSource(ref({ index_bytes: 8 }), MANIFEST)).toBeNull();
 		expect(detailSource(ref({ fine: btoa('short') }), MANIFEST)).toBeNull();
 		expect(detailSource(ref({ fine: '%%%' }), MANIFEST)).toBeNull();
+	});
+});
+
+describe('relief index', () => {
+	const storm = stormRef([[3, 4], [5, 6]]);
+
+	it('covers the dense tiles, then the storm tiles', () => {
+		const relief = { index_offset: (SLOTS + 2) * 8, index_bytes: (SLOTS + 2) * 8 };
+		expect(detailSource(ref({ storm, relief }), MANIFEST)?.relief).toEqual({ indexOffset: relief.index_offset, indexBytes: relief.index_bytes });
+	});
+
+	it('is ignored when it does not match the pack', () => {
+		expect(source().relief).toBeNull();
+		expect(detailSource(ref({ storm, relief: { index_offset: SLOTS * 8, index_bytes: SLOTS * 8 } }), MANIFEST)?.relief).toBeNull();
+		expect(detailSource(ref({ relief: { index_offset: 8, index_bytes: SLOTS * 8 } }), MANIFEST)?.relief).toBeNull();
 	});
 });
 
@@ -391,6 +407,51 @@ describe('createCloudDetail', () => {
 		expect(heights.uniforms.heightOn.value).toBe(1);
 		expect(heights.uniforms.detailOn).toBeUndefined();
 		heights.dispose();
+	});
+
+	it('reads the relief light of a tile in the same range as its opacity', async () => {
+		const storm: [number, number][] = [[64, 32]];
+		const plain = pack(tilesUnderView, storm);
+		const before = new Uint32Array(plain.slice(0, (SLOTS + 1) * 8).buffer);
+		const head = (SLOTS + 1) * 16;
+		const index = new Uint32Array((SLOTS + 1) * 4);
+		const body: number[] = [];
+		for (let slot = 0; slot <= SLOTS; slot++) {
+			const [offset, length] = [before[2 * slot], before[2 * slot + 1]];
+			if (!length) continue;
+			index.set([head + body.length, length], 2 * slot);
+			body.push(...plain.slice(offset, offset + length));
+			// The coarsest tiles have no light.
+			if (slot < 128) continue;
+			index.set([head + body.length, 2], 2 * (SLOTS + 1 + slot));
+			body.push(200, 0);
+		}
+		const served = new Uint8Array(head + body.length);
+		served.set(new Uint8Array(index.buffer));
+		served.set(body, head);
+		const s = detailSource(ref({
+			fine: bitmap([[32, 16], [31, 16], [32, 15], [31, 15]]), storm: stormRef(storm),
+			relief: { index_offset: (SLOTS + 1) * 8, index_bytes: (SLOTS + 1) * 8 },
+		}), MANIFEST);
+		const renderer = { copyTextureToTexture: vi.fn(), initTexture: vi.fn() };
+		const fetchTile = rangeFetch(served);
+		const decode = async (blob: Blob, size: number) => new Uint8Array(size * size).fill(new Uint8Array(await blob.arrayBuffer())[0]);
+		const detail = createCloudDetail(renderer, { slots: 24, relief: true, fetch: fetchTile, decode, fadeMs: 0 });
+		for (let i = 0; i < 3; i++) {
+			detail.update(view([s, s]));
+			await detail.idle();
+		}
+		const lengths = fetchTile.mock.calls.map(([, init]) => {
+			const [, start, end] = /bytes=(\d+)-(\d+)/.exec(new Headers(init?.headers).get('Range') ?? '') ?? [];
+			return Number(end) - Number(start) + 1;
+		});
+		const tiles = renderer.copyTextureToTexture.mock.calls.map(([layer]) => [...((layer as DataTexture).image.data as Uint8Array).slice(0, 2)]);
+		expect(lengths.filter((n) => n < 8)).toHaveLength(tiles.length);
+		expect(lengths).toContain(5);
+		expect(tiles).toContainEqual([6, 200]);
+		expect(tiles).toContainEqual([5, 200]);
+		for (const [level, light] of tiles) expect(light).toBe(level === 3 ? NEUTRAL_RELIEF : 200);
+		detail.dispose();
 	});
 
 	it('shows nothing for frames without detail', () => {

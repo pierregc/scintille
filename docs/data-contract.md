@@ -250,6 +250,22 @@ that ignore it keep the global textures:
   (`y × 128 + x`). Their index of `index_bytes` starts at `index_offset`, after the other indexes,
   with one (offset, length) pair per listed slot in the same order. Tiles have the size and border
   of the other levels. A `-storms.tiles` object keeps the level 6 tiles under its storms.
+- With `SCINTILLE_CLOUD_RELIEF=1` (off by default, [ADR 0044](adr/0044-baked-cloud-relief.md)) every
+  opacity tile also gets a relief tile: how the hour's sun lights the clouds and how much of it
+  reaches the ground between them. An optional `relief` block inside `detail` declares it; clients
+  that ignore it read the other indexes as before:
+
+  ```json
+  "relief": { "index_offset": 28104, "index_bytes": 22984 }
+  ```
+
+  Its index starts at `index_offset`, after the other indexes: one pair per slot of the opacity
+  index, then one per slot of `storm`, in the same orders. Relief tiles are grayscale WebP of the
+  same size and border; 0 to 255 map onto 0 to about 2 times the brightness, 128 changes nothing.
+  Each one follows its opacity tile, so one range request reads both. A `-storms.tiles` object
+  keeps the relief of its tiles. The frame also gets a `relief` block with one texture per tier,
+  of the form of `textures`, under `archive/clouds/relief-2k/` and `relief-4k/`
+  (`relief_path_pattern` in `cloud_archive_rules.json`).
 
 ### Cold cloud tops
 

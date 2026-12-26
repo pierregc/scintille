@@ -27,6 +27,17 @@ it.each(contractCases)('shares producer/reader contract case: $name', (test) => 
 	else expect(() => parseArchive(payload, '2026-07-15')).toThrow();
 });
 
+it('drops relief light outside the archive', () => {
+	const texture = { width: 2048, height: 1024, size_bytes: 10 };
+	const read = (path: string) => {
+		const payload = structuredClone(fixture) as unknown as { frames: Record<string, unknown>[] };
+		payload.frames[0].relief = { '2k': { ...texture, path } };
+		return parseArchive(payload, '2026-07-15').frames[0].relief;
+	};
+	expect(read('https://other.test/relief.webp')).toBeNull();
+	expect(read('../relief-2k/2026/07/15/20260715T180000Z-0a1b2c3d.webp')).not.toBeNull();
+});
+
 it('drops cold tops outside the archive', () => {
 	const payload = structuredClone(fixture) as unknown as { frames: Record<string, unknown>[] };
 	payload.frames[0].cold_tops = { path: 'https://other.test/tops.json', count: 1, size_bytes: 10 };

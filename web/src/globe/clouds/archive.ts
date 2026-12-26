@@ -1,7 +1,7 @@
 import type { Clouds } from './index';
 import { CLOUD_MAX_GAP_MS } from './index';
-import { type CloudFrame, loadCloudFrame } from './frame';
-import { type CloudManifest, type CloudTier, coldTopsUrl, parseCloudManifest } from './manifest';
+import { type CloudFrame, disposeFrame, loadCloudFrame } from './frame';
+import { type CloudManifest, type CloudTier, coldTopsUrl, parseCloudManifest, reliefUrl } from './manifest';
 import { type DetailSource, detailSource } from './detail';
 import { boundedBody } from './response';
 import { CLOUD_ARCHIVE_RULES as RULES } from '../../contract/cloud-archive';
@@ -14,6 +14,7 @@ const CACHED_DAYS = 6;
 const PREVIEW_TIER: CloudTier = '2k';
 const TEXTURE_PATH = new RegExp(RULES.texture_path_pattern);
 const DETAIL_PATH = new RegExp(RULES.detail_path_pattern);
+const RELIEF_PATH = new RegExp(RULES.relief_path_pattern);
 const COLD_TOPS_PATH = new RegExp(RULES.cold_tops_path_pattern);
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10);
 
@@ -34,6 +35,7 @@ export function parseArchive(json: unknown, day: string): ArchiveManifest {
 			!Number.isFinite(Date.parse(frame.expires_at))) throw new Error('invalid archive cloud frame');
 		if (frame.detail && !DETAIL_PATH.test(frame.detail.path)) frame.detail = null;
 		if (frame.cold_tops && !COLD_TOPS_PATH.test(frame.cold_tops.path)) frame.cold_tops = null;
+		if (Object.values(frame.relief ?? {}).some((texture) => !RELIEF_PATH.test(texture.path))) frame.relief = null;
 		for (const [tier, texture] of Object.entries(frame.textures)) {
 			if (!texture || !RULES.tiers.includes(tier) ||
 				!TEXTURE_PATH.test(texture.path) ||
@@ -51,7 +53,9 @@ export interface ArchiveCloudOptions {
 	clouds: Pick<Clouds, 'setFrame' | 'retainFrames' | 'frameTimes'>;
 	fetch?: typeof fetch;
 	now: () => number;
-	load?: (url: string, time: number, signal: AbortSignal) => Promise<CloudFrame>;
+	load?: (url: string, time: number, signal: AbortSignal, relief: string | null) => Promise<CloudFrame>;
+	/** Also load the relief light published with the frames (ADR 0044). */
+	relief?: boolean;
 	/** Frames kept on the layer; the nearest to the scene time win. */
 	frames?: number;
 }
@@ -63,6 +67,7 @@ interface Source {
 	preview: string | null;
 	detail: DetailSource | null;
 	coldTops: string | null;
+	relief: string | null;
 	expires: number;
 }
 
@@ -110,7 +115,7 @@ export class ArchiveCloudFeed {
 		this.#options = options;
 		this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
 		this.#now = options.now;
-		this.#load = options.load ?? ((url, time, signal) => loadCloudFrame(url, time, undefined, signal));
+		this.#load = options.load ?? ((url, time, signal, relief) => loadCloudFrame(url, time, undefined, signal, relief));
 		this.#root = options.baseUrl.endsWith('/') ? options.baseUrl : `${options.baseUrl}/`;
 		this.#frames = Math.max(options.frames ?? 3, 1);
 	}
@@ -181,6 +186,7 @@ export class ArchiveCloudFeed {
 				preview: preview ? new URL(preview.path, manifestUrl).href : null,
 				detail: detailSource(f.detail, manifestUrl),
 				coldTops: coldTopsUrl(f, manifestUrl),
+				relief: this.#options.relief ? reliefUrl(f, tier, manifestUrl) : null,
 				expires: Date.parse(f.expires_at),
 			}];
 		});
@@ -266,8 +272,8 @@ export class ArchiveCloudFeed {
 		this.#loading = work;
 		work.promise = (async () => {
 			try {
-				const frame = await this.#load(job.url, job.source.time, request.signal);
-				if (request.signal.aborted || !this.#place(frame, job.source, job.url)) frame.texture.dispose();
+				const frame = await this.#load(job.url, job.source.time, request.signal, job.source.relief);
+				if (request.signal.aborted || !this.#place(frame, job.source, job.url)) disposeFrame(frame);
 			} catch {
 				if (!request.signal.aborted) this.#failed.set(job.url, this.#now() + REFRESH_MS);
 			}

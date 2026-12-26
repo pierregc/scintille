@@ -1,5 +1,5 @@
 import { type Backoff, backoffDelay, DEFAULT_BACKOFF, documentVisibility, type Visibility } from '../live/client';
-import { type CloudFrame, loadCloudFrame } from './frame';
+import { type CloudFrame, disposeFrame, loadCloudFrame } from './frame';
 import { type CloudManifest, type CloudTier, frameSources, parseCloudManifest } from './manifest';
 
 /** New frames appear about once an hour; the manifest is cached for 60 s. */
@@ -20,7 +20,9 @@ export interface CloudFeedOptions {
 	fetch?: typeof fetch;
 	visibility?: Visibility;
 	random?: () => number;
-	load?: (url: string, time: number) => Promise<CloudFrame>;
+	load?: (url: string, time: number, relief: string | null) => Promise<CloudFrame>;
+	/** Also load the relief light published with the frames (ADR 0044). */
+	relief?: boolean;
 	onError?: (error: unknown) => void;
 }
 
@@ -35,7 +37,8 @@ export class CloudFeed {
 	readonly #fetch: typeof fetch;
 	readonly #visibility: Visibility;
 	readonly #random: () => number;
-	readonly #load: (url: string, time: number) => Promise<CloudFrame>;
+	readonly #load: NonNullable<CloudFeedOptions['load']>;
+	readonly #relief: boolean;
 	readonly #onError: (error: unknown) => void;
 	readonly #loaded = new Set<string>();
 	#manifest: CloudManifest | null = null;
@@ -60,7 +63,8 @@ export class CloudFeed {
 		this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
 		this.#visibility = options.visibility ?? documentVisibility;
 		this.#random = options.random ?? Math.random;
-		this.#load = options.load ?? ((url, time) => loadCloudFrame(url, time));
+		this.#load = options.load ?? ((url, time, relief) => loadCloudFrame(url, time, undefined, undefined, relief));
+		this.#relief = options.relief ?? false;
 		this.#onError = options.onError ?? (() => {});
 	}
 
@@ -138,13 +142,13 @@ export class CloudFeed {
 				if (this.#loaded.has(source.url)) continue;
 				let frame: CloudFrame;
 				try {
-					frame = await this.#load(source.url, source.time);
+					frame = await this.#load(source.url, source.time, this.#relief ? source.relief : null);
 				} catch (error) {
 					frameError ??= error;
 					continue;
 				}
 				if (!this.#running || revision !== this.#revision) {
-					frame.texture.dispose();
+					disposeFrame(frame);
 					return;
 				}
 				this.#loaded.add(source.url);
