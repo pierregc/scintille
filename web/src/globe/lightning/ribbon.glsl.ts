@@ -166,7 +166,7 @@ void main() {
 #endif
 	}
 #endif
-	opacity *= veilShown;
+	opacity *= inCloud ? ${f(VEIL.crisp)} : veilShown;
 	if (inCloud) {
 		// Slightly transparent from above; at a slant the cloud crossed toward the eye veils and spreads it (ADR 0035).
 		vec2 seen = seenThrough(opacity, slant);

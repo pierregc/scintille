@@ -107,14 +107,14 @@ describe('3D channel integration', () => {
 });
 
 describe('over the map', () => {
-	it('thins the cloud veil of the channel and its halo', () => {
+	it('thins the cloud veil of the channel and its halo, always in the cloud', () => {
 		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
 		const [channel, halo] = lightning.mesh.children as Mesh<InstancedBufferGeometry, ShaderMaterial>[];
 		expect(channel.material.uniforms.veilShown.value).toBe(1);
-		lightning.veilShown = VEIL.overMap;
-		expect(channel.material.uniforms.veilShown.value).toBe(VEIL.overMap);
-		expect(halo.material.uniforms.veilShown.value).toBe(VEIL.overMap);
-		expect(channel.material.vertexShader).toContain('opacity *= veilShown;');
+		lightning.veilShown = VEIL.crisp;
+		expect(channel.material.uniforms.veilShown.value).toBe(VEIL.crisp);
+		expect(halo.material.uniforms.veilShown.value).toBe(VEIL.crisp);
+		expect(channel.material.vertexShader).toContain('opacity *= inCloud ? 0.2 : veilShown;');
 		lightning.dispose();
 	});
 

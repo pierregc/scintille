@@ -44,3 +44,8 @@ tilt: from a grazing view it was drawn crisp over the cloud, so it read as lying
   instead of standing on it.
 - Cloud parallax over the ground grows by the 3 km raise in tilted views of the flat layer.
 - The methodology names the raised layer and the transparency over lightning as styled.
+
+## Update, 2026-12-26
+
+Channels in the cloud looked blurred. They now meet only 20 % of the veil (`VEIL.crisp`), from above and at a slant,
+so they stay sharp on the globe as over the map.
