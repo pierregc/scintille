@@ -497,7 +497,7 @@ export function createGlobeApp(
 		wind.update({ renderer, kmPerPx, wallMs, sun: sunDirection(new Date(now)), steady: reducedMotion.matches, stormView });
 		lightning.stormView = stormView;
 		lightning.viewKmPerPx = kmPerPx;
-		lightning.veilShown = VEIL.overMap + (1 - VEIL.overMap) * photo;
+		lightning.veilShown = VEIL.crisp + (1 - VEIL.crisp) * photo;
 		lightning.setTime(now, delays, clock.mode === 'replay' ? clock.speed : 1);
 		sound.update(now, delays, lightning.heroShare);
 		if (!renderParams && pacer.fps === FOCUSED_FPS && fps.frame(time)) downgrade();

@@ -105,7 +105,7 @@ export interface Lightning {
 	viewKmPerPx: number;
 	/** Whether the cloud light shows; without it the glow keeps `ZOOM.glowLevel` near the floor. */
 	cloudLit: boolean;
-	/** Share of the veil clouds put over channels: 1 on the globe, `VEIL.overMap` over the map. */
+	/** Share of the veil clouds put over channels below them: 1 on the globe, `VEIL.crisp` over the map. */
 	veilShown: number;
 	/** Null when disabled. */
 	light: FlashLight | null;

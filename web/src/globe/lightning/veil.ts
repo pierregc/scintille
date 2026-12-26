@@ -23,8 +23,8 @@ export const VEIL = {
 	reliefMin: 0.3,
 	/** Seen from above, a flash meets this share of the cloud's opacity: clouds slightly transparent over lightning (styled, ADR 0035). */
 	through: 0.55,
-	/** Share of the opacity kept over the map, which has no clouds: a crisp channel, still softer than a road (styled). */
-	overMap: 0.2,
+	/** Share of the opacity kept for a channel in the cloud, and for any channel over the map, which has no clouds: crisp, still softer than a road (styled). */
+	crisp: 0.2,
 	/** Over these slant paths (1 / cosine of the view to the vertical, at most maxPath) the cloud crossed toward the eye veils a flash fully, spread that much farther: at a slant it reads inside the cloud. */
 	slantPath: [1.5, 4],
 	maxPath: 5,
