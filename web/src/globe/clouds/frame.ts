@@ -12,9 +12,26 @@ export interface CloudFrame {
 	detail?: DetailSource | null;
 	/** Cold cloud tops of the same observation (ADR 0038), if published. */
 	coldTops?: string | null;
+	/** Relief light of the same observation, same mapping (ADR 0044), if asked for and published. */
+	relief?: Texture | null;
 }
 
-export async function loadCloudFrame(url: string, time: number, loader = new TextureLoader(), signal?: AbortSignal): Promise<CloudFrame> {
+export function disposeFrame(frame: CloudFrame): void {
+	frame.texture.dispose();
+	frame.relief?.dispose();
+}
+
+export async function loadCloudFrame(
+	url: string, time: number, loader = new TextureLoader(), signal?: AbortSignal, relief?: string | null,
+): Promise<CloudFrame> {
+	const [texture, light] = await Promise.all([
+		loadTexture(url, loader, signal),
+		relief ? loadTexture(relief, loader, signal).catch(() => null) : null,
+	]);
+	return relief ? { texture, time, relief: light } : { texture, time };
+}
+
+async function loadTexture(url: string, loader: TextureLoader, signal?: AbortSignal): Promise<Texture> {
 	const response = await fetch(url, { signal });
 	if (!response.ok) throw new Error('cloud texture unavailable');
 	const bytes = await boundedBody(response, CLOUD_ARCHIVE_RULES.max_frame_bytes);
@@ -28,5 +45,5 @@ export async function loadCloudFrame(url: string, time: number, loader = new Tex
 	// One channel on the GPU: a quarter of the memory of the decoded RGBA image.
 	texture.format = RedFormat;
 	texture.wrapS = RepeatWrapping;
-	return { texture, time };
+	return texture;
 }

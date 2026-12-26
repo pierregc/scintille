@@ -5,6 +5,9 @@ import { fileURLToPath, URL } from 'node:url';
 import { buildInfo } from './build-info.mjs';
 import { framingFixtures } from './framing-fixtures.ts';
 
+/** @param {string} headers */
+export const allowDemo = (headers) => headers.replace("connect-src 'self'", "connect-src 'self' https://raw.githubusercontent.com");
+
 /** @returns {import('astro').AstroIntegration} */
 export function replayFixtures() {
 	return {
@@ -12,6 +15,9 @@ export function replayFixtures() {
 		hooks: {
 			'astro:build:done': async ({ dir }) => {
 				if (buildInfo().pr === null) return;
+				// The relief demo (ADR 0044) is read from a branch of the repository.
+				const headers = join(fileURLToPath(dir), '_headers');
+				await writeFile(headers, allowDemo(await readFile(headers, 'utf8')));
 				const root = fileURLToPath(new URL('../../fixtures/', import.meta.url));
 				const metadataPath = 'storms/2026-07-15-orlando.json';
 				/** @type {import('../src/contract/types').StormDetail} */

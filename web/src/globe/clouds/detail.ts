@@ -7,6 +7,7 @@ import {
 	NearestFilter,
 	RedFormat,
 	RGBAFormat,
+	RGFormat,
 	UnsignedByteType,
 	Vector2,
 	Vector3,
@@ -33,6 +34,8 @@ export interface CloudDetailRef {
 	height?: CloudHeightRef | null;
 	/** Finer daytime tiles under strong storms, behind a sparse index (ADR 0037). */
 	storm?: CloudStormRef | null;
+	/** Relief light of every tile, right after its opacity in the pack (ADR 0044). */
+	relief?: { index_offset: number; index_bytes: number } | null;
 }
 
 export interface CloudStormRef {
@@ -77,6 +80,8 @@ export interface DetailSource {
 	heights?: DetailSource | null;
 	/** Finer tiles under strong storms, past the dense levels. */
 	storm?: StormTiles | null;
+	/** Index of the relief light: a pair per slot of `levels`, then one per storm tile. */
+	relief?: { indexOffset: number; indexBytes: number } | null;
 }
 
 export interface TileKey {
@@ -106,7 +111,16 @@ export function detailSource(ref: unknown, manifestUrl: string): DetailSource | 
 	};
 	source.heights = heightSource(r.height, source);
 	source.storm = stormTiles(r.storm, source);
+	source.relief = reliefIndex(r.relief, source);
 	return source;
+}
+
+function reliefIndex(ref: unknown, source: DetailSource): DetailSource['relief'] {
+	if (typeof ref !== 'object' || ref === null) return null;
+	const { index_offset: indexOffset, index_bytes: indexBytes } = ref as NonNullable<CloudDetailRef['relief']>;
+	const expected = source.indexBytes + (source.storm?.ranks.size ?? 0) * 8;
+	if (typeof indexOffset !== 'number' || indexOffset < source.indexBytes || indexBytes !== expected) return null;
+	return { indexOffset, indexBytes };
 }
 
 /** The sparse storm level of a pack; null when absent or not matching the contract. */
@@ -156,7 +170,7 @@ export function heightSource(ref: unknown, opacity: DetailSource): DetailSource 
 		}
 		coarse = new Uint8Array(Math.ceil(indexSlots(levels.slice(0, -1)) / 8));
 	}
-	return { ...opacity, levels, fine, coarse, indexOffset: h.index_offset, indexBytes: h.index_bytes, heights: null, storm: null };
+	return { ...opacity, levels, fine, coarse, indexOffset: h.index_offset, indexBytes: h.index_bytes, heights: null, storm: null, relief: null };
 }
 
 /** A base64 bitmap of `count` bits; undefined when malformed. */
@@ -336,6 +350,8 @@ export interface CloudDetailOptions {
 	finerFallback?: boolean;
 	/** Keep loading the coarsest level however far the view, where the global texture has nothing to offer (heights). */
 	coarsest?: boolean;
+	/** Keep the relief light of each tile in a second channel (ADR 0044). */
+	relief?: boolean;
 	fetch?: typeof fetch;
 	/** One byte per texel, rows from the north. */
 	decode?: (blob: Blob, size: number) => Promise<Uint8Array>;
@@ -361,6 +377,19 @@ export async function decodeTile(blob: Blob, size: number): Promise<Uint8Array> 
 	}
 }
 
+/** Stored relief light that leaves the clouds unchanged. */
+export const NEUTRAL_RELIEF = 128;
+
+/** Two channels per texel: opacity, then relief light, neutral without one. */
+export function withRelief(opacity: Uint8Array, light: Uint8Array | null): Uint8Array {
+	const out = new Uint8Array(opacity.length * 2);
+	for (let i = 0; i < opacity.length; i++) {
+		out[2 * i] = opacity[i];
+		out[2 * i + 1] = light ? light[i] : NEUTRAL_RELIEF;
+	}
+	return out;
+}
+
 interface Slot {
 	id: string;
 	key: TileKey;
@@ -381,14 +410,16 @@ export function createCloudDetail(
 		fadeMs = 400,
 		finerFallback = false,
 		coarsest = false,
+		relief = false,
 		fetch: fetchTile = (input, init) => fetch(input, init),
 		decode = decodeTile,
 	}: CloudDetailOptions = {},
 ): CloudDetail {
 	const size = RULES.detail_tile_size + 2 * RULES.detail_border;
 	const finest = levels[levels.length - 1];
-	const tiles = new DataArrayTexture(new Uint8Array(size * size * slotCount), size, size, slotCount);
-	tiles.format = RedFormat;
+	const format = relief ? RGFormat : RedFormat;
+	const tiles = new DataArrayTexture(new Uint8Array(size * size * slotCount * (relief ? 2 : 1)), size, size, slotCount);
+	tiles.format = format;
 	tiles.type = UnsignedByteType;
 	tiles.minFilter = LinearFilter;
 	tiles.magFilter = LinearFilter;
@@ -468,6 +499,15 @@ export function createCloudDetail(
 		return [index[2 * slot], index[2 * slot + 1]];
 	};
 
+	const reliefEntryOf = async (source: DetailSource, key: TileKey): Promise<[number, number]> => {
+		if (!relief || !source.relief) return [0, 0];
+		const index = await indexOf(source.url, source.relief.indexOffset, source.relief.indexBytes);
+		const slot = key.z === source.storm?.level
+			? source.indexBytes / 8 + (source.storm.ranks.get(key.y * columns(key.z) + key.x) ?? 0)
+			: indexSlot(source.levels, key);
+		return [index[2 * slot], index[2 * slot + 1]];
+	};
+
 	const freeSlot = (keep: Set<string>): number => {
 		let best = -1;
 		for (let i = 0; i < slots.length; i++) {
@@ -490,14 +530,17 @@ export function createCloudDetail(
 		loading.set(id, request);
 		const work = (async () => {
 			try {
-				const [offset, length] = await entryOf(source, key);
+				const [[offset, length], [lightOffset, lightLength]] = await Promise.all([entryOf(source, key), reliefEntryOf(source, key)]);
 				if (!length) throw new Error('cloud tile missing from its pack');
-				const bytes = await readRange(source.url, offset, length, request.signal);
-				const texels = await decode(new Blob([bytes], { type: 'image/webp' }), size);
-				if (request.signal.aborted || disposed || texels.length !== size * size) return;
+				const lit = lightLength > 0 && lightOffset === offset + length;
+				const bytes = await readRange(source.url, offset, length + (lit ? lightLength : 0), request.signal);
+				const read = (from: number, to: number) => decode(new Blob([bytes.slice(from, to)], { type: 'image/webp' }), size);
+				const [opacity, light] = await Promise.all([read(0, length), lit ? read(length, length + lightLength) : null]);
+				if (request.signal.aborted || disposed || opacity.length !== size * size) return;
+				const texels = relief ? withRelief(opacity, light) : opacity;
 				const free = freeSlot(keep);
 				if (free < 0) return;
-				const layer = new DataTexture(texels, size, size, RedFormat, UnsignedByteType);
+				const layer = new DataTexture(texels, size, size, format, UnsignedByteType);
 				layer.unpackAlignment = 1;
 				renderer.copyTextureToTexture(layer, tiles, null, new Vector3(0, 0, free));
 				slots[free] = { id, key, readyAt: performance.now(), usedAt: now };

@@ -1,11 +1,11 @@
-import { Color, FrontSide, type IUniform, Mesh, ShaderMaterial, SphereGeometry, type Texture, Vector2, Vector3, Vector4 } from 'three';
+import { Color, DataTexture, FrontSide, type IUniform, Mesh, RedFormat, ShaderMaterial, SphereGeometry, type Texture, Vector2, Vector3, Vector4 } from 'three';
 import { CLOUD_LIGHT } from '../lightning/cloud-light';
 import { sunDirection } from '../sun';
 import { MOON_CLOUD_COLOR, twilightUniforms } from '../twilight';
 import { CLOUD_DAY_COLOR, CLOUD_SHELL_KM, CLOUD_TERMINATOR_TINT, CLOUD_WARM_TINT, HANDOFF_TOP_KM } from './bounds';
 import { cloudsFragmentShader, cloudsVertexShader } from './clouds.glsl';
-import type { CloudDetail, DetailSource } from './detail';
-import type { CloudFrame } from './frame';
+import { type CloudDetail, type DetailSource, NEUTRAL_RELIEF } from './detail';
+import { type CloudFrame, disposeFrame } from './frame';
 import { browserStorage, type PreferenceStorage, readCloudsVisible, writeCloudsVisible } from './preference';
 import { blendPair, easePosition, framePosition, MAX_CLOUD_FRAMES } from './timeline';
 
@@ -41,6 +41,8 @@ export interface CloudsOptions {
 	maxFrames?: number;
 	/** Finer tiles near the camera, when the frames have them. */
 	detail?: CloudDetail;
+	/** Light the clouds with the relief rendered with the frames (ADR 0044). */
+	bakedRelief?: boolean;
 }
 
 export interface Clouds {
@@ -98,10 +100,13 @@ export function createClouds(
 		storage = browserStorage(),
 		maxFrames = MAX_CLOUD_FRAMES,
 		detail,
+		bakedRelief = false,
 	}: CloudsOptions = {},
 ): Clouds {
 	const geometry = new SphereGeometry(cloudShellRadius(radius, altitudeKm), widthSegments, heightSegments);
 	const twilight = twilightUniforms();
+	const noRelief = new DataTexture(new Uint8Array([NEUTRAL_RELIEF]), 1, 1, RedFormat);
+	noRelief.needsUpdate = true;
 	const opacity = {
 		uniforms: {
 			cloudMap: { value: null as Texture | null },
@@ -110,9 +115,14 @@ export function createClouds(
 			cloudMaxOpacity: { value: 0.92 },
 			cloudFadeLatitudes: { value: new Vector2(...CLOUD_FADE_LATITUDES.map((lat) => Math.sin(lat * DEG))) },
 			cloudShown: { value: 0 },
+			...(bakedRelief ? { cloudRelief: { value: noRelief as Texture }, cloudReliefNext: { value: noRelief as Texture } } : {}),
 			...detail?.uniforms,
 		},
-		defines: { ...(bicubic ? { BICUBIC: '' } : {}), ...(detail ? { DETAIL: '' } : {}) },
+		defines: {
+			...(bicubic ? { BICUBIC: '' } : {}),
+			...(detail ? { DETAIL: '' } : {}),
+			...(bakedRelief ? { BAKED_RELIEF: '' } : {}),
+		} as Record<string, string>,
 	};
 	const material = new ShaderMaterial({
 		vertexShader: cloudsVertexShader,
@@ -173,6 +183,9 @@ export function createClouds(
 		material.uniforms.cloudMap.value = frames[a].texture;
 		material.uniforms.cloudMapNext.value = frames[b].texture;
 		material.uniforms.cloudMix.value = mix;
+		if (!bakedRelief) return;
+		material.uniforms.cloudRelief.value = frames[a].relief ?? noRelief;
+		material.uniforms.cloudReliefNext.value = frames[b].relief ?? noRelief;
 	};
 
 	const detailFrames = (): readonly [DetailSource | null, DetailSource | null] => {
@@ -195,19 +208,22 @@ export function createClouds(
 			return frames.map((f) => f.time);
 		},
 		setFrame(next) {
-			if (disposed) return next.texture.dispose();
-			next.texture.anisotropy = Math.min(anisotropy, maxAnisotropy);
-			next.texture.needsUpdate = true;
+			if (disposed) return disposeFrame(next);
+			for (const texture of [next.texture, next.relief]) {
+				if (!texture) continue;
+				texture.anisotropy = Math.min(anisotropy, maxAnisotropy);
+				texture.needsUpdate = true;
+			}
 			const shown = mesh.visible ? shownTime() : Number.NaN;
 			const same = frames.findIndex((f) => f.time === next.time);
 			if (same >= 0) {
-				if (frames[same].texture !== next.texture) frames[same].texture.dispose();
+				if (frames[same].texture !== next.texture) disposeFrame(frames[same]);
 				frames[same] = next;
 			} else {
 				frames.push(next);
 				frames.sort((x, y) => x.time - y.time);
 			}
-			while (frames.length > Math.max(maxFrames, 1)) frames.shift()?.texture.dispose();
+			while (frames.length > Math.max(maxFrames, 1)) disposeFrame(frames.shift() as CloudFrame);
 			// Keep showing the same instant, if any is on screen; the next setTime eases toward the new target.
 			position = Number.isFinite(shown) ? framePosition(frames.map((f) => f.time), shown) : target();
 			show();
@@ -216,7 +232,7 @@ export function createClouds(
 		retainFrames(times) {
 			const shown = mesh.visible && frames.length > 0 ? shownTime() : Number.NaN;
 			for (let i = frames.length - 1; i >= 0; i--) {
-				if (!times.includes(frames[i].time)) frames.splice(i, 1)[0].texture.dispose();
+				if (!times.includes(frames[i].time)) disposeFrame(frames.splice(i, 1)[0]);
 			}
 			position = Number.isFinite(shown) && frames.length > 0 ? framePosition(frames.map((f) => f.time), shown) : target();
 			if (frames.length === 0) {
@@ -267,7 +283,8 @@ export function createClouds(
 		},
 		dispose() {
 			disposed = true;
-			for (const f of frames.splice(0)) f.texture.dispose();
+			for (const f of frames.splice(0)) disposeFrame(f);
+			noRelief.dispose();
 			geometry.dispose();
 			material.dispose();
 		},

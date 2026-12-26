@@ -146,10 +146,20 @@ vec3 farRelief(vec2 latLon, float pxKm) {
 
 // How much of the relief light shows: on dense enough cloud.
 float reliefWeight(float cover) { return reliefOn * smoothstep(0.4, 0.8, cover); }
+`;
+
+export const reliefToneGlsl = /* glsl */ `
+#ifdef BAKED_RELIEF
+const vec3 RELIEF_SHADE = vec3(0.92, 0.97, 1.06);
+// The haze over the clouds and the tone curve soften the stored contrast.
+const float RELIEF_GAIN = 1.45;
+#else
+const vec3 RELIEF_SHADE = vec3(0.85, 0.95, 1.15);
+#endif
 
 // A colour toned by the relief light: shade turns a little bluer, light only fills the headroom.
 vec3 reliefTone(vec3 c, float f) {
 	if (f >= 1.0) return c + c * max(1.0 - c, 0.0) * (f - 1.0) * 2.0;
-	return c * f * mix(vec3(1.0), vec3(0.85, 0.95, 1.15), clamp(2.0 * (1.0 - f), 0.0, 1.0));
+	return c * f * mix(vec3(1.0), RELIEF_SHADE, clamp(2.0 * (1.0 - f), 0.0, 1.0));
 }
 `;

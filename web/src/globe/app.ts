@@ -6,11 +6,13 @@ import { FlashDays } from './archive/days';
 import { atmosphereParameters, createAtmosphere } from './atmosphere';
 import { SceneClock } from './clock';
 import { cloudShellRadius, type Clouds, createClouds } from './clouds';
+import { disposeFrame } from './clouds/frame';
 import { ArchiveCloudFeed } from './clouds/archive';
 import { createColdTops } from './clouds/cold-tops';
 import { createCloudDetail } from './clouds/detail';
 import type { StyleBounds } from './clouds/bounds';
 import { createCloudVolume, type CloudVolume } from './clouds/volume';
+import { applyReliefDemo, RELIEF_DEMO } from './clouds/demo';
 import { attachDevClouds } from './clouds/dev';
 import { CloudFeed, LIVE_CLOUD_FRAMES } from './clouds/feed';
 import { CloudPlayback } from './clouds/playback';
@@ -193,6 +195,7 @@ export function createGlobeApp(
 
 	const clock = new SceneClock();
 	if (import.meta.env.DEV) applyDevReplay(clock, location.search);
+	const reliefDemo = preview && !renderParams && applyReliefDemo(clock, location.search);
 	const earth = createEarth(renderer, RADIUS, preset.textures);
 	scene.add(earth.mesh);
 	// Development and PR previews can switch to the base textures to compare.
@@ -218,19 +221,24 @@ export function createGlobeApp(
 	window.addEventListener('keydown', cycleSurface);
 	const atmosphere = createAtmosphere(RADIUS, preset.atmosphereSteps);
 	earth.mesh.add(atmosphere.mesh);
-	const cloudDetail = preset.cloudDetail && !renderParams ? createCloudDetail(renderer) : undefined;
+	const compareClouds = import.meta.env.DEV || BUILD.pr !== null;
+	const cloudMode = compareClouds ? new URLSearchParams(location.search).get('clouds') : null;
+	// Relief rendered with the frames (ADR 0044), light enough for the tiers without detail tiles.
+	const bakedRelief = cloudMode === 'baked' && !renderParams;
+	const cloudDetail = (preset.cloudDetail || bakedRelief) && !renderParams
+		? createCloudDetail(renderer, { relief: bakedRelief, slots: preset.cloudDetail ? 48 : 24 })
+		: undefined;
 	const clouds = createClouds(renderer.capabilities.getMaxAnisotropy(), {
 		radius: RADIUS,
 		bicubic: preset.cloudBicubic,
 		maxFrames: LIVE_CLOUD_FRAMES,
 		detail: cloudDetail,
+		bakedRelief,
 	});
 	const cloudInverse = new Matrix4();
 	earth.mesh.add(clouds.mesh);
 	// Clouds in relief near the ground (ADR 0028); phones keep the flat layer until a real phone is measured.
-	const compareClouds = import.meta.env.DEV || BUILD.pr !== null;
-	const cloudMode = compareClouds ? new URLSearchParams(location.search).get('clouds') : null;
-	const volumeScale = renderParams || phone || cloudMode === 'flat' ? 0 : preset.cloudVolume;
+	const volumeScale = renderParams || phone || bakedRelief || cloudMode === 'flat' ? 0 : preset.cloudVolume;
 	const heightDetail = volumeScale > 0 && cloudDetail
 		? createCloudDetail(renderer, { levels: CLOUD_ARCHIVE_RULES.detail_height_levels, prefix: 'height', slots: 80, finerFallback: true, coarsest: true })
 		: undefined;
@@ -263,21 +271,24 @@ export function createGlobeApp(
 	const cloudFeed = new CloudFeed({
 		baseUrl: liveBaseUrl(),
 		tier: preset.clouds,
+		relief: bakedRelief,
 		onFrame: (frame) => {
 			if (clock.mode !== 'replay' || renderParams) clouds.setFrame(frame);
-			else frame.texture.dispose();
+			else disposeFrame(frame);
 		},
 		onError: (error) => console.warn('clouds:', error),
 	});
 	const fixtureReplay = (import.meta.env.DEV || BUILD.pr !== null) &&
 		isReplayFixture(new URLSearchParams(location.search).get('storm'));
 	const replayBase = fixtureReplay && !import.meta.env.DEV
-		? new URL('/_replay-fixtures/', location.href).href : liveBaseUrl();
+		? new URL('/_replay-fixtures/', location.href).href
+		: reliefDemo ? RELIEF_DEMO.baseUrl : liveBaseUrl();
 	const cloudArchive = new ArchiveCloudFeed({
 		now: () => clock.wallTime(),
 		baseUrl: replayBase,
 		tier: preset.clouds,
 		clouds,
+		relief: bakedRelief,
 	});
 	const cloudPlayback = new CloudPlayback(clouds, cloudFeed, cloudArchive);
 	const detachCloudMode = clock.on('mode', () => {
@@ -561,7 +572,7 @@ export function createGlobeApp(
 		history.replaceState({ ...history.state, scintilleReplayFrame: checkpoint }, '', location.href);
 	};
 	if (navigation) window.addEventListener('pagehide', rememberFrame, { capture: true });
-	if (!(import.meta.env.DEV && new URLSearchParams(location.search).has('replay'))) void navigation?.restore();
+	if (!reliefDemo && !(import.meta.env.DEV && new URLSearchParams(location.search).has('replay'))) void navigation?.restore();
 
 	return {
 		flyTo: controls.flyTo,

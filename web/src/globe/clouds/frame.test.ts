@@ -1,7 +1,7 @@
 import { Texture, TextureLoader } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CLOUD_ARCHIVE_RULES } from '../../contract/cloud-archive';
-import { loadCloudFrame } from './frame';
+import { disposeFrame, loadCloudFrame } from './frame';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -27,5 +27,21 @@ describe('bounded cloud texture downloads', () => {
 		expect(revoke).toHaveBeenCalledOnce();
 		expect(revoke.mock.calls[0][0]).toMatch(/^blob:/);
 		texture.dispose();
+	});
+
+	it('loads the relief light beside the clouds and does without it when it fails', async () => {
+		const fetchFn = vi.fn(async (url: string) => new Response('image', { status: url.includes('missing') ? 404 : 200 }));
+		vi.stubGlobal('fetch', fetchFn);
+		const loader = new TextureLoader();
+		vi.spyOn(loader, 'loadAsync').mockImplementation(async () => new Texture<HTMLImageElement>());
+		const lit = await loadCloudFrame('https://example.test/cloud.webp', 42, loader, undefined, 'https://example.test/relief.webp');
+		expect(fetchFn).toHaveBeenCalledTimes(2);
+		expect(lit.relief).toBeInstanceOf(Texture);
+		const dispose = vi.spyOn(lit.relief as Texture, 'dispose');
+		disposeFrame(lit);
+		expect(dispose).toHaveBeenCalledOnce();
+		const flat = await loadCloudFrame('https://example.test/cloud.webp', 42, loader, undefined, 'https://example.test/missing.webp');
+		expect(flat.relief).toBeNull();
+		disposeFrame(flat);
 	});
 });

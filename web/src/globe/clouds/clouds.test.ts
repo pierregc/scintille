@@ -71,6 +71,22 @@ describe('createClouds', () => {
 		expect(clouds.frameTime).toBe(T0);
 	});
 
+	it('lights the clouds with the relief of each frame, neutral without one', () => {
+		const clouds = createClouds(16, { storage: memoryStorage(), bakedRelief: true });
+		const relief = new Texture({ width: 2048, height: 1024 });
+		let disposed = false;
+		relief.addEventListener('dispose', () => (disposed = true));
+		clouds.setFrame({ ...frame().frame, relief });
+		clouds.setFrame(frame(T0 + HOUR).frame);
+		clouds.setTime(T0 + HOUR / 2);
+		expect(uniforms(clouds).cloudRelief.value).toBe(relief);
+		expect(((uniforms(clouds).cloudReliefNext.value as Texture).image as { data: Uint8Array }).data[0]).toBe(128);
+		clouds.retainFrames([T0 + HOUR]);
+		expect(disposed).toBe(true);
+		clouds.dispose();
+		expect(uniforms(createClouds(16, { storage: memoryStorage() })).cloudRelief).toBeUndefined();
+	});
+
 	it('glows from the flash light map only while one is set', () => {
 		const clouds = createClouds(16, { storage: memoryStorage() });
 		const { uniforms } = clouds.mesh.material as unknown as { uniforms: Record<string, { value: unknown }> };
