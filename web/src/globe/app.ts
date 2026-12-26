@@ -30,6 +30,7 @@ import { CAMERA_FLOOR_KM, FLIGHT, kmToWorld, worldToKm } from './flight';
 import type { MapLayer } from './map/layer';
 import { inMapRange, MAP, mapMode } from './map/mode';
 import { CLOUD_TOP_KM, createLightning, type Lightning } from './lightning';
+import { VEIL } from './lightning/veil';
 import { bloomRadius, bloomStrength } from './lightning/zoom';
 import { type FlashRing, LateFlashes, type LiveClient, type LiveClientOptions, LIVE_DELAYS, liveBaseUrl, NO_DELAY, type SourceDelays, startLiveFeed } from './live';
 import { type FeedStatus, feedStatus } from './live/freshness';
@@ -496,6 +497,7 @@ export function createGlobeApp(
 		wind.update({ renderer, kmPerPx, wallMs, sun: sunDirection(new Date(now)), steady: reducedMotion.matches, stormView });
 		lightning.stormView = stormView;
 		lightning.viewKmPerPx = kmPerPx;
+		lightning.veilShown = VEIL.overMap + (1 - VEIL.overMap) * photo;
 		lightning.setTime(now, delays, clock.mode === 'replay' ? clock.speed : 1);
 		sound.update(now, delays, lightning.heroShare);
 		if (!renderParams && pacer.fps === FOCUSED_FPS && fps.frame(time)) downgrade();

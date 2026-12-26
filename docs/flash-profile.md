@@ -279,7 +279,8 @@ alone:
   seen at all, only in clear air.
 
 While the cloud layer is hidden or has no frame for the scene, channels in the cloud are veiled as if
-by an opacity of 0.6 and those below it stay crisp. Over sunlit clouds, which outshine a thin channel
+by an opacity of 0.6 and those below it stay crisp. The map has no clouds, so channels over it meet only 20 % of
+the opacity (`VEIL.overMap`). Over sunlit clouds, which outshine a thin channel
 seen from orbit, channels keep 30 % of their light.
 
 **Under clouds in relief.** Where the clouds are drawn in relief (ADR 0028, 0031), channels and the

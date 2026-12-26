@@ -10,6 +10,7 @@ import { aliveCount, aliveLoad, budgetStart, createLightning, LIGHT_WINDOW, ligh
 import { FlashPlayback } from './playback';
 import { flickerLength, PROFILE } from './profile';
 import { MAX_SEGMENTS } from './skeleton';
+import { VEIL } from './veil';
 import { maxBlendShare, PHONE, ZOOM } from './zoom';
 
 /** A playback that has played at `speed` up to `now`. */
@@ -106,6 +107,17 @@ describe('3D channel integration', () => {
 });
 
 describe('over the map', () => {
+	it('thins the cloud veil of the channel and its halo', () => {
+		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
+		const [channel, halo] = lightning.mesh.children as Mesh<InstancedBufferGeometry, ShaderMaterial>[];
+		expect(channel.material.uniforms.veilShown.value).toBe(1);
+		lightning.veilShown = VEIL.overMap;
+		expect(channel.material.uniforms.veilShown.value).toBe(VEIL.overMap);
+		expect(halo.material.uniforms.veilShown.value).toBe(VEIL.overMap);
+		expect(channel.material.vertexShader).toContain('opacity *= veilShown;');
+		lightning.dispose();
+	});
+
 	it('leaves the canvas alpha alone in every blend mode', () => {
 		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
 		const meshes = [lightning.mesh, ...lightning.mesh.children] as Mesh<InstancedBufferGeometry, ShaderMaterial>[];

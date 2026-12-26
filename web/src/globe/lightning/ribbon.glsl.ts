@@ -31,6 +31,7 @@ uniform float viewScale;
 uniform float pixelRatio;
 uniform float halo;
 uniform float haloStrength;
+uniform float veilShown;
 uniform vec3 sunDirection;
 
 varying vec2 vLocal;
@@ -165,6 +166,7 @@ void main() {
 #endif
 	}
 #endif
+	opacity *= veilShown;
 	if (inCloud) {
 		// Slightly transparent from above; at a slant the cloud crossed toward the eye veils and spreads it (ADR 0035).
 		vec2 seen = seenThrough(opacity, slant);
