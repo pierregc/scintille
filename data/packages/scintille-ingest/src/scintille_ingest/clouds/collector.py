@@ -173,6 +173,7 @@ class CompositeCollector:
         metrics: Metrics | None = None,
         profile: GfsProfile | None = None,
         storms: StormAreas | None = None,
+        relief: bool = False,
         cadence: float = 60.0,
         max_backoff: float = 600.0,
         deadline: timedelta = timedelta(minutes=45),
@@ -184,6 +185,7 @@ class CompositeCollector:
         self.skin = skin
         self.profile = profile
         self.storms = storms
+        self.relief = relief
         self.fallback = fallback
         self.publisher = publisher
         self.work_dir = work_dir
@@ -255,6 +257,8 @@ class CompositeCollector:
             table.label if table else f"lapse from {skin.label}",
             rendered.storm,
             tops,
+            rendered.relief or None,
+            rendered.relief_textures or None,
         )
         self.metrics.inc("cloud_frames_total")
         self.metrics.set("cloud_frame_age_seconds", (now - files.slot).total_seconds())
@@ -272,6 +276,7 @@ class CompositeCollector:
                     "height_bytes": sum(len(b) for b in rendered.heights.values()),
                     "storm_tiles": len(rendered.storm),
                     "storm_bytes": sum(len(b) for b in rendered.storm.values()),
+                    "relief_bytes": sum(len(b) for b in rendered.relief.values()),
                     "cold_tops": None if tops is None else len(tops),
                     "bytes": {tier: len(b) for tier, b in rendered.textures.items()},
                     "max_rss_mb": _max_rss_mb(resource.RUSAGE_SELF),
@@ -334,7 +339,9 @@ class CompositeCollector:
                 file.unlink(missing_ok=True)
         himawari = next((s for s in satellites if s.name == cold_tops.SATELLITE), None)
         tops = cold_tops.detect(himawari.infrared, base.top_at) if himawari else None
-        inputs = pyramid.Inputs(tuple(satellites), skin.values, subsolar, fallback, table, keys)
+        inputs = pyramid.Inputs(
+            tuple(satellites), skin.values, subsolar, fallback, table, keys, self.relief
+        )
         return pyramid.frame(inputs, self.workers), tops
 
     async def run(self) -> None:

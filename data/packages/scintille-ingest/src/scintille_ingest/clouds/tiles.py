@@ -150,26 +150,37 @@ def storm_index_offset(heights: bool) -> int:
     return (INDEX_SLOTS + (HEIGHT_SLOTS if heights else 0)) * 8
 
 
+def relief_index(heights: bool, storm: int) -> tuple[int, int]:
+    """Offset and length in bytes of the relief index of a pack with `storm` storm tiles."""
+    return storm_index_offset(heights) + storm * 8, (INDEX_SLOTS + storm) * 8
+
+
 def pack(
     tiles: Mapping[Key, bytes],
     heights: Mapping[Key, bytes] | None = None,
     storm: Mapping[Key, bytes] | None = None,
+    relief: Mapping[Key, bytes] | None = None,
 ) -> bytes:
     """One object per frame: an index of (offset, length) little-endian uint32 pairs, one per
     possible opacity tile (length 0 where absent); with `heights`, a second index of the same form
-    for the height levels; with `storm`, a pair per storm level tile present, in slot order; then
-    the WebP tiles back to back. Offsets count from the start."""
+    for the height levels; with `storm`, a pair per storm level tile present, in slot order; with
+    `relief`, a pair per opacity tile then per storm tile; then the WebP tiles back to back, each
+    relief right after its opacity so one range holds both. Offsets count from the start."""
     index = np.zeros((INDEX_SLOTS, 2), "<u4")
     height_index = np.zeros((HEIGHT_SLOTS if heights is not None else 0, 2), "<u4")
     storm_keys = sorted(storm or {}, key=storm_slot)
     assert all(k.z == STORM_LEVEL for k in storm_keys)
     storm_index = np.zeros((len(storm_keys), 2), "<u4")
+    light_index = np.zeros((INDEX_SLOTS + len(storm_keys) if relief else 0, 2), "<u4")
     body = io.BytesIO()
-    start = (INDEX_SLOTS + len(height_index) + len(storm_index)) * 8
+    start = (INDEX_SLOTS + len(height_index) + len(storm_index) + len(light_index)) * 8
     for key in sorted(tiles):
         data = tiles[key]
         index[index_slot(key)] = (start + body.tell(), len(data))
         body.write(data)
+        if relief and key in relief:
+            light_index[index_slot(key)] = (start + body.tell(), len(relief[key]))
+            body.write(relief[key])
     for key in sorted(heights or {}):
         data = (heights or {})[key]
         height_index[index_slot(key, HEIGHT_LEVELS)] = (start + body.tell(), len(data))
@@ -178,7 +189,11 @@ def pack(
         data = (storm or {})[key]
         storm_index[i] = (start + body.tell(), len(data))
         body.write(data)
-    return index.tobytes() + height_index.tobytes() + storm_index.tobytes() + body.getvalue()
+        if relief and key in relief:
+            light_index[INDEX_SLOTS + i] = (start + body.tell(), len(relief[key]))
+            body.write(relief[key])
+    indexes = (index, height_index, storm_index, light_index)
+    return b"".join(part.tobytes() for part in indexes) + body.getvalue()
 
 
 def unpack(data: bytes, key: Key) -> bytes | None:
@@ -193,6 +208,14 @@ def unpack_storm(data: bytes, key: Key, slots: str, index_offset: int) -> bytes 
         return None
     offset, length = np.frombuffer(data, "<u4", 2, index_offset + rank * 8)
     return data[int(offset) : int(offset) + int(length)]
+
+
+def unpack_relief(data: bytes, key: Key, slots: str, index_offset: int) -> bytes | None:
+    """`slots` are those of the storm level, empty without one."""
+    if key.z == STORM_LEVEL:
+        return unpack_storm(data, key, slots, index_offset + INDEX_SLOTS * 8)
+    offset, length = np.frombuffer(data, "<u4", 2, index_offset + index_slot(key) * 8)
+    return data[int(offset) : int(offset) + int(length)] if length else None
 
 
 def unpack_height(data: bytes, key: Key) -> bytes | None:

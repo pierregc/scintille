@@ -12,6 +12,7 @@ from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from scintille_contract.cloud_archive import (
     ARCHIVE_COLD_TOPS_PATTERN,
     ARCHIVE_DETAIL_PATTERN,
+    ARCHIVE_RELIEF_PATTERN,
     ARCHIVE_SCHEMA_VERSION,
     ARCHIVE_TEXTURE_PATTERN,
     CLOUD_TIERS,
@@ -84,6 +85,14 @@ class CloudStormDetail(BaseModel):
     """One (offset, length) pair per slot, in the same order."""
 
 
+class CloudRelief(BaseModel):
+    """Relief light of every tile of the same pack, each right after its opacity (ADR 0044)."""
+
+    index_offset: int = Field(strict=True, ge=0)
+    index_bytes: int = Field(strict=True, ge=0)
+    """One (offset, length) pair per possible opacity tile, then one per storm level tile."""
+
+
 class CloudDetail(BaseModel):
     """Finer tiles of the same frame, for close views (ADR 0023)."""
 
@@ -104,6 +113,18 @@ class CloudDetail(BaseModel):
     """Length of the index at the start of the object."""
     height: CloudHeights | None = None
     storm: CloudStormDetail | None = None
+    relief: CloudRelief | None = None
+
+
+def relief_ref(
+    relief: Mapping[tiles.Key, bytes] | None,
+    storm: Mapping[tiles.Key, bytes] | None,
+    heights: bool,
+) -> CloudRelief | None:
+    if not relief:
+        return None
+    offset, length = tiles.relief_index(heights, len(storm or {}))
+    return CloudRelief(index_offset=offset, index_bytes=length)
 
 
 def storm_ref(storm: Mapping[tiles.Key, bytes] | None, heights: bool) -> CloudStormDetail | None:
@@ -137,6 +158,8 @@ class CloudFrameRef(BaseModel):
     textures: dict[str, CloudTexture]
     detail: CloudDetail | None = None
     cold_tops: CloudColdTops | None = None
+    relief: dict[str, CloudTexture] | None = None
+    """Relief light per tier, for far views (ADR 0044)."""
 
 
 class CloudManifest(BaseModel):
@@ -164,6 +187,10 @@ class ArchiveCloudFrame(CloudFrameRef):
             raise ValueError("invalid archive cloud detail")
         if self.cold_tops and not re.fullmatch(ARCHIVE_COLD_TOPS_PATTERN, self.cold_tops.path):
             raise ValueError("invalid archive cold tops")
+        if any(
+            not re.fullmatch(ARCHIVE_RELIEF_PATTERN, t.path) for t in (self.relief or {}).values()
+        ):
+            raise ValueError("invalid archive cloud relief")
         return self
 
 
@@ -201,8 +228,18 @@ def detail_path(time: datetime, name: str) -> str:
     return f"detail/{time:%Y/%m/%d}/{name.removesuffix('.webp')}.tiles"
 
 
+def relief_path(tier: str, time: datetime, name: str) -> str:
+    return f"relief-{tier}/{time:%Y/%m/%d}/{name}"
+
+
 def cold_tops_path(time: datetime, name: str) -> str:
     return f"cold-tops/{time:%Y/%m/%d}/{name.removesuffix('.webp')}.json"
+
+
+def _under(root: str, refs: dict[str, CloudTexture] | None) -> dict[str, CloudTexture] | None:
+    if refs is None:
+        return None
+    return {k: t.model_copy(update={"path": root + t.path}) for k, t in refs.items()}
 
 
 class CloudPublisher:
@@ -244,6 +281,8 @@ class CloudPublisher:
         heights_reference: str = "",
         storm: Mapping[tiles.Key, bytes] | None = None,
         tops: cold_tops.ColdTops | None = None,
+        relief: Mapping[tiles.Key, bytes] | None = None,
+        relief_textures: Mapping[str, bytes] | None = None,
     ) -> CloudFrameRef:
         """Detail tiles and cold tops, textures, then the manifest, then the archive copies. Live
         textures that left the window are deleted on the next publish, so cached manifests still
@@ -251,11 +290,12 @@ class CloudPublisher:
         time = time.astimezone(UTC)
         name = texture_name(time, product)
         detail_ref = (
-            await self._detail(time, name, detail, heights, heights_reference, storm)
+            await self._detail(time, name, detail, heights, heights_reference, storm, relief)
             if detail
             else None
         )
         tops_ref = await self._cold_tops(time, name, tops) if tops is not None else None
+        relief_refs = await self._relief(time, name, relief_textures) if relief_textures else None
         refs = {}
         for tier, data in textures.items():
             path = f"{tier}/{name}"
@@ -276,6 +316,7 @@ class CloudPublisher:
             cold_tops=tops_ref.model_copy(update={"path": f"../../archive/clouds/{tops_ref.path}"})
             if tops_ref
             else None,
+            relief=_under("../../archive/clouds/", relief_refs),
         )
         before = self.frames
         frames = sorted([f for f in before if f.time != time] + [frame], key=lambda f: f.time)
@@ -288,7 +329,7 @@ class CloudPublisher:
         for path in self.expired - kept:
             await self._delete(path)
         self.expired = {t.path for f in before for t in f.textures.values()} - kept
-        await self._archive(frame, textures, now, detail_ref, tops_ref)
+        await self._archive(frame, textures, now, detail_ref, tops_ref, relief_refs)
         await self._expire_details(now)
         return frame
 
@@ -300,10 +341,11 @@ class CloudPublisher:
         heights: Mapping[tiles.Key, bytes] | None = None,
         heights_reference: str = "",
         storm: Mapping[tiles.Key, bytes] | None = None,
+        relief: Mapping[tiles.Key, bytes] | None = None,
     ) -> CloudDetail:
         """Uploads the tiles as one object; the returned path is relative to the archive root."""
         path = detail_path(time, name)
-        data = tiles.pack(detail, heights, storm)
+        data = tiles.pack(detail, heights, storm, relief)
         await self.archive.put(path, data, PACK_HEADERS)
         return CloudDetail(
             path=path,
@@ -324,7 +366,22 @@ class CloudPublisher:
             if heights is not None
             else None,
             storm=storm_ref(storm, heights is not None),
+            relief=relief_ref(relief, storm, heights is not None),
         )
+
+    async def _relief(
+        self, time: datetime, name: str, textures: Mapping[str, bytes]
+    ) -> dict[str, CloudTexture]:
+        """Uploads the relief light of each tier; the paths are relative to the archive root."""
+        refs = {}
+        for tier, data in textures.items():
+            path = relief_path(tier, time, name)
+            await self.archive.put(path, data, TEXTURE_HEADERS)
+            width = TIERS[tier]
+            refs[tier] = CloudTexture(
+                path=path, width=width, height=width // 2, size_bytes=len(data)
+            )
+        return refs
 
     async def _cold_tops(
         self, time: datetime, name: str, tops: cold_tops.ColdTops
@@ -350,6 +407,7 @@ class CloudPublisher:
         now: datetime,
         detail: CloudDetail | None = None,
         tops: CloudColdTops | None = None,
+        relief: dict[str, CloudTexture] | None = None,
     ) -> None:
         try:
             key = f"manifests/{frame.time:%Y-%m-%d}.json"
@@ -375,10 +433,11 @@ class CloudPublisher:
                 refs[tier] = frame.textures[tier].model_copy(update={"path": f"../{path}"})
             kept = [f for f in frames if f.time != frame.time and f.expires_at > now]
             archived = ArchiveCloudFrame(
-                **frame.model_dump(exclude={"textures", "detail", "cold_tops"}),
+                **frame.model_dump(exclude={"textures", "detail", "cold_tops", "relief"}),
                 textures=refs,
                 detail=detail.model_copy(update={"path": f"../{detail.path}"}) if detail else None,
                 cold_tops=tops.model_copy(update={"path": f"../{tops.path}"}) if tops else None,
+                relief=_under("../", relief),
                 expires_at=now + ARCHIVE_RETENTION,
             )
             combined = sorted([*kept, archived], key=lambda f: f.time)
@@ -486,8 +545,24 @@ class CloudPublisher:
             if detail.storm
             else None
         )
+        light = (
+            {
+                k: tile
+                for k in [*kept, *(storm or {})]
+                if (
+                    tile := tiles.unpack_relief(
+                        pack,
+                        k,
+                        detail.storm.slots if detail.storm else "",
+                        detail.relief.index_offset,
+                    )
+                )
+            }
+            if detail.relief
+            else None
+        )
         storm_path = f"{path.removesuffix('.tiles')}-storms.tiles"
-        data = tiles.pack(kept, heights, storm)
+        data = tiles.pack(kept, heights, storm, light)
         await self.archive.put(storm_path, data, PACK_HEADERS)
         log.info(
             "storm cloud detail kept",
@@ -500,6 +575,7 @@ class CloudPublisher:
                 "coarse": tiles.coarse_bitmap(kept),
                 "size_bytes": len(data),
                 "storm": storm_ref(storm, heights is not None),
+                "relief": relief_ref(light, storm, heights is not None),
             }
         )
 
