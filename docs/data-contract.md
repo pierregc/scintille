@@ -250,7 +250,7 @@ that ignore it keep the global textures:
   (`y × 128 + x`). Their index of `index_bytes` starts at `index_offset`, after the other indexes,
   with one (offset, length) pair per listed slot in the same order. Tiles have the size and border
   of the other levels. A `-storms.tiles` object keeps the level 6 tiles under its storms.
-- With `SCINTILLE_CLOUD_RELIEF=1` (off by default, [ADR 0044](adr/0044-baked-cloud-relief.md)) every
+- With `SCINTILLE_CLOUD_RELIEF=1`, as in production ([ADR 0044](adr/0044-baked-cloud-relief.md)), every
   opacity tile also gets a relief tile: how the hour's sun lights the clouds and how much of it
   reaches the ground between them. An optional `relief` block inside `detail` declares it; clients
   that ignore it read the other indexes as before:

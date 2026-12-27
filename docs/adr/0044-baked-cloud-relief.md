@@ -1,9 +1,9 @@
 # 0044 · Cloud relief rendered with the frame
 
-- Status: proposed (prototype, off in production)
-- Date: 2026-12-26
-- Would replace the volume of [ADR 0028](0028-cloud-relief.md) and the relief light of
-  [ADR 0034](0034-one-cloud-relief.md) where it is adopted
+- Status: accepted
+- Date: 2026-12-26, accepted on 2026-12-27 after a review of the preview
+- Replaces the volume of [ADR 0028](0028-cloud-relief.md) and the relief light of
+  [ADR 0034](0034-one-cloud-relief.md) on every frame that carries its own relief
 
 ## Context
 
@@ -25,10 +25,10 @@ its brightness.
   from small GPUs.
 - **Serve normals or finer heights and light them in the browser.** Follows the sun, but the light
   of a photograph cannot be turned into slopes, and two or three more channels cost more bytes.
-- **Render the light with the frame** (prototyped). One more 8 bit plane, one multiplication in the
+- **Render the light with the frame** (chosen). One more 8 bit plane, one multiplication in the
   browser.
 
-## Prototype
+## Decision
 
 1. **One light per texel**, 128 leaves it unchanged. On a cloud it is a brightness; on clear ground,
    the share of sunlight that gets past the clouds.
@@ -39,9 +39,10 @@ its brightness.
    hour, high points over hollows at night. Shadows on the ground are always computed.
 4. **Contract**: a relief tile right after each opacity tile of the pack, behind its own index, and
    one global texture per tier ([data contract](../data-contract.md#cloud-detail-tiles)). Clients
-   that ignore them are unchanged. `SCINTILLE_CLOUD_RELIEF=1` turns it on, off by default.
-5. **Client**: `?clouds=baked`, in development and previews only. No volume, no height tiles. Every
-   tier reads the detail tiles, phones included.
+   that ignore them are unchanged. `SCINTILLE_CLOUD_RELIEF=1` turns it on; production sets it.
+5. **Client**: every tier draws it and reads the detail tiles, phones included. No volume, no height
+   tiles. A frame without relief keeps the volume on `high` and the flat layer elsewhere. In
+   development and previews, `?clouds=flat|volume` compares.
 
 No noise is added: every billow comes from a satellite image. The thickness of the columns that
 cast shadows, the slope gain of the computed light and the strength of the contrast are choices.
@@ -51,14 +52,19 @@ cast shadows, the slope gain of the computed light and the strength of the contr
 Hour of 2026-12-25 21:00 UTC, all disks but Meteosat (no credentials on the test machine): Europe
 and Africa use the coarse mosaic. Reference Mac, another job running at the same time.
 
-**Service**, two workers as on the VPS:
+**Service**, two workers. On the VPS a frame took 17 to 27 minutes before this change, 46% of its
+CPU time spent in the kernel: the lean memory settings of the container give every large array back
+to the system. The render processes now start without them, the wide blurs run on a coarser grid,
+and the night and the clear sky skip what they do not need. In a Linux container with the limits of
+the VPS (2 CPUs, 3 GB), 13 blocks of the same frame:
 
-| | Without | With relief |
-|---|---|---|
-| Render | 120 s | 218 s |
-| CPU | 204 s | 367 s |
-| Pack | 35.5 MB | 48.3 MB |
-| Global textures, 2k and 4k | 1.29 MB | 1.62 MB |
+| | Before | Lean settings dropped | With relief |
+|---|---|---|---|
+| Render | 14.9 s | 10.3 s | 15.5 s |
+| CPU, user and system | 20.6 and 8.4 s | 19.3 and 0.8 s | 29.7 and 0.4 s |
+
+The whole frame with relief takes 165 s there and 2.0 GB at its peak. The pack goes from 35.5 to
+48.3 MB, the global textures (2k and 4k) from 1.29 to 1.62 MB.
 
 **Browser**, headless Chrome on Metal, 1920 × 1080 at density 2, GPU time per frame of the whole
 scene (median), 1,400 km over the Amazon and 900 km tilted over Argentina:
@@ -82,7 +88,7 @@ baked:
 
 Other views (tilted, far, night, phone) are in [`docs/immersive/baked-relief/`](../immersive/baked-relief/).
 
-## What it cannot do
+## Limits
 
 - **Sides.** Tilted, a cloud stays a painted sheet: no wall, no parallax, nothing hidden behind a
   tower. The volume does this, softly.
@@ -92,13 +98,11 @@ Other views (tilted, far, night, phone) are in [`docs/immersive/baked-relief/`](
 - **Close views.** Under about 1 km per texel there is nothing more to show.
 - **Old frames.** Those rendered before have no relief.
 
-## Consequences if adopted
+## Consequences
 
-- VPS: about 1.8 times the render time, so 4 to 5 minutes an hour instead of 2 to 2.5 (estimated
-  from the ratio above), and frames published that much later. The code is not optimized.
-- R2: about 0.3 GB more for the day the full packs are kept and 0.25 GB for 30 days of global
-  textures, plus the relief of the storm packs. Two more writes an hour. A visitor makes one more
-  index read and one more texture read per frame, and no more tile reads.
-- Phones would load detail tiles they do not load today: about 20 to 40 kB each.
-- To decide: replace the volume, or keep it for tilted views on large GPUs and use the baked light
-  on it.
+- VPS: about the render time of before, since the kernel time saved pays for the relief.
+- R2: about 0.75 GB more once 30 days are kept, a cent a month. Two more writes an hour. A visitor
+  makes one more index read and one more texture read per frame, and no more tile reads.
+- Phones load detail tiles they did not load before: about 20 to 40 kB each.
+- The volume only serves frames older than this change. The archive keeps them 30 days: from the end
+  of January 2027 the volume, its height tiles and their pages in the pack can be removed.

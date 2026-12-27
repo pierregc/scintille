@@ -1,6 +1,6 @@
 # 0028 · Clouds in relief: observed tops, a translucent volume with styled detail
 
-- Status: accepted
+- Status: replaced by [ADR 0044](0044-baked-cloud-relief.md) on frames with their relief
 - Date: 2026-10-29
 
 ## Context
