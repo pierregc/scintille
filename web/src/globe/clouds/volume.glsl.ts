@@ -4,7 +4,7 @@ import { glslFloat as f } from '../lightning/profile';
 import { CLOUD_DAY_COLOR, CLOUD_SHELL_KM, CLOUD_TERMINATOR_TINT, CLOUD_WARM_TINT } from './bounds';
 import { MOON_CLOUD_COLOR } from '../twilight';
 import { cloudOpacityGlsl } from './clouds.glsl';
-import { reliefFieldGlsl, volumeFieldGlsl } from './field.glsl';
+import { reliefFieldGlsl, reliefToneGlsl, volumeFieldGlsl } from './field.glsl';
 
 const vec3 = (c: readonly number[]) => `vec3(${c.map(f).join(', ')})`;
 
@@ -848,6 +848,7 @@ uniform vec3 sunDir;
 uniform float reliefPixelAngle;
 ${volumeFieldGlsl}
 ${reliefFieldGlsl}
+${reliefToneGlsl}
 
 // Bright whites ease toward 1 instead of clipping, so sunlit tops keep their shading; the
 // brightest channel sets the curve, so peach and ivory keep their hue.

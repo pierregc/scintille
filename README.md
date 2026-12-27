@@ -9,8 +9,8 @@ measured it.
 ![The globe at dusk on 5 November 2026: storms over Brazil and, in the night, over West Africa](docs/images/globe.jpg)
 
 - **Live**: lightning over the Americas, Europe, Africa and the Atlantic.
-- **Clouds**: hourly cloud cover from the GOES, Himawari and MTG satellites, in relief from their
-  cloud-top heights.
+- **Clouds**: hourly cloud cover from the GOES, Himawari and MTG satellites, with the relief seen in
+  their pictures.
 - **Storms**: flashes are grouped into storms, tracked, ranked and named. A storm can be followed
   while it is active, and the strongest ones replayed for 60 days.
 - **Travel in time**: the last three weeks of lightning, hour by hour.

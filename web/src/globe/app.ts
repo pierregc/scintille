@@ -6,6 +6,7 @@ import { FlashDays } from './archive/days';
 import { atmosphereParameters, createAtmosphere } from './atmosphere';
 import { SceneClock } from './clock';
 import { cloudShellRadius, type Clouds, createClouds } from './clouds';
+import { disposeFrame } from './clouds/frame';
 import { ArchiveCloudFeed } from './clouds/archive';
 import { createColdTops } from './clouds/cold-tops';
 import { createCloudDetail } from './clouds/detail';
@@ -218,18 +219,23 @@ export function createGlobeApp(
 	window.addEventListener('keydown', cycleSurface);
 	const atmosphere = createAtmosphere(RADIUS, preset.atmosphereSteps);
 	earth.mesh.add(atmosphere.mesh);
-	const cloudDetail = preset.cloudDetail && !renderParams ? createCloudDetail(renderer) : undefined;
+	const compareClouds = import.meta.env.DEV || BUILD.pr !== null;
+	const cloudMode = compareClouds ? new URLSearchParams(location.search).get('clouds') : null;
+	// Relief rendered with the frames (ADR 0044), light enough for the tiers without detail tiles.
+	const bakedRelief = !renderParams && !['flat', 'volume', 'columns'].includes(cloudMode ?? '');
+	const cloudDetail = (preset.cloudDetail || bakedRelief) && !renderParams
+		? createCloudDetail(renderer, { relief: bakedRelief, slots: preset.cloudDetail ? 48 : 24 })
+		: undefined;
 	const clouds = createClouds(renderer.capabilities.getMaxAnisotropy(), {
 		radius: RADIUS,
 		bicubic: preset.cloudBicubic,
 		maxFrames: LIVE_CLOUD_FRAMES,
 		detail: cloudDetail,
+		bakedRelief,
 	});
 	const cloudInverse = new Matrix4();
 	earth.mesh.add(clouds.mesh);
-	// Clouds in relief near the ground (ADR 0028); phones keep the flat layer until a real phone is measured.
-	const compareClouds = import.meta.env.DEV || BUILD.pr !== null;
-	const cloudMode = compareClouds ? new URLSearchParams(location.search).get('clouds') : null;
+	// Frames older than the baked relief keep the volume near the ground (ADR 0028), never on phones.
 	const volumeScale = renderParams || phone || cloudMode === 'flat' ? 0 : preset.cloudVolume;
 	const heightDetail = volumeScale > 0 && cloudDetail
 		? createCloudDetail(renderer, { levels: CLOUD_ARCHIVE_RULES.detail_height_levels, prefix: 'height', slots: 80, finerFallback: true, coarsest: true })
@@ -263,9 +269,10 @@ export function createGlobeApp(
 	const cloudFeed = new CloudFeed({
 		baseUrl: liveBaseUrl(),
 		tier: preset.clouds,
+		relief: bakedRelief,
 		onFrame: (frame) => {
 			if (clock.mode !== 'replay' || renderParams) clouds.setFrame(frame);
-			else frame.texture.dispose();
+			else disposeFrame(frame);
 		},
 		onError: (error) => console.warn('clouds:', error),
 	});
@@ -278,6 +285,7 @@ export function createGlobeApp(
 		baseUrl: replayBase,
 		tier: preset.clouds,
 		clouds,
+		relief: bakedRelief,
 	});
 	const cloudPlayback = new CloudPlayback(clouds, cloudFeed, cloudArchive);
 	const detachCloudMode = clock.on('mode', () => {
@@ -449,6 +457,7 @@ export function createGlobeApp(
 		// Live clouds would load only to be dropped while a storm opens.
 		if (!renderParams && !(clock.mode === 'live' && replay.state.loading)) cloudPlayback.update(clock.mode, now);
 		clouds.setTime(now);
+		const marched = clouds.unlit;
 		if (cloudDetail) {
 			camera.updateMatrixWorld();
 			cloudDetail.update({
@@ -460,7 +469,7 @@ export function createGlobeApp(
 				frames: clouds.detailFrames(),
 				now: performance.now(),
 			});
-			heightDetail?.update({
+			if (marched) heightDetail?.update({
 				camera,
 				inverseWorld: cloudInverse,
 				shellRadius: cloudShellRadius(RADIUS),
@@ -503,7 +512,7 @@ export function createGlobeApp(
 		if (!renderParams && pacer.fps === FOCUSED_FPS && fps.frame(time)) downgrade();
 		lightning.cloudLit = photo >= 0.5 && clouds.mesh.visible && PRESETS[tier].cloudLight;
 		if (lightning.cloudLit) lightning.renderLightMap(renderer, camera);
-		if (volume && photo >= 0.5 && PRESETS[tier].cloudVolume > 0) {
+		if (volume && marched && photo >= 0.5 && PRESETS[tier].cloudVolume > 0) {
 			volume.render(renderer, {
 				camera,
 				earth: earth.mesh,

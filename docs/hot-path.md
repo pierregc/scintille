@@ -127,7 +127,9 @@ With `--source composite` (or `SCINTILLE_CLOUD_SOURCE=composite`), it builds the
    reflectance (0.5 km bands averaged), 2 km (1 km for FCI) brightness temperature;
 3. **render** tiles of levels 3 to 5 in `SCINTILLE_CLOUD_WORKERS` processes: parallax-corrected,
    view-angle weighted blend, opacity against the GFS skin temperature, visible detail by day,
-   GMGSI where no disk sees well;
+   GMGSI where no disk sees well; with `SCINTILLE_CLOUD_RELIEF=1`, the relief light of each tile
+   ([ADR 0044](adr/0044-baked-cloud-relief.md)). These processes start without the lean memory
+   settings of the container, which cost them nearly half of their time;
 4. **publish** the tiles as one object under `archive/clouds/detail/`, then the `2k` and `4k`
    textures and the manifests as above. The work directory is emptied after each frame.
 

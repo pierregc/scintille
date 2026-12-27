@@ -50,11 +50,19 @@ describe('frameSources', () => {
 	it('keeps the newest frames of one tier, oldest first, resolved against the manifest', () => {
 		const sources = frameSources(manifest([2, 0, 1, 3]), '2k', `${BASE}live/clouds/manifest.json`, 2);
 		expect(sources).toEqual([
-			{ time: T0 + 2 * HOUR, url: `${BASE}live/clouds/2k/f2.webp`, detail: null, coldTops: null },
-			{ time: T0 + 3 * HOUR, url: `${BASE}live/clouds/2k/f3.webp`, detail: null, coldTops: null },
+			{ time: T0 + 2 * HOUR, url: `${BASE}live/clouds/2k/f2.webp`, detail: null, coldTops: null, relief: null },
+			{ time: T0 + 3 * HOUR, url: `${BASE}live/clouds/2k/f3.webp`, detail: null, coldTops: null, relief: null },
 		]);
 		expect(frameSources(manifest([0, 1], ['2k']), '4k', BASE, 3)).toEqual([]);
 		expect(frameSources(manifest([0, 1]), '2k', BASE, 0)).toEqual([]);
+	});
+
+	it('resolves the relief light of the same tier against the manifest', () => {
+		const lit = manifest([0]);
+		lit.frames[0].relief = { '2k': { path: '../../archive/clouds/relief-2k/2026/11/20/f0.webp', width: 2048, height: 1024, size_bytes: 9 } };
+		const url = `${BASE}live/clouds/manifest.json`;
+		expect(frameSources(lit, '2k', url, 1)[0].relief).toBe(`${BASE}archive/clouds/relief-2k/2026/11/20/f0.webp`);
+		expect(frameSources(lit, '4k', url, 1)[0].relief).toBeNull();
 	});
 
 	it('resolves cold tops against the manifest', () => {

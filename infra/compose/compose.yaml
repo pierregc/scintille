@@ -147,6 +147,7 @@ services:
       <<: *lean-memory
       SCINTILLE_CLOUD_SOURCE: composite
       SCINTILLE_CLOUD_WORKERS: "2"
+      SCINTILLE_CLOUD_RELIEF: "1"
     # Two cores and the memory-mapped disks of one frame, so Dagster and the hot path keep theirs.
     cpus: 2
     mem_limit: 3g

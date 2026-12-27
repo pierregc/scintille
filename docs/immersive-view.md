@@ -464,6 +464,10 @@ against what physics alone would show, within the bounds of
 
 ## Clouds in relief
 
+Frames carry their relief since 2026-12-27 ([ADR 0044](adr/0044-baked-cloud-relief.md)): one light
+per texel, rendered by the clouds service, which the flat layer multiplies on every tier. The volume
+below draws only the older frames, on `high`.
+
 Below a camera height of 1,300 km the flat cloud layer gives way to a volume (#312,
 [ADR 0028](adr/0028-cloud-relief.md), [ADR 0030](adr/0030-bounded-aesthetic-license.md),
 [ADR 0031](adr/0031-cloud-look.md), [ADR 0034](adr/0034-one-cloud-relief.md)); the two crossfade up
@@ -509,10 +513,10 @@ captures and the comparison with ISS photographs are in [cloud look](cloud-look.
   through the columns, the walls and the sky. The atmosphere hazes the volume as it hazes the flat
   layer.
 - **Ground**: the Earth shader darkens sunlight by the baked transmittance at the ground.
-- **Tiers**: `high` (half the CSS size) and `medium` (0.4); `low` and phones keep the unshaded flat layer
-  until a real phone is measured. In development and PR previews, `?clouds=flat|columns` and
-  Shift+C compare with the flat layer and with the columns without styling, and
-  `cloudVolume.styleCheck()` measures the styling against the observations.
+- **Tiers**: `high` (half the CSS size); the others and phones keep the flat layer. In development
+  and PR previews, `?clouds=flat|volume|columns` and Shift+C compare with the flat layer, the volume
+  and its columns without styling, and `cloudVolume.styleCheck()` measures the styling against the
+  observations.
 
 The first measurements below are those of ADR 0028's volume; ADR 0031 records the new ones.
 

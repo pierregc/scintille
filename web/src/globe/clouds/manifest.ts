@@ -19,6 +19,8 @@ export interface CloudFrameRef {
 	detail?: CloudDetailRef | null;
 	/** Cold cloud tops where no lightning source sees (ADR 0038). */
 	cold_tops?: { path: string; count: number; size_bytes: number } | null;
+	/** Relief light per tier (ADR 0044). */
+	relief?: Partial<Record<CloudTier, CloudTexture>> | null;
 }
 
 export interface CloudManifest {
@@ -35,6 +37,7 @@ export interface CloudFrameSource {
 	url: string;
 	detail: DetailSource | null;
 	coldTops: string | null;
+	relief: string | null;
 }
 
 export class CloudManifestError extends Error {}
@@ -59,6 +62,11 @@ export function coldTopsUrl(frame: Pick<CloudFrameRef, 'cold_tops'>, manifestUrl
 	return typeof frame.cold_tops?.path === 'string' ? new URL(frame.cold_tops.path, manifestUrl).href : null;
 }
 
+export function reliefUrl(frame: Pick<CloudFrameRef, 'relief'>, tier: CloudTier, manifestUrl: string): string | null {
+	const path = frame.relief?.[tier]?.path;
+	return typeof path === 'string' ? new URL(path, manifestUrl).href : null;
+}
+
 /** The newest `count` frames that have `tier`, oldest first, with absolute texture URLs. */
 export function frameSources(
 	manifest: Pick<CloudManifest, 'frames'>,
@@ -73,6 +81,7 @@ export function frameSources(
 			url: new URL(f.textures[tier]?.path ?? '', manifestUrl).href,
 			detail: detailSource(f.detail, manifestUrl),
 			coldTops: coldTopsUrl(f, manifestUrl),
+			relief: reliefUrl(f, tier, manifestUrl),
 		}))
 		.sort((a, b) => a.time - b.time);
 	return sources.slice(Math.max(0, sources.length - count));

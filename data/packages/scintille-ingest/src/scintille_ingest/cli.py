@@ -297,7 +297,8 @@ COMPOSITE_ATTRIBUTION = (
 async def run_composite(port: int, slot: datetime | None, out: Path | None) -> int:
     """Hourly composite (ADR 0023): GOES and Himawari from AWS, MTG FCI from the EUMETSAT Data
     Store (`SCINTILLE_EUMETSAT_*`); workers `SCINTILLE_CLOUD_WORKERS`, scratch space
-    `SCINTILLE_CLOUD_WORK_DIR`. Runs with the wind frames, except for one `slot`."""
+    `SCINTILLE_CLOUD_WORK_DIR`, relief light with `SCINTILLE_CLOUD_RELIEF=1` (ADR 0044). Runs with
+    the wind frames, except for one `slot`."""
     configure_json_logs()
     live: LiveStore
     archive: LiveStore
@@ -350,6 +351,7 @@ async def run_composite(port: int, slot: datetime | None, out: Path | None) -> i
         metrics=metrics,
         profile=profile.GfsProfile(public_store(gfs.BUCKET)),
         storms=areas,
+        relief=os.environ.get("SCINTILLE_CLOUD_RELIEF") == "1",
     )
     if slot is not None:
         await collector.publisher.restore()
