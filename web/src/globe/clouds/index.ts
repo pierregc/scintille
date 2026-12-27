@@ -67,6 +67,8 @@ export interface Clouds {
 	setFlashLight(light: { map: Texture; window: Vector4 } | null): void;
 	/** Detail tiles of the two frames being blended, while the layer shows. */
 	detailFrames(): readonly [DetailSource | null, DetailSource | null];
+	/** A frame being blended came without its relief light. */
+	readonly unlit: boolean;
 	/** Cloud-top height tiles of the two frames being blended (ADR 0028). */
 	heightFrames(): readonly [DetailSource | null, DetailSource | null];
 	/** Cold top files of the two frames being blended and the share of the second, shown or not; null when no frame is near the scene time (ADR 0038). */
@@ -259,6 +261,11 @@ export function createClouds(
 			show();
 		},
 		detailFrames,
+		get unlit() {
+			if (frames.length === 0) return false;
+			const { a, b } = blendPair(position, frames.length);
+			return !frames[a].relief || !frames[b].relief;
+		},
 		heightFrames() {
 			const [a, b] = detailFrames();
 			return [a?.heights ?? null, b?.heights ?? null];

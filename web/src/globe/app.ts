@@ -12,7 +12,6 @@ import { createColdTops } from './clouds/cold-tops';
 import { createCloudDetail } from './clouds/detail';
 import type { StyleBounds } from './clouds/bounds';
 import { createCloudVolume, type CloudVolume } from './clouds/volume';
-import { applyReliefDemo, RELIEF_DEMO } from './clouds/demo';
 import { attachDevClouds } from './clouds/dev';
 import { CloudFeed, LIVE_CLOUD_FRAMES } from './clouds/feed';
 import { CloudPlayback } from './clouds/playback';
@@ -195,7 +194,6 @@ export function createGlobeApp(
 
 	const clock = new SceneClock();
 	if (import.meta.env.DEV) applyDevReplay(clock, location.search);
-	const reliefDemo = preview && !renderParams && applyReliefDemo(clock, location.search);
 	const earth = createEarth(renderer, RADIUS, preset.textures);
 	scene.add(earth.mesh);
 	// Development and PR previews can switch to the base textures to compare.
@@ -224,7 +222,7 @@ export function createGlobeApp(
 	const compareClouds = import.meta.env.DEV || BUILD.pr !== null;
 	const cloudMode = compareClouds ? new URLSearchParams(location.search).get('clouds') : null;
 	// Relief rendered with the frames (ADR 0044), light enough for the tiers without detail tiles.
-	const bakedRelief = cloudMode === 'baked' && !renderParams;
+	const bakedRelief = !renderParams && !['flat', 'volume', 'columns'].includes(cloudMode ?? '');
 	const cloudDetail = (preset.cloudDetail || bakedRelief) && !renderParams
 		? createCloudDetail(renderer, { relief: bakedRelief, slots: preset.cloudDetail ? 48 : 24 })
 		: undefined;
@@ -237,8 +235,8 @@ export function createGlobeApp(
 	});
 	const cloudInverse = new Matrix4();
 	earth.mesh.add(clouds.mesh);
-	// Clouds in relief near the ground (ADR 0028); phones keep the flat layer until a real phone is measured.
-	const volumeScale = renderParams || phone || bakedRelief || cloudMode === 'flat' ? 0 : preset.cloudVolume;
+	// Frames older than the baked relief keep the volume near the ground (ADR 0028), never on phones.
+	const volumeScale = renderParams || phone || cloudMode === 'flat' ? 0 : preset.cloudVolume;
 	const heightDetail = volumeScale > 0 && cloudDetail
 		? createCloudDetail(renderer, { levels: CLOUD_ARCHIVE_RULES.detail_height_levels, prefix: 'height', slots: 80, finerFallback: true, coarsest: true })
 		: undefined;
@@ -281,8 +279,7 @@ export function createGlobeApp(
 	const fixtureReplay = (import.meta.env.DEV || BUILD.pr !== null) &&
 		isReplayFixture(new URLSearchParams(location.search).get('storm'));
 	const replayBase = fixtureReplay && !import.meta.env.DEV
-		? new URL('/_replay-fixtures/', location.href).href
-		: reliefDemo ? RELIEF_DEMO.baseUrl : liveBaseUrl();
+		? new URL('/_replay-fixtures/', location.href).href : liveBaseUrl();
 	const cloudArchive = new ArchiveCloudFeed({
 		now: () => clock.wallTime(),
 		baseUrl: replayBase,
@@ -460,6 +457,7 @@ export function createGlobeApp(
 		// Live clouds would load only to be dropped while a storm opens.
 		if (!renderParams && !(clock.mode === 'live' && replay.state.loading)) cloudPlayback.update(clock.mode, now);
 		clouds.setTime(now);
+		const marched = clouds.unlit;
 		if (cloudDetail) {
 			camera.updateMatrixWorld();
 			cloudDetail.update({
@@ -471,7 +469,7 @@ export function createGlobeApp(
 				frames: clouds.detailFrames(),
 				now: performance.now(),
 			});
-			heightDetail?.update({
+			if (marched) heightDetail?.update({
 				camera,
 				inverseWorld: cloudInverse,
 				shellRadius: cloudShellRadius(RADIUS),
@@ -514,7 +512,7 @@ export function createGlobeApp(
 		if (!renderParams && pacer.fps === FOCUSED_FPS && fps.frame(time)) downgrade();
 		lightning.cloudLit = photo >= 0.5 && clouds.mesh.visible && PRESETS[tier].cloudLight;
 		if (lightning.cloudLit) lightning.renderLightMap(renderer, camera);
-		if (volume && photo >= 0.5 && PRESETS[tier].cloudVolume > 0) {
+		if (volume && marched && photo >= 0.5 && PRESETS[tier].cloudVolume > 0) {
 			volume.render(renderer, {
 				camera,
 				earth: earth.mesh,
@@ -572,7 +570,7 @@ export function createGlobeApp(
 		history.replaceState({ ...history.state, scintilleReplayFrame: checkpoint }, '', location.href);
 	};
 	if (navigation) window.addEventListener('pagehide', rememberFrame, { capture: true });
-	if (!reliefDemo && !(import.meta.env.DEV && new URLSearchParams(location.search).has('replay'))) void navigation?.restore();
+	if (!(import.meta.env.DEV && new URLSearchParams(location.search).has('replay'))) void navigation?.restore();
 
 	return {
 		flyTo: controls.flyTo,

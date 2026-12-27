@@ -14,7 +14,7 @@ Much of Asia and Oceania, and the poles, have no lightning feed yet and are shad
 What you can do on the globe:
 
 - Watch lightning live, about 70 seconds behind real time (Europe and Africa about 12 minutes behind).
-- See hourly clouds, in relief from their cloud-top heights.
+- See hourly clouds, with the relief seen in the satellite pictures by day, from cloud-top heights at night.
 - Follow storms: flashes are grouped into storms, tracked, ranked and named. Storms can be followed while active and the strongest ones replayed for 60 days.
 - Travel in time through the last three weeks of lightning, hour by hour.
 - Zoom in to a map with town names, to see which places a storm is over.

@@ -264,10 +264,11 @@ void main() {
 
 	CLOUD cloud = cloudAt(vUv, geo, uvDx, uvDy);
 	float opacity = cloudCover(cloud, geo);
-	float relief = 1.0;
+	float baked = 1.0;
 #ifdef BAKED_RELIEF
-	relief = max(1.0 + (cloud.g * (255.0 / 128.0) - 1.0) * RELIEF_GAIN, 0.15);
+	baked = max(1.0 + (cloud.g * (255.0 / 128.0) - 1.0) * RELIEF_GAIN, 0.15);
 #endif
+	float relief = baked;
 #ifdef VOLUME
 	// Where heights are known: the shadows of taller clouds and the relief light (ADR 0034).
 	if (reliefOn > 0.0) {
@@ -287,7 +288,7 @@ void main() {
 	// clear sky has no alpha, so it never glows.
 	vec3 glow = flashColor * (1.0 - exp(-flashGain * flashLightAt(vUv))) * max(1.0 - color, 0.0) * cloudLightDay(s - sunDip);
 #ifdef BAKED_RELIEF
-	glow *= mix(1.0, relief, 0.7);
+	glow *= mix(1.0, baked, 0.7);
 #endif
 	color += glow;
 
@@ -303,7 +304,7 @@ void main() {
 
 #ifdef BAKED_RELIEF
 	// Between the clouds, the light missing from the ground is a black veil under them.
-	float under = (1.0 - alpha) * max(1.0 - relief, 0.0);
+	float under = (1.0 - alpha) * max(1.0 - baked, 0.0);
 	color *= alpha / max(alpha + under, 1e-3);
 	alpha += under;
 #endif

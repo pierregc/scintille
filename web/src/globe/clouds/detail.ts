@@ -427,9 +427,6 @@ export function createCloudDetail(
 	tiles.flipY = false;
 	tiles.unpackAlignment = 1;
 	tiles.needsUpdate = true;
-	renderer.initTexture(tiles);
-	// Allocated on the GPU; tiles arrive layer by layer, so the zeros need not stay in memory.
-	tiles.image.data = null;
 	const pageData = [0, 1].map(() => new Uint8Array(columns(finest) * PAGE_TEXELS * rows(finest) * 4));
 	const pages = pageData.map((data) => {
 		const texture = new DataTexture(data, columns(finest) * PAGE_TEXELS, rows(finest), RGBAFormat, UnsignedByteType);
@@ -607,6 +604,11 @@ export function createCloudDetail(
 		uniforms,
 		update(view) {
 			if (disposed) return;
+			if (tiles.image.data) {
+				renderer.initTexture(tiles);
+				// Allocated on the GPU; tiles arrive layer by layer, so the zeros need not stay in memory.
+				tiles.image.data = null;
+			}
 			const now = performance.now();
 			frames = view.frames;
 			const points = viewPoints(view.camera, view.inverseWorld, view.shellRadius, view.heightPx, view.kmPerUnit);

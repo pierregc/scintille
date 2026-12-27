@@ -24,7 +24,7 @@ export interface QualityPreset {
 	postProcessing: boolean;
 	/** GPU memory for surface detail tiles (ADR 0022), MB. */
 	surfaceMb: number;
-	/** Clouds in relief near the ground (ADR 0028): march resolution as a share of the CSS size, 0 for the flat layer. */
+	/** Clouds in relief near the ground (ADR 0028) on frames without their own relief: march resolution as a share of the CSS size, 0 for the flat layer. */
 	cloudVolume: number;
 	/** Most cloud crossings a ray integrates (ADR 0031). */
 	cloudSamples: number;
