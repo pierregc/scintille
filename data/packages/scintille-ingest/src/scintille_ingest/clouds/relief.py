@@ -55,6 +55,8 @@ NIGHT = (-0.17, 0.0)
 STEPS_KM = (2.5, 5, 8, 11.5, 15.5, 20, 26, 33, 42, 54, 70, 90)
 SHADOW_ON_TOPS = 0.55
 SHADOW_ON_GROUND = 0.6
+COARSE = 4
+"""Wide blurs run on a grid this many times coarser."""
 
 
 @dataclass(frozen=True)
@@ -84,14 +86,33 @@ class Sun:
 def computed_light(top: Array, opacity: Array, lat: NDArray[np.float64], sun: Sun) -> Array:
     """Brightness of the tops from their measured height: slopes and shadows under the sun, high
     points over hollows at night; on clear ground, the share of sunlight that reaches it."""
+    cloud = smoothstep(*CLOUD, opacity)
+    dense = smoothstep(0.4, 0.8, opacity)
+    if not cloud.any():
+        return np.ones_like(top)
+    shape = _spread(top, dense, 1.3)
+    day = smoothstep(*NIGHT, sun.up)
+    shaded, by_day, by_night = np.zeros_like(top), np.ones_like(top), np.ones_like(top)
+    if day.any():
+        by_day, shaded = _sunlit(top, shape, opacity, cloud, lat, sun)
+    if day.min() < 1:
+        by_night += np.clip((shape - _spread(top, dense, 7.0)) * 0.14, -0.3, 0.3)
+    tops = by_night + (by_day * (1 - SHADOW_ON_TOPS * shaded) - by_night) * day
+    tops = 1 + (tops - 1) * dense
+    ground = 1 - SHADOW_ON_GROUND * shaded * day
+    out: Array = (ground + (tops - ground) * cloud).astype(np.float32)
+    return out
+
+
+def _sunlit(
+    top: Array, shape: Array, opacity: Array, cloud: Array, lat: NDArray[np.float64], sun: Sun
+) -> tuple[Array, Array]:
+    """Brightness of the slopes under the sun, and how much other clouds hide it."""
     texel_km = _texel_km(lat)
     km_x = np.maximum(texel_km * np.cos(np.radians(lat)), 0.3 * texel_km).astype(np.float32)
-    dense = smoothstep(0.4, 0.8, opacity)
-    shape = _spread(top, dense, 1.3)
     side = np.hypot(sun.east, sun.north)
     to_east = (sun.east / np.maximum(side, 1e-3)).astype(np.float32)
     to_north = (sun.north / np.maximum(side, 1e-3)).astype(np.float32)
-
     gy, gx = np.gradient(shape)
     slope = np.stack([gx / km_x, -gy / texel_km]).astype(np.float32) * SLOPE_GAIN
     slope /= np.maximum(1, np.hypot(slope[0], slope[1]))
@@ -100,20 +121,8 @@ def computed_light(top: Array, opacity: Array, lat: NDArray[np.float64], sun: Su
     facing = lift - (slope[0] * to_east + slope[1] * to_north) * level
     facing /= np.sqrt(1 + slope[0] ** 2 + slope[1] ** 2)
     hill = (np.maximum(facing, 0) + 0.3) / (lift + 0.3)
-    aim = smoothstep(0.03, 0.15, side)
-    by_day = 1 + (hill - 1) * SHADE_STRENGTH * aim
-
-    wide = _spread(top, dense, 7.0)
-    by_night = 1 + np.clip((shape - wide) * 0.14, -0.3, 0.3)
-
-    cloud = smoothstep(*CLOUD, opacity)
-    shaded = _shade(top, opacity, cloud, texel_km, km_x, to_east, to_north, lift, level)
-    day = smoothstep(*NIGHT, sun.up)
-    tops = by_night + (by_day * (1 - SHADOW_ON_TOPS * shaded) - by_night) * day
-    tops = 1 + (tops - 1) * dense
-    ground = 1 - SHADOW_ON_GROUND * shaded * day
-    out: Array = (ground + (tops - ground) * cloud).astype(np.float32)
-    return out
+    bright: Array = 1 + (hill - 1) * SHADE_STRENGTH * smoothstep(0.03, 0.15, side)
+    return bright, _shade(top, opacity, cloud, texel_km, km_x, to_east, to_north, lift, level)
 
 
 def _shade(
@@ -217,16 +226,30 @@ def _spread(values: Array, weight: Array, sigma: float) -> Array:
 
 
 def _blur(values: Array, sigma: float) -> Array:
-    """Gaussian blur along both axes, edges repeated."""
+    """Gaussian blur along both axes, edges repeated; wide ones on a coarser grid."""
+    rows, cols = values.shape
+    if sigma >= 2 * COARSE and rows % COARSE == 0 and cols % COARSE == 0:
+        blocks = values.reshape(rows // COARSE, COARSE, cols // COARSE, COARSE)
+        small = _blur(blocks.mean(axis=(1, 3)), sigma / COARSE)
+        return _enlarged(_enlarged(small).T).T
     radius = max(1, math.ceil(2.6 * sigma))
     x = np.arange(-radius, radius + 1, dtype=np.float32)
     kernel = np.exp(-0.5 * (x / sigma) ** 2)
     kernel /= kernel.sum()
     padded = np.pad(values, radius, mode="edge")
-    rows = np.zeros((values.shape[0], padded.shape[1]), np.float32)
+    down = np.zeros((rows, padded.shape[1]), np.float32)
     for i, k in enumerate(kernel):
-        rows += k * padded[i : i + values.shape[0]]
+        down += k * padded[i : i + rows]
     out = np.zeros(values.shape, np.float32)
     for i, k in enumerate(kernel):
-        out += k * rows[:, i : i + values.shape[1]]
+        out += k * down[:, i : i + cols]
+    return out
+
+
+def _enlarged(values: Array) -> Array:
+    """`COARSE` times the rows, linear in between."""
+    at = np.clip((np.arange(len(values) * COARSE) + 0.5) / COARSE - 0.5, 0, len(values) - 1)
+    low = at.astype(np.int32)
+    part = (at - low).astype(np.float32)[:, None]
+    out: Array = values[low] * (1 - part) + values[np.minimum(low + 1, len(values) - 1)] * part
     return out

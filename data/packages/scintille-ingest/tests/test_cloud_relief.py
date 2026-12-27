@@ -1,5 +1,7 @@
 import asyncio
 import io
+import multiprocessing
+import os
 import posixpath
 from datetime import UTC, datetime, timedelta
 
@@ -8,6 +10,7 @@ import obstore
 from numpy.typing import NDArray
 from obstore.store import MemoryStore
 from PIL import Image
+from pytest import MonkeyPatch
 from scintille_ingest.clouds import composite, geos, pyramid, relief, tiles
 from scintille_ingest.clouds.disk import Disk
 from scintille_ingest.clouds.publish import ArchiveCloudManifest, CloudManifest, CloudPublisher
@@ -224,3 +227,17 @@ def test_the_sun_stands_where_its_zenith_angle_says() -> None:
     np.testing.assert_allclose(sun.up, cos_zenith(lat, lon, (-23.4, -135.0)))
     np.testing.assert_allclose(sun.east**2 + sun.north**2 + sun.up**2, 1, atol=1e-5)
     assert sun.east.max() < 0 and sun.north.max() < 0
+
+
+def test_render_processes_drop_the_lean_memory_settings(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("MALLOC_TRIM_THRESHOLD_", "131072")
+    monkeypatch.setenv("MALLOC_ARENA_MAX", "2")
+    context = multiprocessing.get_context("spawn")
+    with context.Pool(1) as lean:
+        assert lean.apply(os.getenv, ("MALLOC_TRIM_THRESHOLD_",)) == "131072"
+    with pyramid._default_malloc():
+        pool = context.Pool(1)
+    with pool:
+        assert pool.apply(os.getenv, ("MALLOC_TRIM_THRESHOLD_",)) is None
+        assert pool.apply(os.getenv, ("MALLOC_ARENA_MAX",)) == "2"
+    assert os.environ["MALLOC_TRIM_THRESHOLD_"] == "131072"

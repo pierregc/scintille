@@ -2,8 +2,10 @@
 
 import io
 import multiprocessing
+import os
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import NamedTuple
@@ -26,6 +28,7 @@ FINE_SHARE = 0.25
 """A level 5 tile is rendered where at least this share of its area has about 1 km sources."""
 STORM_SCALE = 1 << (tiles.STORM_LEVEL - tiles.FINE_LEVEL)
 """Storm level texels across a level 5 texel."""
+LEAN_MALLOC = ("MALLOC_MMAP_THRESHOLD_", "MALLOC_TRIM_THRESHOLD_")
 
 
 @dataclass(frozen=True)
@@ -109,7 +112,7 @@ def area(
     for start in range(0, lat.size, step):
         la, lo = np.meshgrid(lat[start : start + step], lon, indexing="ij")
         fields = composite.blend(la, lo, satellites, native)
-        cos_sun = cos_zenith(la, lo, inputs.subsolar)
+        cos_sun = cos_zenith(la[:, :1], lo[:1], inputs.subsolar)
         skin = inputs.skin_at(la, lo)
         # Most of the globe is seen well by some disk: the fallback is only sampled where needed.
         partial = np.any(fields.coverage < 1)
@@ -188,16 +191,18 @@ def block(inputs: Inputs, x3: int, y3: int) -> Block:
             if not tiles.in_band(5, 4 * y3 + dy) or share.mean() < FINE_SHARE:
                 continue
             x5, y5 = 4 * x3 + dx, 4 * y3 + dy
-            margin5 = LIGHT_MARGIN if lit else BORDER + 2
+            photo = lit is not None and lit.level is not None
+            margin5 = LIGHT_MARGIN if photo else BORDER + 2
             lat5, lon5 = tiles.centers(5, x5, y5, margin5)
             seen5 = area(inputs, lat5, lon5, visible=True)
             out.tiles[Key(5, y5, x5)] = tiles.encode(seen5.opacity[_margin(margin5, BORDER)])
             if lit:
                 light5 = lit.photographed(Key(5, y5, x5), seen5, margin5)
                 out.relief[Key(5, y5, x5)] = relief.encode(light5[_margin(margin5, BORDER)])
-                lit.refine(dx, dy, light5)
+                if photo:
+                    lit.refine(dx, dy, light5)
             for key in storm_children(inputs.storm_keys, x5, y5):
-                margin6 = STORM_SCALE * relief.EDGE_REACH + BORDER if lit else BORDER + 2
+                margin6 = STORM_SCALE * relief.EDGE_REACH + BORDER if photo else BORDER + 2
                 lat6, lon6 = tiles.centers(key.z, key.x, key.y, margin6)
                 seen6 = area(inputs, lat6, lon6, visible=True, native=True)
                 out.storm[key] = tiles.encode(seen6.opacity[_margin(margin6, BORDER)])
@@ -230,20 +235,23 @@ class BlockLight:
         self.inputs = inputs
         self.x4, self.y4 = 2 * x3, 2 * y3
         margin = relief.MARGIN
-        lat, lon = np.meshgrid(*tiles.centers(4, self.x4, self.y4, margin, count=2), indexing="ij")
+        lats, lons = tiles.centers(4, self.x4, self.y4, margin, count=2)
+        lat, lon = lats[:, None], lons[None]
         sun = relief.Sun.over(lat, lon, inputs.subsolar)
         self.computed = relief.computed_light(top, opacity, lat, sun)
         self.light = self.computed.copy()
+        self.level: Array | None = None
+        """What a cloud is expected to show; None where the sun is too low to photograph any."""
+        if not (sun.up > relief.PHOTO_SUN[0]).any():
+            return
         step = relief.REFERENCE_STEP
         coarse = np.s_[step // 2 :: step, step // 2 :: step]
-        fields = composite.blend(lat[coarse], lon[coarse], inputs.satellites)
+        grid = np.meshgrid(lats[coarse[0]], lons[coarse[1]], indexing="ij")
+        fields = composite.blend(*grid, inputs.satellites)
         self.level = relief.reference(fields.reflectance, opacity[coarse], sun.up[coarse])
 
     def photographed(self, key: Key, seen: Area, margin: int) -> Array:
         """The light of a finer tile and `margin` texels around it."""
-        assert seen.reflectance is not None
-        lat, lon = np.meshgrid(*tiles.centers(key.z, key.x, key.y, margin), indexing="ij")
-        cos_sun = cos_zenith(lat, lon, self.inputs.subsolar)
         scale = 1 << (key.z - 4)
         index = (np.arange(TILE + 2 * margin) - margin + 0.5) / scale + relief.MARGIN
         rows, cols = np.meshgrid(
@@ -252,6 +260,11 @@ class BlockLight:
             indexing="ij",
         )
         computed = bilinear(self.computed, rows - 0.5, cols - 0.5)
+        if self.level is None:
+            return computed
+        assert seen.reflectance is not None
+        lat, lon = tiles.centers(key.z, key.x, key.y, margin)
+        cos_sun = cos_zenith(lat[:, None], lon[None], self.inputs.subsolar)
         step = relief.REFERENCE_STEP
         level = bilinear(self.level, rows / step - 0.5, cols / step - 0.5)
         photo = relief.photographed_light(
@@ -303,6 +316,17 @@ def _block(xy: tuple[int, int]) -> tuple[tuple[int, int], Block]:
     return xy, block(_inputs, *xy)
 
 
+@contextmanager
+def _default_malloc() -> Iterator[None]:
+    """Processes started here drop the lean memory settings of the service: giving every large array
+    back to the system took nearly half of the render."""
+    kept = {k: os.environ.pop(k) for k in LEAN_MALLOC if k in os.environ}
+    try:
+        yield
+    finally:
+        os.environ.update(kept)
+
+
 def blocks(inputs: Inputs, workers: int = 1) -> Iterator[tuple[tuple[int, int], Block]]:
     """Every level 3 block in the latitude band; `workers` processes share the mapped disks."""
     todo = [(k.x, k.y) for k in tiles.band_keys(3)]
@@ -312,7 +336,9 @@ def blocks(inputs: Inputs, workers: int = 1) -> Iterator[tuple[tuple[int, int], 
         return
     context = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(workers, context, initializer=_init, initargs=(inputs,)) as pool:
-        yield from pool.map(_block, todo)
+        with _default_malloc():
+            done = pool.map(_block, todo)
+        yield from done
 
 
 @dataclass
