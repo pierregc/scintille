@@ -7,5 +7,5 @@ output "cors_origins" {
 }
 
 output "d1_databases" {
-  value = { for name, db in cloudflare_d1_database.search : name => db.uuid }
+  value = { for name, db in merge(cloudflare_d1_database.search, cloudflare_d1_database.visits) : name => db.uuid }
 }

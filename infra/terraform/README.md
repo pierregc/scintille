@@ -7,8 +7,8 @@ The VPS is not here: it is ordered by hand and configured by [`infra/vps/bootstr
 |---|---|
 | `r2.tf` | Buckets `scintille-live`, `scintille-live-preview`, `scintille-lake` (ENAM, Standard, `prevent_destroy`); `r2.dev` URL off on all three; `data.scintille.app` custom domain on `scintille-live`; CORS on `scintille-live`; lifecycle on `scintille-lake` |
 | `zone.tf` | Proxied `www` record, `www` → apex 301 redirect rule, Always Use HTTPS, HSTS |
-| `edge.tf` | Cache rule on `data.scintille.app`, WAF rules blocking query strings, writes and `/_pipeline/` there, per-IP rate limit, Smart Tiered Cache |
-| `d1.tf` | D1 databases `scintille-search` and `scintille-search-preview` (Western Europe, no replicas, `prevent_destroy`) for storm search ([ADR 0027](../../docs/adr/0027-storm-search.md)) |
+| `edge.tf` | Cache rule on `data.scintille.app`, WAF rules blocking query strings, writes and `/_pipeline/` there, a wrong shape on `/api/visit`, and challenging `/private`, per-IP rate limit, Smart Tiered Cache |
+| `d1.tf` | D1 databases `scintille-search` and `scintille-search-preview` (Western Europe, no replicas, `prevent_destroy`) for storm search ([ADR 0027](../../docs/adr/0027-storm-search.md)); `scintille-visits` and `scintille-visits-preview` (`eu` jurisdiction, `prevent_destroy`) for the visit counters ([ADR 0045](../../docs/adr/0045-visit-counters.md)) |
 
 Ownership:
 
@@ -36,6 +36,8 @@ Choices:
   spending cap.
 - Smart Tiered Cache sends edge misses to one upper tier next to the bucket, so the live manifest's
   2 s `max-age` costs at most one R2 read every 2 s in all ([ADR 0026](../../docs/adr/0026-live-latency.md)).
+- The 5 custom rules of the Free plan are used. `visit_off` is the emergency stop of the visit counters,
+  off by default ([visits](../../docs/visits.md)).
 - HSTS: 6 months, `includeSubDomains`, no preload, `nosniff`. Every subdomain must stay HTTPS-only.
 
 ## Inputs
