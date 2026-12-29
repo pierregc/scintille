@@ -52,40 +52,52 @@ function metered() {
 }
 
 describe('viewOf', () => {
-	it('takes whole days, today apart, and compares with the days just before', async () => {
-		await open(TODAY, 100);
-		await open('2026-12-28', 1);
-		await open('2026-12-15', 2);
-		await open('2026-12-14', 4);
-		await open('2026-12-01', 8);
-		await open('2026-11-30', 16);
-		const view = await daysOf('14');
-		expect(view.days.map(({ day }) => day)).toEqual(Array.from({ length: 14 }, (_, i) => addDays('2026-12-15', i)));
-		expect(opened(view)).toBe(3);
-		expect(view.parts[2].leads[0].before?.of).toBe(12);
-		expect(totalsOf(view.today.cells)('opened')).toBe(100);
-		expect(view.name).toBe('15 Dec to 28 Dec');
+	it('defaults to today, with no comparison or record, and picks up new counters', async () => {
+		await open('2026-12-28', 10);
+		expect(opened(await daysOf(null))).toBe(0);
+		await open(TODAY, 1, 'started');
+		for (const period of [null, 'today', '7', "14' OR 1"]) {
+			const view = await daysOf(period);
+			expect(view).toMatchObject({ live: true, complete: 0, perDay: null, cellsBefore: null, record: null });
+			expect(view.days).toHaveLength(1);
+			expect(opened(view)).toBe(1);
+		}
 	});
 
-	it('leaves incomplete and unmeasured days out, and names them', async () => {
+	it('includes today in shares and compares only complete days for volume', async () => {
+		await open(TODAY, 100);
 		await open('2026-12-28', 1);
+		await open('2026-12-16', 2);
+		await open('2026-12-15', 4);
+		await open('2026-12-02', 8, 'started');
+		await open('2026-12-01', 16);
+		const view = await daysOf('14');
+		expect(view.days.map(({ day }) => day)).toEqual(Array.from({ length: 14 }, (_, i) => addDays('2026-12-16', i)));
+		expect(opened(view)).toBe(103);
+		expect(view.parts[2].leads[0].before?.of).toBe(12);
+		expect(view).toMatchObject({ name: '16 Dec to 29 Dec', complete: 2, perDay: 1.5, perDayBefore: 4 });
+		expect(view.record).toContain('Opened: 3 (');
+	});
+
+	it('names gaps and counts partial days except tests', async () => {
+		await open(TODAY, 5, 'tests');
+		await open('2026-12-28', 1, 'started');
 		await open('2026-12-27', 50, 'full');
 		await run(`INSERT INTO counters VALUES ('2026-12-26', 1, 0, 'phone', 70)`);
+		expect(opened(await daysOf('today'))).toBe(0);
 		const view = await daysOf('14');
-		expect(opened(view)).toBe(1);
-		expect(view.complete).toBe(1);
-		expect(view.leftOut).toEqual([{ first: '2026-12-15', last: '2026-12-26', why: 'not measured' }, { first: '2026-12-27', last: '2026-12-27', why: 'daily budget spent' }]);
-		expect(view.before).toBeNull();
+		expect(opened(view)).toBe(51);
+		expect(view).toMatchObject({ complete: 0, record: null, perDay: null, before: null });
+		expect(view.gaps.map(({ why }) => why)).toEqual(['not measured', 'daily budget spent', 'collection started', 'tests']);
 		expect(view.parts[2].leads[0].before).toBeNull();
 	});
 
-	it('compares nothing with 90 days, and falls back to 30', async () => {
-		await open('2026-09-30', 5);
+	it('compares nothing with 90 days', async () => {
+		await open('2026-10-01', 5);
 		const view = await daysOf('90');
 		expect(view.days).toHaveLength(90);
 		expect(opened(view)).toBe(5);
 		expect(view.before).toBeNull();
-		for (const period of [null, '7', "14' OR 1"]) expect((await daysOf(period)).days).toHaveLength(30);
 	});
 
 	it('shows the deploys on their day', async () => {
@@ -112,7 +124,7 @@ describe('viewOf', () => {
 		expect(await viewOf(db, 'months', NOW)).toEqual({ kind: 'none' });
 	});
 
-	it('reads about 10,000 rows at most for 90 days of 20 pages, and for 30 days of 700', async () => {
+	it('keeps Today under 1,000 D1 rows and history around 10,000', async () => {
 		const read = async (period: string, pages: number) => {
 			await run(...TABLES.map((table) => `DELETE FROM ${table}`));
 			for (let age = 0; age <= 90; age++) {
@@ -128,5 +140,9 @@ describe('viewOf', () => {
 		};
 		expect(await read('90', 20)).toBeLessThan(10_000);
 		expect(await read('30', 700)).toBeLessThan(10_500);
+		const { meter, counting } = metered();
+		await viewOf(counting, 'today', NOW);
+		expect(meter.rows).toBeGreaterThan(0);
+		expect(meter.rows).toBeLessThan(1_000);
 	}, 60_000);
 });

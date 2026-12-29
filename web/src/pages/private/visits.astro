@@ -9,7 +9,7 @@ import Axis from '../../visits/Axis.astro';
 import { BROWSERS, DEVICES } from '../../visits/device';
 import { type Counter, RULES } from '../../visits/dictionary';
 import { PRIVATE_HEADERS, refuse } from '../../visits/private';
-import { AXES, type Axis as AxisName, countText, dayText, gapText, isComplete, outcomesOf, type Ratio, ratio, shareText, shortText, slicesOf, spanText, totalsOf } from '../../visits/report';
+import { AXES, type Axis as AxisName, countText, dayText, gapText, outcomesOf, type Ratio, ratio, shareText, shortText, slicesOf, spanText, totalsOf } from '../../visits/report';
 import { PERIODS, viewOf } from '../../visits/view';
 
 export const prerender = false;
@@ -26,7 +26,8 @@ const db = example ? null : env.VISITS;
 const view = db === undefined ? null : await viewOf(db, period, Date.now()).catch(() => null);
 if (!view) return new Response('The counters cannot be read right now.', { status: 503, headers });
 
-const chosen = view.kind === 'days' ? String(view.days.length) : 'months';
+const live = view.kind === 'days' && view.live;
+const chosen = view.kind === 'days' ? live ? 'today' : String(view.days.length) : 'months';
 const query = example ? '&example' : '';
 const axes = Object.keys(AXES) as AxisName[];
 const axis = axes.find((one) => one === searchParams.get('axis'));
@@ -34,8 +35,12 @@ const kept = axis ? `&axis=${axis}${query}` : query;
 const part = view.kind === 'none' ? undefined : view.parts.find((one) => one.axis === axis);
 const periods = [...PERIODS.map((length) => [String(length), String(length)]), ['months', 'Months']];
 const opened = view.kind === 'none' ? 0 : outcomesOf(totalsOf(view.cells)).opened;
-const openedBefore = view.kind === 'none' || !view.cellsBefore ? 0 : outcomesOf(totalsOf(view.cellsBefore)).opened;
-const days = view.kind === 'days' ? view.days.map((day) => ({ ...day, complete: isComplete(day), totals: totalsOf(day.cells), outcome: outcomesOf(totalsOf(day.cells)) })) : [];
+const emptyMessage = view.kind === 'none' ? 'No month yet'
+	: view.kind === 'days' && live && view.today.gap === 'tests' ? 'Test pages excluded'
+	: view.kind === 'days' && view.measured === 0 ? 'No measurements available'
+	: 'No page opened';
+const average = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: 2 });
+const days = view.kind === 'days' ? view.days.map((day) => ({ ...day, totals: totalsOf(day.cells), outcome: outcomesOf(totalsOf(day.cells)) })) : [];
 const slices = view.kind === 'days' ? [
 	{ title: 'By device', rows: slicesOf(view.cells, DEVICES) },
 	{ title: 'By browser', rows: slicesOf(view.cells, BROWSERS) },
@@ -61,19 +66,32 @@ const both = (value: Ratio) => [countText(value), shareText(value)].filter(Boole
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 	</head>
 	<body>
-		<main>
+		<main data-live={live && !example ? 'today' : undefined}>
 			<div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 			<header>
 				<div>
 					<a class="name" href="/">Scintille</a>
-					<h1>{opened > 0 ? <><b>{opened}</b> globe {opened === 1 ? 'page' : 'pages'}{openedBefore > 0 && <span>, {openedBefore} before</span>}</> : 'Globe pages'}</h1>
+					<h1 id="total">{opened > 0 ? <><b>{opened}</b> globe {opened === 1 ? 'page' : 'pages'}</> : 'Globe pages'}</h1>
 				</div>
 				{example && <p class="banner" role="status">Invented figures</p>}
 				<nav aria-label="Period">
-					<span>Days</span>
+					<a href={`?period=today${kept}`} aria-current={live ? 'page' : undefined}>Today</a>
+					<span>History</span>
 					{periods.map(([target, label]) => <a href={`?period=${target}${kept}`} aria-current={target === chosen ? 'page' : undefined}>{label}</a>)}
 				</nav>
 			</header>
+			<div id="period-note" class="note">
+				{view.kind === 'days' && (
+					<p>Today in progress · since <time datetime={`${view.today.day}T00:00:00Z`}>00:00 UTC</time>
+						{gapText(view.today) && ` · ${gapText(view.today)}`}
+						{live && !example && ' · updates every 20 s'}
+					</p>
+				)}
+				{view.kind !== 'none' && !live && (
+					<p>{view.name} · {view.perDay === null ? 'No complete days' : <>{average(view.perDay)} pages per complete day{view.perDayBefore !== null && ` · ${average(view.perDayBefore)} before`}</>}</p>
+				)}
+			</div>
+			<p class="note" role="status" id="refresh"></p>
 
 			{axis && (
 				<nav class="axes" aria-label="Axis">
@@ -82,7 +100,8 @@ const both = (value: Ratio) => [countText(value), shareText(value)].filter(Boole
 				</nav>
 			)}
 
-			{view.kind === 'none' || opened === 0 ? <p class="nothing">{view.kind === 'none' ? 'No month yet' : view.kind === 'days' && view.complete === 0 ? 'Not measured yet' : 'No page opened'}</p>
+			<div id="figures">
+			{view.kind === 'none' || opened === 0 ? <p class="nothing">{emptyMessage}</p>
 				: axis && part ? (
 					<div class="detail">
 						<Axis view={view} axis={axis} query={query} open />
@@ -95,7 +114,7 @@ const both = (value: Ratio) => [countText(value), shareText(value)].filter(Boole
 										{rows.map(({ label, now: value, before, sub, worked }) => {
 											return (
 												<li class:list={{ sub }}>
-													<span class="label">{label}</span>
+													<span class="label">{live && axis === 'quality' && label === 'Unknown' ? 'No result yet' : label}</span>
 													<span class="value">{countText(value)}</span>
 													<span class="share">{shareText(value)}</span>
 													{value.share && <svg class="bar" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="1" /><rect class="fill" width={value.share.value * 100} height="1" /></svg>}
@@ -133,8 +152,8 @@ const both = (value: Ratio) => [countText(value), shareText(value)].filter(Boole
 											{days.slice().reverse().map((day) => (
 												<tr class:list={{ dim: !day.complete }}>
 													<th>{dayText(day.day)}</th>
-													{COLUMNS[axis].map(([, read]) => <td>{day.complete ? read(day) : ''}</td>)}
-													<td class="soft">{[gapText(day), ...day.deploys.map((build) => `deploy ${build}`)].filter(Boolean).join(', ')}</td>
+													{COLUMNS[axis].map(([, read]) => <td>{day.counted ? read(day) : ''}</td>)}
+													<td class="soft">{[day.current && 'in progress', gapText(day), ...day.deploys.map((build) => `deploy ${build}`)].filter(Boolean).join(', ')}</td>
 												</tr>
 											))}
 										</tbody>
@@ -146,30 +165,31 @@ const both = (value: Ratio) => [countText(value), shareText(value)].filter(Boole
 				) : <div class="quadrants">{axes.map((one) => <Axis view={view} axis={one} query={query} />)}</div>}
 
 			{!example && opened === 0 && <p class="try"><a href="?example">See an example</a></p>}
-
+			</div>
 			{!axis && <details class="all">
 				<summary>About these figures</summary>
 				{view.kind !== 'none' && (
 					<>
-						<ul class="facts">
-							<li>{view.name}{view.kind === 'days' && `, ${view.complete} of ${view.days.length} days complete`}.</li>
-							<li>{view.before ? `Before: ${view.before}.` : view.missingBefore}</li>
-							{view.kind === 'days' && view.leftOut.length > 0 && <li>Left out: {view.leftOut.map(({ first, last, why }) => `${spanText(first, last)} (${why})`).join(', ')}.</li>}
+						<ul class="facts" id="facts">
+							<li>{view.name}{view.kind === 'days' && !live && `, ${view.complete} of ${view.days.length} days complete`}.</li>
+							{view.kind === 'days' && !live && <li>Shares include partial days. Test days are excluded.</li>}
+							{!live && <li>{view.before ? `Before: ${view.before}.` : view.missingBefore}</li>}
+							{view.kind === 'days' && !live && view.gaps.length > 0 && <li>Incomplete days: {view.gaps.map(({ first, last, why }) => `${spanText(first, last)} (${why})`).join(', ')}.</li>}
 						</ul>
-						{opened > 0 && (
+						<div id="coverage">{opened > 0 && (
 							<div class="parts">
 								<section>
 									<h2>What the counters saw</h2>
 									<p class="note">Of the pages shown.</p>
 									<ul>{view.coverage.map(({ label, now: value }) => <li><span class="label">{label}</span><span class="value">{countText(value)}</span><span class="share">{shareText(value)}</span></li>)}</ul>
 								</section>
-								<section>
+								{view.record && <section>
 									<h2>Monthly record</h2>
-									<p class="note">One click selects it all.</p>
+									<p class="note">Complete days only. One click selects it all.</p>
 									<pre tabindex="0">{example ? `INVENTED FIGURES\n${view.record}` : view.record}</pre>
-								</section>
+								</section>}
 							</div>
-						)}
+						)}</div>
 					</>
 				)}
 				<section class="wide">
@@ -180,6 +200,7 @@ const both = (value: Ratio) => [countText(value), shareText(value)].filter(Boole
 			</details>}
 			{example && <p class="try"><a href={`?period=${chosen}${axis ? `&axis=${axis}` : ''}`}>Real figures</a></p>}
 		</main>
+		{view.kind === 'days' && <script is:inline type="module" src="/visits.js"></script>}
 	</body>
 </html>
 
@@ -259,7 +280,8 @@ const both = (value: Ratio) => [countText(value), shareText(value)].filter(Boole
 	}
 	nav {
 		display: flex;
-		gap: 18px;
+		flex-wrap: wrap;
+		gap: 4px 18px;
 	}
 	nav span {
 		padding: 6px 0;
@@ -323,6 +345,8 @@ const both = (value: Ratio) => [countText(value), shareText(value)].filter(Boole
 		max-width: 68ch;
 		font-size: 13px;
 	}
+	#period-note p { margin: 6px 0 0; }
+	#refresh:empty { display: none; }
 	.quadrants {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -459,7 +483,9 @@ const both = (value: Ratio) => [countText(value), shareText(value)].filter(Boole
 		outline-offset: 4px;
 	}
 	@media (max-width: 1080px) {
-		.quadrants {
+		#period-note p { margin: 6px 0 0; }
+	#refresh:empty { display: none; }
+	.quadrants {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 44px;
 		}
