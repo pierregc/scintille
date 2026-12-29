@@ -1,0 +1,584 @@
+---
+import '@fontsource/ibm-plex-sans/latin-200.css';
+import '@fontsource/ibm-plex-sans/latin-300.css';
+import '@fontsource/ibm-plex-mono/latin-300.css';
+import { env } from 'cloudflare:workers';
+import rules from '../../../public/_headers?raw';
+import { securityHeaders } from '../../countries/respond';
+import { BROWSERS, DEVICES } from '../../visits/device';
+import { type Counter, RULES } from '../../visits/dictionary';
+import { PRIVATE_HEADERS, refuse } from '../../visits/private';
+import { countText, dayText, isComplete, gapText, monthText, outcomesOf, ratio, type Ratio, shareText, slicesOf, spanText, totalsOf } from '../../visits/report';
+import { PERIODS, viewOf } from '../../visits/view';
+
+export const prerender = false;
+
+const headers = { ...securityHeaders(rules), ...PRIVATE_HEADERS };
+const refused = await refuse(Astro.request, env.VISITS_PASSWORD, headers);
+if (refused) return refused;
+for (const [name, value] of Object.entries(headers)) Astro.response.headers.set(name, value);
+
+const { searchParams } = Astro.url;
+const example = searchParams.has('example');
+const period = searchParams.get('period');
+const db = example ? null : env.VISITS;
+const view = db === undefined ? null : await viewOf(db, period, Date.now()).catch(() => null);
+if (!view) return new Response('The counters cannot be read right now.', { status: 503, headers });
+
+const link = (target: string) => `?period=${target}${example ? '&example' : ''}`;
+const chosen = view.kind === 'days' ? String(view.days.length) : 'months';
+const periods = [...PERIODS.map((length) => [String(length), `${length} days`]), ['months', 'Months']];
+const empty = view.kind === 'days' && view.complete === 0;
+
+const opened = view.kind === 'months' ? 0 : outcomesOf(totalsOf(view.cells)).opened;
+const days = view.kind === 'days' ? view.days.map((day) => ({ ...day, complete: isComplete(day), totals: totalsOf(day.cells), outcome: outcomesOf(totalsOf(day.cells)) })) : [];
+const highest = Math.max(1, ...days.map(({ outcome }) => outcome.opened));
+const now = view.kind === 'days' ? outcomesOf(totalsOf(view.today.cells)) : null;
+const slices = view.kind === 'days' ? [
+	{ title: 'By device', rows: slicesOf(view.cells, DEVICES) },
+	{ title: 'By browser', rows: slicesOf(view.cells, BROWSERS) },
+] : [];
+const both = (value: Ratio) => [countText(value), shareText(value)].filter(Boolean).join(' · ');
+const pages = (count: number) => `${count} ${count === 1 ? 'page' : 'pages'}`;
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width" />
+		<title>Globe pages · Scintille</title>
+		<meta name="robots" content="noindex, nofollow" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+	</head>
+	<body>
+		<main>
+			<header>
+				<a class="name" href="/">Scintille</a>
+				<h1>Globe pages</h1>
+				<nav aria-label="Period">
+					{periods.map(([target, label]) => <a href={link(target)} aria-current={target === chosen ? 'page' : undefined}>{label}</a>)}
+					<a class="switch" href={example ? `?period=${period ?? 30}` : `?period=${period ?? 30}&example`}>{example ? 'Real figures' : 'Example'}</a>
+				</nav>
+				{example && <p class="banner" role="status"><strong>Invented figures.</strong> An example of the page, nothing here was measured.</p>}
+			</header>
+
+			{view.kind === 'months' && (
+				<section class="wide">
+					<h2>By month</h2>
+					{view.months.length === 0
+						? <p class="note">No month yet. A day joins its month after 90 days.</p>
+						: (
+							<div class="scroll">
+								<table>
+									<thead><tr><th>Month</th><th>Complete days</th><th>Opened</th><th>Shown</th><th>1 min</th><th>20 s quiet</th><th>A gesture</th><th>A feature</th></tr></thead>
+									<tbody>
+										{view.months.map(({ month, completeDays, cells }) => {
+											const t = totalsOf(cells);
+											const { opened, shown } = outcomesOf(t);
+											const gesture = t('first_gesture_0_5s', 'first_gesture_5_15s', 'first_gesture_15_30s', 'first_gesture_30_60s', 'first_gesture_60s');
+											return (
+												<tr>
+													<th><a href={link(month)}>{monthText(month)}</a></th><td>{completeDays}</td><td>{opened}</td><td>{countText(ratio(shown, opened))}</td>
+													{[t('foreground_60s'), t('quiet_20s'), gesture, t('features_1')].map((n) => <td>{countText(ratio(n, shown, true))}</td>)}
+												</tr>
+											);
+										})}
+									</tbody>
+								</table>
+							</div>
+						)}
+					<p class="note">Only complete days, once older than 90 days.</p>
+				</section>
+			)}
+
+			{view.kind !== 'months' && (
+				<>
+					<div class="summary">
+						<p class="total">{empty ? 'Nothing measured yet' : `${pages(opened)} opened`}</p>
+						<p>{view.name}{view.kind === 'days' && `, ${view.complete} of ${view.days.length} days complete`}</p>
+						<p class="soft">{view.before ? `Before: ${view.before}` : view.missingBefore}</p>
+						{view.kind === 'days' && view.leftOut.length > 0 && (
+							<p class="soft">Left out: {view.leftOut.map(({ first, last, why }) => `${spanText(first, last)} (${why})`).join(', ')}.</p>
+						)}
+						{view.kind === 'days' && now && (
+							<p class="soft">
+								Today, provisional: {view.today.measured || now.opened > 0 ? `${pages(now.opened)} opened, ${now.shown} shown${view.today.gap ? ` (${gapText(view.today)})` : ''}` : 'not measured'}.
+							</p>
+						)}
+						{empty && <p class="soft"><a href="?example">See an example</a></p>}
+					</div>
+
+					{opened > 0 && (
+						<div class="leads">
+							{view.parts.map(({ title, leads }) => (
+								<section>
+									<h2>{title}</h2>
+									{leads.map(({ label, now: value, before }) => (
+										<div class="lead">
+											<p class="figure">{countText(value)}</p>
+											<p>pages {label}</p>
+											{shareText(value) && <p class="soft">{shareText(value)}</p>}
+											{before && <p class="was">before {both(before)}</p>}
+										</div>
+									))}
+								</section>
+							))}
+						</div>
+					)}
+
+					{opened > 0 && <div class="parts">
+						{view.parts.map(({ title, blocks }) => (
+							<section>
+								<h2>{title}</h2>
+								{blocks.map(({ title: heading, note, rows, split }) => (
+									<div class="block">
+										<h3>{heading}</h3>
+										{note && <p class="note">{note}</p>}
+										{split && split.some(({ pages: part }) => part > 0) && (
+											<div class="split" aria-hidden="true">
+												<svg viewBox={`0 0 ${split.reduce((sum, part) => sum + part.pages, 0)} 1`} preserveAspectRatio="none">
+													{split.map((part, i) => part.pages > 0 && <rect class={`tone ${part.tone}`} x={split.slice(0, i).reduce((sum, one) => sum + one.pages, 0)} width={part.pages} height="1" />)}
+												</svg>
+											</div>
+										)}
+										<ul>
+											{rows.map(({ label, now: value, before, sub, worked }) => {
+												const tone = split?.find((part) => part.label === label)?.tone;
+												return (
+													<li class:list={{ sub }}>
+														<span class="label">{tone && <i class={`swatch ${tone}`} />}{label}</span>
+														<span class="value">{countText(value)}</span>
+														<span class="share">{shareText(value)}</span>
+														{value.share && !split && <svg class="bar" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="1" /><rect class="fill" width={value.share.value * 100} height="1" /></svg>}
+														{worked && worked.of > 0 && <span class="was">worked: {both(worked)}</span>}
+														{before && <span class="was">before {both(before)}</span>}
+													</li>
+												);
+											})}
+										</ul>
+									</div>
+								))}
+							</section>
+						))}
+					</div>}
+
+					{slices.some(({ rows }) => rows.length > 0) && (
+						<div class="pair">
+							{slices.map(({ title, rows }) => (
+								<section>
+									<h2>{title}</h2>
+									<div class="scroll">
+										<table>
+											<thead><tr><th></th><th>Shown</th><th>Failed</th><th>Smooth or steady, of the pages with a class</th></tr></thead>
+											<tbody>{rows.map(({ slice, shown, failed, fluid }) => <tr><th class="cap">{slice}</th><td>{both(shown)}</td><td>{countText(failed)}</td><td>{both(fluid)}</td></tr>)}</tbody>
+										</table>
+									</div>
+								</section>
+							))}
+						</div>
+					)}
+
+					{view.kind === 'days' && (
+						<section class="wide">
+							<h2>By day</h2>
+							<p class="note">Pages opened. A grey line at the bottom marks a day left out, a white mark at the top a deploy.</p>
+							<div class="chart">
+								{opened > 0 && <span class="top">{highest}</span>}
+								<svg viewBox={`0 0 ${days.length * 10} 60`} preserveAspectRatio="none" role="img" aria-label="Pages opened by day, detailed in the table below">
+									{days.map(({ day, complete, outcome, deploys, ...state }, i) => (
+										<g>
+											<title>{`${dayText(day)}: ${complete ? `${pages(outcome.opened)} opened, ${outcome.shown} shown` : gapText({ day, deploys, ...state })}${deploys.length ? `, deploy ${deploys.join(' ')}` : ''}`}</title>
+											<rect class="hit" x={i * 10} width="10" height="60" />
+											{complete
+												? <rect class="column" x={i * 10 + 1.5} y={60 - (outcome.opened / highest) * 54} width="7" height={(outcome.opened / highest) * 54} />
+												: <rect class="gap" x={i * 10 + 0.5} y="57" width="9" height="3" />}
+											{deploys.length > 0 && <rect class="deploy" x={i * 10 + 3.5} y="0" width="3" height="3" />}
+										</g>
+									))}
+								</svg>
+								<p class="axis"><span>{dayText(days[0].day)}</span><span>{dayText(days[days.length - 1].day)}</span></p>
+							</div>
+							<details>
+								<summary>Every day</summary>
+								<div class="scroll">
+									<table>
+										<thead><tr><th>Day</th><th>Opened</th><th>Shown</th><th>Failed</th><th>Left</th><th>Unknown</th><th>1 min</th><th>20 s quiet</th><th>Turn</th><th>Zoom</th><th>A feature</th><th></th></tr></thead>
+										<tbody>
+											{days.slice().reverse().map(({ day, complete, totals, outcome, deploys, ...state }) => {
+												const notes = [gapText({ day, deploys, ...state }), ...deploys.map((build) => `deploy ${build}`)].filter(Boolean).join(', ');
+												return (
+													<tr class:list={{ dim: !complete }}>
+														<th>{dayText(day)}</th>
+														{[outcome.opened, outcome.shown, outcome.failed, outcome.left, outcome.unknown].map((n) => <td>{complete ? n : ''}</td>)}
+														{(['foreground_60s', 'quiet_20s', 'turn', 'zoom', 'features_1'] as const).map((counter) => <td>{complete && outcome.shown > 0 ? `≥ ${totals(counter)}` : ''}</td>)}
+														<td class="soft">{notes}</td>
+													</tr>
+												);
+											})}
+										</tbody>
+									</table>
+								</div>
+							</details>
+						</section>
+					)}
+
+					{opened > 0 && <div class="pair">
+						<section>
+							<h2>What the counters saw</h2>
+							<p class="note">Of the pages shown. A report not received proves nothing: the page can still be open, or its last message lost.</p>
+							<ul>{view.coverage.map(({ label, now: value }) => <li><span class="label">{label}</span><span class="value">{countText(value)}</span><span class="share">{shareText(value)}</span></li>)}</ul>
+						</section>
+						<section>
+							<h2>Monthly record</h2>
+							<p class="note">One click selects it all.{example && ' Invented figures.'}</p>
+							<pre tabindex="0">{example ? `INVENTED FIGURES\n${view.record}` : view.record}</pre>
+						</section>
+					</div>}
+				</>
+			)}
+
+			<details class="rules">
+				<summary>What each counter means</summary>
+				<dl>{(Object.keys(RULES) as Counter[]).map((counter) => <div><dt>{counter}</dt><dd>{RULES[counter][0]} <span class="soft">{RULES[counter][1]}</span></dd></div>)}</dl>
+			</details>
+			<p class="note foot">
+				One page opened counts once, whoever opens it. Days are in UTC. "At least": a last message can be lost, so the true number may be higher.
+				Shares appear from 20 pages, with the range the true share likely falls in (95%). A share of few pages moves a lot by chance.
+			</p>
+		</main>
+	</body>
+</html>
+
+<style>
+	:global(html) {
+		color-scheme: dark;
+		background: #000;
+	}
+	:global(body) {
+		margin: 0;
+	}
+	main {
+		--ink: rgb(238 242 247 / 0.92);
+		--soft: rgb(238 242 247 / 0.66);
+		--hair: rgb(238 242 247 / 0.14);
+		--mono: 'IBM Plex Mono', ui-monospace, monospace;
+		--sans: 'IBM Plex Sans', system-ui, sans-serif;
+		--blue: #3987e5;
+		max-width: 1200px;
+		margin: 0 auto;
+		padding: clamp(16px, 2.6vw, 40px);
+		color: var(--ink);
+		font: 300 14px/1.5 var(--sans);
+	}
+	.name {
+		color: var(--ink);
+		font: 200 18px/1 var(--sans);
+		letter-spacing: 0.5em;
+		text-transform: uppercase;
+		text-decoration: none;
+	}
+	h1 {
+		margin: 28px 0 0;
+		font: 200 40px/1.1 var(--sans);
+	}
+	h2 {
+		margin: 0;
+		color: var(--soft);
+		font: 300 11px/1.4 var(--mono);
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+	}
+	h3 {
+		margin: 0 0 6px;
+		font: 300 13px/1.4 var(--sans);
+		color: var(--soft);
+	}
+	p {
+		margin: 0;
+	}
+	a {
+		color: var(--ink);
+		text-underline-offset: 3px;
+	}
+	nav {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 20px;
+		margin-top: 20px;
+	}
+	nav a {
+		padding: 8px 0;
+		color: var(--soft);
+		text-decoration: none;
+		border-bottom: 1px solid transparent;
+	}
+	nav a[aria-current] {
+		color: var(--ink);
+		border-color: var(--ink);
+	}
+	nav .switch {
+		margin-left: auto;
+	}
+	.banner {
+		margin-top: 16px;
+		padding: 10px 14px;
+		border: 1px solid #fbb315;
+		color: #fbb315;
+	}
+	strong {
+		font-weight: 300;
+	}
+	.soft,
+	.note,
+	.was {
+		color: var(--soft);
+	}
+	.note {
+		max-width: 68ch;
+		font-size: 13px;
+	}
+	.summary {
+		margin-top: 28px;
+	}
+	.total {
+		font: 200 28px/1.4 var(--sans);
+	}
+	.parts,
+	.pair {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 56px;
+		margin-top: 48px;
+	}
+	section {
+		min-width: 0;
+		border-top: 1px solid var(--hair);
+		padding-top: 14px;
+	}
+	.wide,
+	.rules {
+		margin-top: 56px;
+	}
+	.leads {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 32px;
+		margin-top: 40px;
+	}
+	.lead {
+		margin-top: 16px;
+	}
+	.lead .was {
+		font-size: 12px;
+	}
+	.figure {
+		font: 200 25px/1.3 var(--sans);
+	}
+	.block {
+		margin-top: 24px;
+	}
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto 9.5em;
+		gap: 0 14px;
+		align-items: baseline;
+		padding: 5px 0;
+	}
+	.sub .label {
+		padding-left: 16px;
+		color: var(--soft);
+	}
+	.value {
+		text-align: right;
+	}
+	.share {
+		text-align: right;
+		color: var(--soft);
+	}
+	.value,
+	.share,
+	li .was,
+	table {
+		font-variant-numeric: tabular-nums;
+	}
+	li .was {
+		grid-column: 1 / -1;
+		text-align: right;
+		font-size: 12px;
+	}
+	.bar {
+		grid-column: 1 / -1;
+		width: 100%;
+		height: 3px;
+		margin-top: 3px;
+	}
+	.track {
+		fill: rgb(238 242 247 / 0.1);
+	}
+	.fill,
+	.column {
+		fill: var(--blue);
+	}
+	.split svg {
+		display: block;
+		width: 100%;
+		height: 10px;
+		margin: 8px 0;
+	}
+	.split .tone {
+		stroke: #000;
+		stroke-width: 2px;
+		vector-effect: non-scaling-stroke;
+	}
+	.swatch {
+		display: inline-block;
+		width: 9px;
+		height: 9px;
+		margin-right: 8px;
+	}
+	.shown { --tone: #3987e5; }
+	.failed { --tone: #f18a59; }
+	.left { --tone: #8a8f9c; }
+	.unknown { --tone: #474747; }
+	.smooth { --tone: #b7d3f6; }
+	.steady { --tone: #6da7ec; }
+	.jerky { --tone: #3987e5; }
+	.slow { --tone: #256abf; }
+	.tone {
+		fill: var(--tone);
+	}
+	.swatch {
+		background: var(--tone);
+	}
+	.scroll {
+		overflow-x: auto;
+		margin-top: 10px;
+	}
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 13px;
+	}
+	th,
+	td {
+		padding: 6px 14px 6px 0;
+		text-align: left;
+		font-weight: 300;
+		vertical-align: top;
+		border-bottom: 1px solid var(--hair);
+	}
+	tbody th {
+		white-space: nowrap;
+	}
+	thead th {
+		color: var(--soft);
+	}
+	.cap {
+		text-transform: capitalize;
+	}
+	.dim {
+		color: var(--soft);
+	}
+	.chart {
+		position: relative;
+		margin-top: 20px;
+	}
+	.chart svg {
+		display: block;
+		width: 100%;
+		height: 120px;
+		border-bottom: 1px solid var(--hair);
+	}
+	.chart .top {
+		position: absolute;
+		top: -16px;
+		color: var(--soft);
+		font-size: 12px;
+	}
+	.hit {
+		fill: transparent;
+	}
+	g:hover .hit {
+		fill: rgb(238 242 247 / 0.08);
+	}
+	.gap {
+		fill: #8a8f9c;
+	}
+	.deploy {
+		fill: var(--ink);
+	}
+	.axis {
+		display: flex;
+		justify-content: space-between;
+		margin-top: 6px;
+		color: var(--soft);
+		font-size: 12px;
+	}
+	summary {
+		width: fit-content;
+		padding: 10px 0;
+		color: var(--soft);
+		cursor: pointer;
+	}
+	pre {
+		margin: 10px 0 0;
+		padding: 14px;
+		border: 1px solid var(--hair);
+		font: 300 12px/1.6 var(--mono);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		user-select: all;
+	}
+	dl div {
+		padding: 6px 0;
+		border-bottom: 1px solid var(--hair);
+	}
+	dt {
+		font: 300 12px/1.5 var(--mono);
+	}
+	dd {
+		margin: 0;
+	}
+	.scroll + .note {
+		margin-top: 12px;
+	}
+	.foot {
+		margin-top: 32px;
+	}
+	:focus-visible {
+		outline: 1px solid var(--soft);
+		outline-offset: 4px;
+	}
+	@media (max-width: 1000px) {
+		.leads {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 860px) {
+		.parts,
+		.pair {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 40px;
+		}
+	}
+	@media (max-width: 480px) {
+		.leads {
+			gap: 28px 16px;
+		}
+		.figure {
+			font-size: 19px;
+		}
+		li {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.share {
+			grid-column: 1 / -1;
+		}
+	}
+</style>

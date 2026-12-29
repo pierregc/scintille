@@ -11,6 +11,8 @@ export interface VisitsEnv {
 	VISITS_ROWS?: number;
 	/** Without it, as in Previews, the origin the Worker answers on. */
 	VISITS_ORIGIN?: string;
+	/** Secret. Without it the private page does not exist. */
+	VISITS_PASSWORD?: string;
 }
 
 export const isOpen = (env: VisitsEnv) => env.VISITS_COLLECTION === 'open';

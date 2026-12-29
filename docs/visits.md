@@ -4,6 +4,16 @@ What they are and why: [ADR 0045](adr/0045-visit-counters.md). What each counter
 [`dictionary.ts`](../web/src/visits/dictionary.ts). Run the commands from the repository root, after
 `pnpm -C web exec wrangler login`.
 
+## Read the figures
+
+`https://scintille.app/private/visits/`: Cloudflare's challenge, then any user name and the
+[password](#change-the-password-of-the-private-page). `?example` shows invented pages, marked as such. It
+is the page to look at while the collection is closed.
+
+A view of 90 days reads about 5,000 rows at 6 pages a day and 10,000 at 20, of the 5 million a day D1
+gives. Previews have no password, so the page answers 404 there. To see it on a computer, put
+`VISITS_PASSWORD=<anything>` in `web/.dev.vars` and run `pnpm -C web dev`.
+
 ## Stop the collection
 
 **Now**, before the Worker runs: Cloudflare dashboard > `scintille.app` > Security > Security rules,

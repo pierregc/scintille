@@ -23,7 +23,7 @@ export default defineConfig({
 		replayFixtures(),
 		places(),
 		sitemap({
-			filter: (page) => !page.endsWith('/render/'),
+			filter: (page) => !/\/(render|private\/.*)\/$/.test(page),
 			customPages: COUNTRY_PATHS.map((path) => SITE + path),
 			i18n: { defaultLocale: DEFAULT_LANG, locales: Object.fromEntries(LANGS.map((lang) => [lang, lang])) },
 			serialize: (item) => ({
