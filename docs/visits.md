@@ -7,8 +7,7 @@ What they are and why: [ADR 0045](adr/0045-visit-counters.md). What each counter
 ## Read the figures
 
 `https://scintille.app/private/visits/`: Cloudflare's challenge, then any user name and the
-[password](#change-the-password-of-the-private-page). `?example` shows invented pages, marked as such. It
-is the page to look at while the collection is closed.
+[password](#change-the-password-of-the-private-page). `?example` shows invented pages, marked as such.
 
 A view of 90 days reads about 5,000 rows at 6 pages a day and 10,000 at 20, of the 5 million a day D1
 gives. Previews have no password, so the page answers 404 there. To see it on a computer, put
@@ -44,7 +43,7 @@ than 90 days is already in its month: too late to mark it.
 
 Two switches, both needed: `PUBLIC_VISITS` at build time puts the page module
 ([`page.ts`](../web/src/visits/page.ts)) and its paragraph of the Privacy page in the build, and
-`VISITS_COLLECTION` opens the route. Previews have both. Production has neither until #567.
+`VISITS_COLLECTION` opens the route. Production and Previews have both.
 
 A refusal (Privacy page) or Global Privacy Control keeps the module and the Cloudflare Web Analytics
 script from loading. To try the counters by hand, set a user agent: headless browsers are refused.

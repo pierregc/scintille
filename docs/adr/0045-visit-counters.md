@@ -114,7 +114,7 @@ where, nor at what time. What limits it:
 - **restoring or querying the D1 history to rebuild a visit is forbidden**, to the maintainer included.
   Time Travel only repairs a broken database.
 
-This must be read again before the collection starts (#567).
+The maintainer read this again before the collection started (#567).
 
 ### What is not protected
 
@@ -128,8 +128,8 @@ This must be read again before the collection starts (#567).
 
 ## Consequences
 
-- The collection is closed: the Worker answers 403 until `VISITS_COLLECTION` is `open`. It opens with
-  #567, after the maintainer's written agreement. Previews are open, in their own database.
+- The collection opened with #567, after the maintainer's written agreement. Anything but `open` in
+  `VISITS_COLLECTION` closes it: the Worker then answers 403. Previews count in their own database.
 - A question the dictionary does not ask has no answer in the past.
 - `wrangler deploy` needs the database: migrations run before each deploy.
 - All 5 free custom rules of the WAF are used.
