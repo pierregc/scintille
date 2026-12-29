@@ -1,5 +1,6 @@
 locals {
-  data_host = "data.${var.domain}"
+  data_host   = "data.${var.domain}"
+  visit_route = "http.host eq \"${var.domain}\" and starts_with(http.request.uri.path, \"/api/visit\")"
 }
 
 # Serve data.scintille.app from the edge, honouring the Cache-Control the publishers set,
@@ -43,6 +44,27 @@ resource "cloudflare_ruleset" "waf" {
       description = "Data: internal pipeline state is not served"
       expression  = "(http.host eq \"${local.data_host}\" and starts_with(http.request.uri.path, \"/_pipeline/\"))"
       action      = "block"
+    },
+    {
+      # Refused here, a request costs no Worker run. The Worker checks the same again.
+      ref         = "visit_shape"
+      description = "Visits: POST from the site only, no known bot"
+      expression  = "(${local.visit_route} and (http.request.method ne \"POST\" or cf.client.bot or not any(http.request.headers[\"origin\"][*] eq \"https://${var.domain}\")))"
+      action      = "block"
+    },
+    {
+      # Emergency stop: docs/visits.md.
+      ref         = "visit_off"
+      description = "Visits: refuse everything"
+      expression  = "(${local.visit_route})"
+      action      = "block"
+      enabled     = false
+    },
+    {
+      ref         = "private_challenge"
+      description = "Private pages: challenge before the password"
+      expression  = "(http.host eq \"${var.domain}\" and starts_with(http.request.uri.path, \"/private\"))"
+      action      = "managed_challenge"
     },
   ]
 }
