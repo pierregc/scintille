@@ -31,6 +31,8 @@ const es: Dictionary = {
 			'Rayos en vivo en América, Europa y África, vistos por los satélites meteorológicos. América lleva unos 70 segundos de retraso; Europa y África, unos 12 minutos. Gratis, sin cuenta.',
 		pictureDate: 'Imagen: el globo el 5 de noviembre de 2026.',
 		noWebgl: 'El globo animado necesita WebGL 2.',
+		notLoaded: 'No se pudo cargar el globo animado.',
+		tryAgain: 'Reintentar',
 		time: 'Hora',
 		live: 'En vivo',
 		rateHelp:

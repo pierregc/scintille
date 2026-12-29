@@ -32,6 +32,8 @@ const pt: Dictionary = {
 			'Raios ao vivo no Brasil, nas Américas, na Europa e na África, vistos por satélites meteorológicos. As Américas têm cerca de 70 segundos de atraso; a Europa e a África, cerca de 12 minutos. Grátis, sem cadastro.',
 		pictureDate: 'Imagem: o globo em 5 de novembro de 2026.',
 		noWebgl: 'O globo animado precisa de WebGL 2.',
+		notLoaded: 'Não foi possível carregar o globo animado.',
+		tryAgain: 'Tentar de novo',
 		time: 'Hora',
 		live: 'Ao vivo',
 		rateHelp:

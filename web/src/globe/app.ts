@@ -136,12 +136,14 @@ export interface GlobeAppOptions {
 	mapHolder?: HTMLElement;
 	/** Called once, when the Earth is first drawn. */
 	onFirstFrame?: () => void;
+	/** Called when the Earth textures cannot be loaded: the Earth will never be drawn. */
+	onTexturesFailed?: () => void;
 }
 
 export function createGlobeApp(
 	canvas: HTMLCanvasElement,
 	context: WebGL2RenderingContext,
-	{ render: renderParams, text, coverageLabel, cycloneLabels, mapHolder, onFirstFrame }: GlobeAppOptions = {},
+	{ render: renderParams, text, coverageLabel, cycloneLabels, mapHolder, onFirstFrame, onTexturesFailed }: GlobeAppOptions = {},
 ): GlobeApp {
 	const renderer = new WebGLRenderer({ canvas, context, ...CONTEXT_ATTRIBUTES });
 	const scene = new Scene();
@@ -194,7 +196,7 @@ export function createGlobeApp(
 
 	const clock = new SceneClock();
 	if (import.meta.env.DEV) applyDevReplay(clock, location.search);
-	const earth = createEarth(renderer, RADIUS, preset.textures);
+	const earth = createEarth(renderer, RADIUS, preset.textures, onTexturesFailed);
 	scene.add(earth.mesh);
 	// Development and PR previews can switch to the base textures to compare.
 	const compareSurface = import.meta.env.DEV || BUILD.pr !== null;
