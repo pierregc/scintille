@@ -53,6 +53,8 @@ export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel,
 			.catch(() => {});
 	};
 
+	void import('../visits/trial').then(({ startTrial }) => startTrial());
+
 	const release = () => {
 		if (app) window.dispatchEvent(new CustomEvent(GLOBE_GONE));
 		app?.dispose();
