@@ -1,0 +1,362 @@
+---
+/** One axis of the private page: its two numbers, and the one or two drawings that explain them. */
+import Bars from './Bars.astro';
+import { DEVICES } from './device';
+import { line, mirror, timeScale } from './draw';
+import {
+	type Axis, AXES, bigText, changeOf, classesOf, dayText, featuresOf, gapText, gesturesOf, isComplete, monthText,
+	outcomesOf, reachedOf, shortText, totalsOf, troublesOf, waitsOf,
+} from './report';
+import type { viewOf } from './view';
+
+interface Props {
+	view: Exclude<Awaited<ReturnType<typeof viewOf>>, { kind: 'none' }>;
+	axis: Axis;
+	/** Kept in the links. */
+	query: string;
+	open?: boolean;
+}
+
+const { view, axis, query, open = false } = Astro.props;
+const { cells, cellsBefore } = view;
+const part = view.parts.find((one) => one.axis === axis);
+const period = view.kind === 'days' ? view.days.length : view.month;
+const leads = (part?.leads ?? []).map(({ label, now, before }) => ({ label, now, before, change: changeOf(now, before) }));
+const pages = (count: number) => `${count} ${count === 1 ? 'page' : 'pages'}`;
+const W = 440;
+
+const outcome = outcomesOf(totalsOf(cells));
+const slots = axis !== 'quality' ? [] : view.kind === 'days'
+	? [...view.days, view.today].map((day, i, all) => {
+		const today = i === all.length - 1;
+		const own = outcomesOf(totalsOf(day.cells));
+		const drawn = isComplete(day) || (today && day.measured);
+		return { name: today ? 'Today, so far' : dayText(day.day), own, drawn, today, note: drawn ? '' : gapText(day), deploy: day.deploys.length > 0, href: undefined, chosen: false };
+	})
+	: view.months.slice().reverse().map(({ month, cells: own }) => ({
+		name: monthText(month), own: outcomesOf(totalsOf(own)), drawn: true, today: false, note: '', deploy: false, href: `?period=${month}&axis=quality${query}`, chosen: month === view.month,
+	}));
+const PLOT = 112;
+const { base, stacks } = mirror(slots.map(({ own, drawn }) => (drawn ? { up: own.shown, down: [own.failed, own.left, own.unknown] } : { up: 0, down: [] })), PLOT);
+const step = Math.min(44, W / Math.max(1, slots.length));
+const columns = slots.map((slot, i) => {
+	let y = base;
+	const down = stacks[i].down.map((height, k) => { y += height; return { tone: ['failed', 'left', 'unknown'][k], y: y - height, height }; });
+	const { opened, failed, left, unknown } = slot.own;
+	const read = slot.note || [pages(opened), failed && `${failed} failed`, left && `${left} left`, unknown && `${unknown} unknown`, slot.deploy && 'deploy'].filter(Boolean).join(' · ');
+	return { ...slot, x: i * step, up: stacks[i].up, down, read: `${slot.name} · ${read}` };
+});
+const troubles = troublesOf(cells);
+
+const waits = waitsOf(cells);
+const longest = Math.max(1, ...waits.map(({ pages: count }) => count));
+const classes = classesOf(cells, DEVICES);
+
+const TIME = 190;
+const curve = (kind: 'foreground' | 'quiet', source = cells) => {
+	const steps = reachedOf(source, kind).map(({ seconds, value }) => ({ x: timeScale(seconds) * W, y: (1 - (value.of ? value.n / value.of : 0)) * TIME, value, seconds }));
+	return { steps, points: steps.map(({ x, y }): [number, number] => [x, y]) };
+};
+const front = curve('foreground');
+const quiet = curve('quiet');
+const past = cellsBefore && totalsOf(cellsBefore)('shown') >= 20 ? curve('foreground', cellsBefore) : null;
+const edge = (end: 'low' | 'high') => front.steps.map(({ x, value }): [number, number] => [x, (1 - (value.share?.[end] ?? 0)) * TIME]);
+const band = front.steps[0].value.share ? `${line([[0, 0], ...edge('high'), ...edge('low').reverse()])}Z` : '';
+const TIMES: Record<number, string> = { 10: '10 s', 30: '30 s', 60: '1 min', 120: '2', 300: '5', 600: '10', 1800: '30' };
+const timeText = (seconds: number) => (seconds < 60 ? `${seconds} s` : seconds === 90 ? '1 min 30' : `${seconds / 60} min`);
+
+const gestures = gesturesOf(cells);
+const soonest = Math.max(1, ...gestures.delays.map(({ pages: count }) => count));
+const shown = totalsOf(cells)('shown');
+---
+
+<section class:list={['axis', { open }]}>
+	<h2>
+		{open ? AXES[axis] : <a href={`?period=${period}&axis=${axis}${query}`}>{AXES[axis]}<span>Open</span></a>}
+	</h2>
+	<div class="body">
+		<div class="leads">
+			{leads.map(({ label, now, before, change }) => (
+				<div class:list={['lead', { bad: label === 'failed' && now.n > 0 }]}>
+					<p class="figure">{bigText(now)}</p>
+					<p class="what">{label}<br /><span>{shortText(now)}</span></p>
+					{now.share && (
+						<svg class="gauge" viewBox="-4 -6 208 12" role="img" aria-label={`Likely between ${Math.round(now.share.low * 100)} and ${Math.round(now.share.high * 100)}%${before?.share ? `, ${bigText(before)} before` : ''}`}>
+							<line class="axis-line" x2="200" />
+							<rect class="range" x={now.share.low * 200} width={(now.share.high - now.share.low) * 200} y="-3" height="6" />
+							{before?.share && <line class="was" x1={before.share.value * 200} x2={before.share.value * 200} y1="-6" y2="6" />}
+							<circle class="now" cx={now.share.value * 200} r="3.5" />
+						</svg>
+					)}
+					{change && <p class:list={['change', { clear: change.clear }]}>{change.clear ? `${change.points > 0 ? '+' : '−'}${Math.abs(change.points)} pts` : 'No clear change'}</p>}
+				</div>
+			))}
+		</div>
+
+		<div class="charts">
+			{axis === 'time' && (
+				<svg viewBox={`-2 -14 ${W + 4} ${TIME + 38}`} role="img" aria-label="Share of the pages shown that reached each time, in front and without a gesture">
+					{[0, 0.5, 1].map((share) => <line class="axis-line" x2={W} y1={share * TIME} y2={share * TIME} />)}
+					{shown >= 20 && <text class="end" x={W} y={TIME / 2 - 5}>half of the pages</text>}
+					{band && <path class="band" d={band} />}
+					{past && <path class="past" d={line([[0, 0], ...past.points])} />}
+					<path class="front" d={line([[0, 0], ...front.points])} />
+					<path class="quiet" d={line(quiet.points)} />
+					{front.steps.map(({ x, y }) => <circle class="dot" cx={x} cy={y} r="2.5" />)}
+					{quiet.steps.map(({ x, y }) => <circle class="dot warm" cx={x} cy={y} r="2.5" />)}
+					{front.steps.map(({ x, seconds }) => TIMES[seconds] && <text class={seconds === 1800 ? 'end' : 'middle'} x={x} y={TIME + 17}>{TIMES[seconds]}</text>)}
+					{front.steps.map(({ x, value, seconds }, i, all) => {
+						const from = i ? (x + all[i - 1].x) / 2 : 0;
+						const to = i < all.length - 1 ? (x + all[i + 1].x) / 2 : W;
+						const still = quiet.steps.find((one) => one.seconds === seconds);
+						return (
+							<g class="spot">
+								<rect class="hit" x={from} width={to - from} y="-14" height={TIME + 38} />
+								<line class="cross" x1={x} x2={x} y1="0" y2={TIME} />
+								<text class="read end" x={W} y="-5">{timeText(seconds)} · {shortText(value)}{still && ` · quiet ${shortText(still.value)}`}</text>
+							</g>
+						);
+					})}
+				</svg>
+				<ul class="legend">
+					<li class="k-light">In front</li><li class="k-warm">Without a gesture</li>{past && <li class="k-past">In front, before</li>}
+				</ul>
+			)}
+
+			{axis === 'actions' && (
+				<div class="pair">
+					<div>
+						<Bars title="Gestures" most={shown || 1} rows={gestures.each.map(({ label, value }) => ({ label, pages: value.n, text: `≥ ${value.n}` }))} />
+						<h3 class="gap">First gesture after</h3>
+						<svg class="delays" viewBox="0 0 210 92" role="img" aria-label="Pages by the delay of their first gesture">
+							{gestures.delays.map(({ label, pages: count }, i) => {
+								const height = (count / soonest) * 58;
+								return <g><title>{label}: {pages(count)}</title><rect class="light" x={i * 42 + 6} width="30" y={74 - height} height={height} /><text class="middle ink" x={i * 42 + 21} y={69 - height}>{count}</text><text class="middle" x={i * 42 + 21} y="88">{['0 s', '5', '15', '30', '60+'][i]}</text></g>;
+							})}
+							<line class="axis-line" x2="210" y1="74" y2="74" />
+						</svg>
+					</div>
+					<Bars title="Features, worked / tried" rows={featuresOf(cells).map(({ label, tried, worked }) => ({ label, pages: worked, tried, text: `${worked} / ${tried}` }))} />
+				</div>
+			)}
+
+			{axis === 'quality' && (
+				<>
+					<svg viewBox={`0 -16 ${W} ${PLOT + 18}`} role="img" aria-label="Pages of each day: shown above the line, the others below">
+						<text class="idle" x="0" y="-6">{view.kind === 'days' ? 'Pages per day' : 'Pages per month'}</text>
+						<line class="axis-line" x2={W} y1={base} y2={base} />
+						{columns.map(({ x, up, down, read, drawn, today, deploy, href, chosen }) => {
+							const Tag = href ? 'a' : 'g';
+							const width = Math.max(1.5, step * 0.7);
+							return (
+								<Tag class:list={['spot', { today, chosen }]} href={href} aria-label={href ? read : undefined}>
+									<rect class="hit" x={x} width={step} y="-16" height={PLOT + 18} />
+									<rect class="light" x={x} width={width} y={base - up} height={up} />
+									{down.map(({ tone, y, height }) => height > 0 && <rect class={tone} x={x} width={width} y={y + 1} height={height} />)}
+									{!drawn && <circle class="out" cx={x + width / 2} cy={base} r={Math.min(2.5, step / 2)} />}
+									{deploy && <path class="deploy" d={`M${x + width / 2} ${base - up - 4}l-3 -5h6z`} />}
+									<text class="read end" x={W} y="-6">{read}</text>
+								</Tag>
+							);
+						})}
+					</svg>
+					<ul class="legend">
+						<li class="k-light">Shown <b>{outcome.shown}</b></li><li class="k-failed">Failed <b>{outcome.failed}</b></li><li class="k-left">Left while loading <b>{outcome.left}</b></li><li class="k-unknown">Unknown <b>{outcome.unknown}</b></li>
+					</ul>
+					{troubles.length > 0 && <div class="below"><Bars title="What went wrong, in pages" rows={troubles.slice(0, open ? undefined : 5).map(({ label, pages: count, failed }) => ({ label, pages: count, text: String(count), tone: failed ? 'failed' : 'rough' }))} /></div>}
+				</>
+			)}
+
+			{axis === 'performance' && (
+				<>
+					<svg viewBox={`0 -16 ${W} 138`} role="img" aria-label="Pages shown, by the wait for their first image">
+						<text x="0" y="-6">Wait for the first image</text>
+						{waits.map(({ label, pages: count, long }, i) => {
+							const height = (count / longest) * 82;
+							return <g><rect class={long ? 'rough' : 'light'} x={i * 88 + 4} width="76" y={102 - height} height={height} /><text class="middle ink" x={i * 88 + 42} y={97 - height}>{count}</text><text class="middle" x={i * 88 + 42} y="117">{label}</text></g>;
+						})}
+						<line class="axis-line" x2={W} y1="102" y2="102" />
+					</svg>
+					<div class="below">
+						<h3>Smoothness, of the pages judged</h3>
+						<ul class="classes">
+							{classes.map(({ name, classes: own, fluid }) => {
+								let x = 0;
+								return (
+									<li class:list={{ few: !fluid.share }}>
+										<span>{name}</span>
+										<svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+											{own.map((one) => { const width = (one.pages / fluid.of) * 100; x += width; return width > 0 && <rect class={`c-${one.name}`} x={x - width} width={width} height="1" />; })}
+										</svg>
+										<b>{fluid.share ? `${bigText(fluid)} of ${fluid.of}` : shortText(fluid)}</b>
+									</li>
+								);
+							})}
+						</ul>
+						<ul class="legend">
+							<li class="k-light">Smooth</li><li class="k-blue">Steady</li><li class="k-rough">Jerky</li><li class="k-failed">Slow</li>
+						</ul>
+					</div>
+				</>
+			)}
+		</div>
+	</div>
+</section>
+
+<style>
+	section {
+		min-width: 0;
+		padding-top: 12px;
+		border-top: 1px solid var(--hair);
+	}
+	h2,
+	h3,
+	text,
+	.legend,
+	.classes,
+	.what,
+	.change {
+		color: var(--soft);
+		font: 300 11px/1.5 var(--mono);
+	}
+	h2 {
+		margin: 0 0 14px;
+		font-size: 12px;
+		letter-spacing: 0.24em;
+		text-transform: uppercase;
+	}
+	h2 a {
+		display: flex;
+		justify-content: space-between;
+		color: var(--ink);
+		text-decoration: none;
+	}
+	h2 span {
+		color: var(--soft);
+		font-size: 11px;
+		letter-spacing: 0.12em;
+	}
+	h2 span::after { content: ' →'; }
+	h2 a:hover span { color: var(--ink); }
+	h3 { margin: 0 0 6px; }
+	.gap { margin-top: 16px; }
+	p,
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.body {
+		display: grid;
+		grid-template-columns: 150px minmax(0, 1fr);
+		gap: 32px;
+	}
+	.lead + .lead { margin-top: 22px; }
+	.figure {
+		font: 200 44px/1 var(--sans);
+	}
+	.bad .figure { color: var(--failed); }
+	.what { margin-top: 6px; color: var(--ink); }
+	.what span { color: var(--soft); }
+	.gauge { margin-top: 8px; }
+	.change { margin-top: 4px; color: var(--dim); }
+	.change.clear { color: var(--ink); }
+	svg {
+		display: block;
+		width: 100%;
+		overflow: visible;
+	}
+	text { fill: var(--soft); font-size: 10.5px; }
+	.middle { text-anchor: middle; }
+	.end { text-anchor: end; }
+	.ink { fill: var(--ink); }
+	.axis-line { stroke: var(--hair); }
+	.range { fill: rgb(143 183 255 / 0.34); }
+	.was { stroke: var(--ink); }
+	.now,
+	.light,
+	.dot { fill: var(--light); }
+	.failed,
+	.c-slow { fill: var(--failed); }
+	.rough,
+	.c-jerky { fill: var(--rough); }
+	.left { fill: rgb(238 242 247 / 0.5); }
+	.unknown { fill: rgb(238 242 247 / 0.26); }
+	.c-smooth { fill: var(--light); }
+	.c-steady { fill: var(--blue); }
+	.band { fill: rgb(143 183 255 / 0.15); }
+	.front,
+	.quiet,
+	.past { fill: none; stroke-width: 1.8; }
+	.front { stroke: var(--light); filter: drop-shadow(0 0 4px rgb(143 183 255 / 0.8)); }
+	.quiet { stroke: var(--warm); }
+	.past { stroke: rgb(238 242 247 / 0.5); stroke-width: 1; stroke-dasharray: 2 4; }
+	.dot.warm { fill: var(--warm); }
+	.hit { fill: transparent; }
+	.out { fill: none; stroke: var(--soft); }
+	.deploy { fill: var(--warm); }
+	.cross { stroke: var(--soft); opacity: 0; }
+	.read { fill: var(--ink); opacity: 0; pointer-events: none; }
+	.spot:is(:hover, :focus-visible) :is(.read, .cross) { opacity: 1; }
+	.spot:is(:hover, :focus-visible, .chosen) .light { fill: #fff; filter: drop-shadow(0 0 4px var(--light)); }
+	.spot.today .light { opacity: 0.45; }
+	.spot:focus-visible { outline: none; }
+
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 16px;
+		margin-top: 8px;
+	}
+	.legend li::before {
+		content: '';
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		margin-right: 7px;
+		background: var(--key);
+	}
+	.legend b,
+	.classes b {
+		color: var(--ink);
+		font-weight: 300;
+	}
+	.k-light { --key: var(--light); }
+	.k-warm { --key: var(--warm); }
+	.k-blue { --key: var(--blue); }
+	.k-rough { --key: var(--rough); }
+	.k-failed { --key: var(--failed); }
+	.k-left { --key: rgb(238 242 247 / 0.5); }
+	.k-unknown { --key: rgb(238 242 247 / 0.26); }
+	.legend .k-past::before { height: 0; margin-bottom: 3px; background: none; border-top: 1px dashed var(--soft); }
+	.below { margin-top: 14px; }
+	.pair {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+		gap: 28px;
+	}
+	.delays { max-width: 260px; }
+	.classes li {
+		display: grid;
+		grid-template-columns: 5.5em minmax(0, 1fr) 6.5em;
+		gap: 8px;
+		align-items: center;
+		padding: 1.5px 0;
+	}
+	.classes svg { height: 8px; }
+	.classes b { text-align: right; }
+	.few svg { opacity: 0.45; }
+
+	.open .body { grid-template-columns: 200px minmax(0, 760px); gap: 64px; }
+	.open .figure { font-size: 60px; }
+	@media (max-width: 640px) {
+		.body,
+		.open .body,
+		.pair { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+		.leads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+		.lead + .lead { margin: 0; }
+		.open .figure { font-size: 44px; }
+		h2 a { padding: 6px 0; }
+		text { font-size: 12px; }
+	}
+</style>
