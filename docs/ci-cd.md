@@ -87,13 +87,14 @@ variable `DEPLOY_ENABLED` is `true`:
 
 - **`preview`** (PRs labeled `preview`, from this repository only, never forks): on the label and
   on every later push, builds the PR, appends
-  `X-Robots-Tag: noindex` to `_headers`, uploads it with `wrangler preview --name pr-<n>`, checks the
+  `X-Robots-Tag: noindex` to `_headers`, migrates the visit counters of Previews, uploads it with `wrangler preview --name pr-<n>`, checks the
   header is served and posts or updates one comment on the PR with the URL. Previews are bound to
   the `scintille-live-preview` bucket, never production data.
 - **`preview-cleanup`**: on close or merge of a PR labeled `preview`, deletes the `pr-<n>` Preview.
 - **`deploy`** (push to `main` or a manual run on `main`, without re-running the checks): rebuilds with the production-only
-  variables (Web Analytics token), runs `wrangler deploy --message <sha>`, then polls
-  `https://scintille.app/version.json` until it reports the commit just deployed (up to 5 minutes).
+  variables (Web Analytics token), migrates the [visit counters](visits.md), runs
+  `wrangler deploy --message <sha>`, then polls `https://scintille.app/version.json` until it reports the
+  commit just deployed (up to 5 minutes) and notes the deploy next to the counters.
   It checks out the full history: each page's `lastmod` in the sitemap is the day the markup of the
   page or its components last changed on `main` (`web/scripts/page-dates.mjs`). Last, it sends the
   pages whose `lastmod` moved to [IndexNow](https://www.indexnow.org/documentation)

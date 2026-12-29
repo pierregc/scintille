@@ -3,7 +3,7 @@ interface ImportMetaEnv {
 }
 
 declare module 'cloudflare:workers' {
-	export const env: {
+	export const env: import('./visits/receive').VisitsEnv & {
 		SEARCH?: import('./search/search').SearchDatabase;
 		LIVE: import('./countries/feed').Bucket;
 		ASSETS: { fetch(url: URL): Promise<Response> };

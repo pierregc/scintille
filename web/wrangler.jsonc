@@ -14,9 +14,21 @@
 	"preview_urls": true,
 	"cache": { "enabled": false },
 	"r2_buckets": [{ "binding": "LIVE", "bucket_name": "scintille-live" }],
-	"d1_databases": [{ "binding": "SEARCH", "database_name": "scintille-search", "database_id": "a987885c-c381-4030-947e-3209276a32bf" }],
+	"d1_databases": [
+		{ "binding": "SEARCH", "database_name": "scintille-search", "database_id": "a987885c-c381-4030-947e-3209276a32bf" },
+		{ "binding": "VISITS", "database_name": "scintille-visits", "database_id": "4eac047e-c56a-4bdd-9200-324af9f588aa", "preview_database_id": "9b19c29f-b36a-4eda-a490-8575c05b62b6", "migrations_dir": "migrations/visits" }
+	],
+	// Visit counters (ADR 0045): anything but "open" closes the route.
+	"vars": { "VISITS_COLLECTION": "closed", "VISITS_ORIGIN": "https://scintille.app", "VISITS_ROWS": 35000 },
+	"triggers": { "crons": ["10 0 * * *"] },
+	// Logs can keep IP addresses.
+	"observability": { "enabled": false },
 	"previews": {
 		"r2_buckets": [{ "binding": "LIVE", "bucket_name": "scintille-live-preview" }],
-		"d1_databases": [{ "binding": "SEARCH", "database_name": "scintille-search-preview", "database_id": "32d93d6e-91b0-437b-9b01-ff1550cbdb53" }]
+		"d1_databases": [
+			{ "binding": "SEARCH", "database_name": "scintille-search-preview", "database_id": "32d93d6e-91b0-437b-9b01-ff1550cbdb53" },
+			{ "binding": "VISITS", "database_name": "scintille-visits-preview", "database_id": "9b19c29f-b36a-4eda-a490-8575c05b62b6", "migrations_dir": "migrations/visits" }
+		],
+		"vars": { "VISITS_COLLECTION": "open", "VISITS_ROWS": 5000 }
 	}
 }
