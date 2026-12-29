@@ -16,7 +16,7 @@ gives. Previews have no password, so the page answers 404 there. To see it on a 
 ## Stop the collection
 
 **Now**, before the Worker runs: Cloudflare dashboard > `scintille.app` > Security > Security rules,
-turn on `Visits: refuse everything`. Then set `enabled = true` on `visit_off` in
+turn on `Visits: refuse everything`. Tried on 2026-12-29: it blocked within seconds. Then set `enabled = true` on `visit_off` in
 `infra/terraform/edge.tf`, or the next apply turns it off again.
 
 **For good**: set `VISITS_COLLECTION` to `closed` in `web/wrangler.jsonc`, remove `PUBLIC_VISITS` from
