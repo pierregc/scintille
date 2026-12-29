@@ -32,6 +32,8 @@ export default {
 			'Lightning over the Americas, Europe and Africa, live, as weather satellites see it. The Americas run about 70 seconds behind, Europe and Africa about 12 minutes. Free, no account.',
 		pictureDate: 'Picture: the globe on 5 November 2026.',
 		noWebgl: 'The moving globe needs WebGL 2.',
+		notLoaded: 'The moving globe could not load.',
+		tryAgain: 'Try again',
 		time: 'Time',
 		live: 'Live',
 		rateHelp: 'Shown: flashes played on the globe, each counted once. Received: plus the copies seen by two satellites, 10 min average.',

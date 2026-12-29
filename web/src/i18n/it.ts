@@ -32,6 +32,8 @@ const it: Dictionary = {
 			'I fulmini in diretta in Italia, in Europa, in Africa e nelle Americhe, visti dai satelliti meteo. L’Europa e l’Africa hanno circa 12 minuti di ritardo, le Americhe circa 70 secondi. Gratis, senza account.',
 		pictureDate: 'Immagine: il globo il 5 novembre 2026.',
 		noWebgl: 'Il globo animato richiede WebGL 2.',
+		notLoaded: 'Impossibile caricare il globo animato.',
+		tryAgain: 'Riprova',
 		time: 'Ora',
 		live: 'Diretta',
 		rateHelp:

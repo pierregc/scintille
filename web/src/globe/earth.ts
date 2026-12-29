@@ -46,7 +46,7 @@ export function texturesUrl(name: 'day' | 'night' | 'mask', root = texturesRoot(
 	return `${root}/${tier}/${name}.webp`;
 }
 
-export function createEarth(renderer: WebGLRenderer, radius = 1, tier: TextureTier = '4k'): Earth {
+export function createEarth(renderer: WebGLRenderer, radius = 1, tier: TextureTier = '4k', onError?: () => void): Earth {
 	const geometry = new SphereGeometry(radius, 128, 64);
 	const twilight = twilightUniforms();
 	const noGaps = new DataTexture(new Uint8Array(4), 1, 1);
@@ -100,7 +100,11 @@ export function createEarth(renderer: WebGLRenderer, radius = 1, tier: TextureTi
 			material.uniforms.oceanMask.value = mask;
 			mesh.visible = true;
 		},
-		(error: unknown) => console.error('Earth textures failed to load', error),
+		(error: unknown) => {
+			if (disposed) return;
+			console.error('Earth textures failed to load', error);
+			onError?.();
+		},
 	);
 
 	return {

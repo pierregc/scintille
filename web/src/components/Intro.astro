@@ -13,7 +13,7 @@ const { t } = Astro.props;
 	<div class="text">
 		<ul data-figures hidden></ul>
 		<p data-intro-text>{t.intro}</p>
-		<p class="note">{t.pictureDate} <span data-globe-fallback hidden>{t.noWebgl}</span></p>
+		<p class="note"><span role="alert" data-globe-fallback hidden><span class="webgl">{t.noWebgl}</span><span class="load">{t.notLoaded} <button type="button" data-try-again>{t.tryAgain}</button></span></span>{' '}{t.pictureDate}</p>
 	</div>
 </section>
 
@@ -61,8 +61,27 @@ const { t } = Astro.props;
 		list-style: none;
 	}
 	ul[hidden],
-	[data-globe-fallback][hidden] {
+	[data-globe-fallback][hidden],
+	[data-cause='webgl'] .load,
+	[data-globe-fallback]:not([data-cause='webgl']) .webgl {
 		display: none;
+	}
+	.load {
+		display: flex;
+		flex-direction: column;
+		align-items: start;
+		color: var(--ink);
+		font-size: 14px;
+	}
+	button {
+		padding: 10px 0;
+		color: inherit;
+		font: inherit;
+		text-decoration: underline;
+		text-underline-offset: 4px;
+		background: none;
+		border: 0;
+		cursor: pointer;
 	}
 	ul :global(li) {
 		display: grid;
@@ -96,13 +115,17 @@ const { t } = Astro.props;
 		}
 	}
 
-	/* No WebGL: the block stays and the page can scroll. */
+	/* No globe: the block stays and the page can scroll. */
 	.intro:has([data-globe-fallback]:not([hidden])) {
 		position: relative;
+		z-index: auto;
 		display: flex;
 		align-items: end;
 		box-sizing: border-box;
 		min-height: 100svh;
+	}
+	.intro:has([data-globe-fallback]:not([hidden])) img {
+		z-index: -1;
 	}
 	.intro:has([data-globe-fallback]:not([hidden])) .text {
 		position: relative;
@@ -146,6 +169,8 @@ const { t } = Astro.props;
 	import { pageText } from '../i18n/text';
 
 	const t = pageText();
+	// A new page, because browsers may remember that a script failed to load.
+	document.querySelector('[data-try-again]')?.addEventListener('click', () => location.reload());
 	const list = document.querySelector<HTMLElement>('[data-figures]');
 	window.addEventListener(GLOBE_FALLBACK, async () => {
 		if (!list) return;

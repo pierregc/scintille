@@ -7,10 +7,14 @@ export const GLOBE_READY = 'globe:ready';
 export const GLOBE_GONE = 'globe:gone';
 export const GLOBE_FALLBACK = 'globe:fallback';
 
+/** Why the globe is not shown, the detail of `GLOBE_FALLBACK`: `start` is an error while creating it. */
+export type FallbackCause = 'webgl' | 'code' | 'start' | 'textures';
+
 interface IslandElements {
 	canvas: HTMLCanvasElement;
-	/** Shown until the globe draws, or for good without WebGL2. */
+	/** Shown until the globe draws, or for good when it cannot. */
 	intro: HTMLElement;
+	/** Its `data-cause` picks the message. */
 	fallback: HTMLElement;
 	text: Text;
 	coverageLabel?: HTMLElement;
@@ -29,27 +33,38 @@ export async function afterLoadIdle(): Promise<void> {
 	});
 }
 
-/** Mounts the globe after load/idle, or shows the fallback when WebGL2 is unavailable. */
+/** Mounts the globe after load/idle, or shows the fallback when it cannot. */
 export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel, cycloneLabels, mapHolder }: IslandElements): void {
 	let app: GlobeApp | undefined;
 	let generation = 0;
 
-	const showFallback = () => {
+	const release = () => {
+		if (app) window.dispatchEvent(new CustomEvent(GLOBE_GONE));
+		app?.dispose();
+		app = undefined;
+	};
+
+	const showFallback = (cause: FallbackCause) => {
+		release();
 		canvas.hidden = true;
+		fallback.dataset.cause = cause;
 		fallback.hidden = false;
-		window.dispatchEvent(new CustomEvent(GLOBE_FALLBACK));
+		window.dispatchEvent(new CustomEvent<FallbackCause>(GLOBE_FALLBACK, { detail: cause }));
 	};
 
 	const start = async () => {
 		const current = ++generation;
+		canvas.hidden = false;
+		fallback.hidden = true;
 		await afterLoadIdle();
 		if (current !== generation) return;
 		const context = getWebGL2Context(canvas);
-		if (!context) return showFallback();
+		if (!context) return showFallback('webgl');
+		const code = await import('./app').catch((error: unknown) => console.error('Globe code failed to load', error));
+		if (current !== generation) return;
+		if (!code) return showFallback('code');
 		try {
-			const { createGlobeApp } = await import('./app');
-			if (current !== generation) return;
-			app = createGlobeApp(canvas, context, {
+			app = code.createGlobeApp(canvas, context, {
 				text,
 				coverageLabel,
 				cycloneLabels,
@@ -57,18 +72,18 @@ export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel,
 				onFirstFrame: () => {
 					intro.hidden = true;
 				},
+				onTexturesFailed: () => showFallback('textures'),
 			});
 			window.dispatchEvent(new CustomEvent(GLOBE_READY, { detail: app }));
-		} catch {
-			showFallback();
+		} catch (error) {
+			console.error('Globe failed to start', error);
+			showFallback('start');
 		}
 	};
 
 	const stop = () => {
 		generation++;
-		if (app) window.dispatchEvent(new CustomEvent(GLOBE_GONE));
-		app?.dispose();
-		app = undefined;
+		release();
 		intro.hidden = false;
 	};
 

@@ -32,6 +32,8 @@ const fr: Dictionary = {
 			'Les éclairs en direct, en France, en Europe, en Afrique et en Amérique, vus par les satellites météo. L’Europe et l’Afrique ont environ 12 minutes de retard, l’Amérique 70 secondes. Gratuit, sans compte.',
 		pictureDate: 'Image\u00a0: le globe le 5 novembre 2026.',
 		noWebgl: 'Le globe animé a besoin de WebGL 2.',
+		notLoaded: 'Le globe animé n’a pas pu se charger.',
+		tryAgain: 'Réessayer',
 		time: 'Heure',
 		live: 'En direct',
 		rateHelp:

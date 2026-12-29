@@ -32,6 +32,8 @@ const de: Dictionary = {
 			'Blitze live in Deutschland, Europa, Afrika und Amerika, wie Wettersatelliten sie sehen. Europa und Afrika mit etwa 12 Minuten Verzögerung, Amerika mit etwa 70 Sekunden. Kostenlos, ohne Anmeldung.',
 		pictureDate: 'Bild: der Globus am 5. November 2026.',
 		noWebgl: 'Der bewegte Globus braucht WebGL 2.',
+		notLoaded: 'Der bewegte Globus konnte nicht geladen werden.',
+		tryAgain: 'Erneut versuchen',
 		time: 'Uhrzeit',
 		live: 'Live',
 		rateHelp:
