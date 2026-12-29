@@ -42,6 +42,9 @@ const SEND_AT_MS = [30, 60, 120, 300, 600, 1800].map((s) => s * 1000);
 /** With the opening, the result and the times above: 13 messages at most. */
 const MAX_HIDDEN_SENDS = 5;
 
+/** Phones show one page at a time, and in-app browsers of the iPhone have no focus before a touch (WebKit bug 226025). */
+const hasFocus = () => matchMedia('(pointer: coarse)').matches || document.hasFocus();
+
 export class Visit {
 	readonly #canvas: HTMLCanvasElement;
 	readonly #stop = new AbortController();
@@ -52,7 +55,7 @@ export class Visit {
 	#outbox: Outbox | undefined;
 	#openedAt = 0;
 	#visible = false;
-	#focused = document.hasFocus();
+	#focused = hasFocus();
 	#lost = false;
 	#result: Result | undefined;
 
@@ -98,7 +101,7 @@ export class Visit {
 		}, signal);
 		document.addEventListener('visibilitychange', () => (document.hidden ? this.#hide() : this.#show(performance.now())), { signal });
 		const focus = () => {
-			this.#focused = document.hasFocus();
+			this.#focused = hasFocus();
 			this.#frameAt = Number.NaN;
 			if (!this.#focused) this.#pause();
 		};
