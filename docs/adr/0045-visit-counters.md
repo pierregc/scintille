@@ -123,6 +123,7 @@ The maintainer read this again before the collection started (#567).
 - **The Worker request quota**, 100,000 a day. A WAF rule stops a wrong shape before the Worker, not a
   forged one. `visit_off` stops everything.
 - **Lost messages.** A last message can be lost: durations and features are minimums.
+- **The iPhone.** Tried on a real Android phone, never on a real iPhone: read its figures with care.
 - **IP addresses.** Cloudflare handles them to carry the request. We neither read nor keep them, and
   Workers Logs are off.
 
