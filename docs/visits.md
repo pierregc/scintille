@@ -4,15 +4,6 @@ What they are and why: [ADR 0045](adr/0045-visit-counters.md). What each counter
 [`dictionary.ts`](../web/src/visits/dictionary.ts). Run the commands from the repository root, after
 `pnpm -C web exec wrangler login`.
 
-## Where it is on
-
-Two switches, both needed: `PUBLIC_VISITS` at build time puts the page module
-([`page.ts`](../web/src/visits/page.ts)) and its paragraph of the Privacy page in the build, and
-`VISITS_COLLECTION` opens the route. Previews have both. Production has neither until #567.
-
-A refusal (Privacy page) or Global Privacy Control keeps the module and the Cloudflare Web Analytics
-script from loading. To try the counters by hand, set a user agent: headless browsers are refused.
-
 ## Stop the collection
 
 **Now**, before the Worker runs: Cloudflare dashboard > `scintille.app` > Security > Security rules,
@@ -38,6 +29,15 @@ pnpm -C web exec wrangler d1 execute VISITS --remote --command \
 
 Use one word: `started`, `stopped`, `tests`, `outage`. To take it back, set `gap` to `NULL`. A day older
 than 90 days is already in its month: too late to mark it.
+
+## Where it is on
+
+Two switches, both needed: `PUBLIC_VISITS` at build time puts the page module
+([`page.ts`](../web/src/visits/page.ts)) and its paragraph of the Privacy page in the build, and
+`VISITS_COLLECTION` opens the route. Previews have both. Production has neither until #567.
+
+A refusal (Privacy page) or Global Privacy Control keeps the module and the Cloudflare Web Analytics
+script from loading. To try the counters by hand, set a user agent: headless browsers are refused.
 
 ## Change the password of the private page
 
