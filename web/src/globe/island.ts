@@ -1,5 +1,7 @@
 import type { Text } from '../i18n/text';
 import type { GlobeApp } from './app';
+import type { Visit } from '../visits/page';
+import { isRefused } from '../visits/refusal';
 import { getWebGL2Context } from './webgl';
 
 /** Window events announcing the running globe app, for the HUD. */
@@ -37,6 +39,19 @@ export async function afterLoadIdle(): Promise<void> {
 export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel, cycloneLabels, mapHolder }: IslandElements): void {
 	let app: GlobeApp | undefined;
 	let generation = 0;
+	let visit: Visit | undefined;
+	let visiting: Promise<void> | undefined;
+
+	/** Counts this page (ADR 0045), unless refused. The globe never waits for it. */
+	const follow = (since: number) => {
+		if (!import.meta.env.PUBLIC_VISITS || isRefused()) return;
+		const current = generation;
+		visiting = import('../visits/page')
+			.then(({ Visit }) => {
+				if (current === generation) visit = new Visit(canvas, since);
+			})
+			.catch(() => {});
+	};
 
 	const release = () => {
 		if (app) window.dispatchEvent(new CustomEvent(GLOBE_GONE));
@@ -45,6 +60,7 @@ export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel,
 	};
 
 	const showFallback = (cause: FallbackCause) => {
+		void visiting?.then(() => visit?.failed(cause));
 		release();
 		canvas.hidden = true;
 		fallback.dataset.cause = cause;
@@ -52,8 +68,9 @@ export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel,
 		window.dispatchEvent(new CustomEvent<FallbackCause>(GLOBE_FALLBACK, { detail: cause }));
 	};
 
-	const start = async () => {
+	const start = async (since: number) => {
 		const current = ++generation;
+		follow(since);
 		canvas.hidden = false;
 		fallback.hidden = true;
 		await afterLoadIdle();
@@ -72,6 +89,13 @@ export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel,
 				onFirstFrame: () => {
 					intro.hidden = true;
 				},
+				onFrame: (time, earth, tier, globe) => {
+					try {
+						visit?.frame(time, earth, tier, globe);
+					} catch {
+						visit = undefined;
+					}
+				},
 				onTexturesFailed: () => showFallback('textures'),
 			});
 			window.dispatchEvent(new CustomEvent(GLOBE_READY, { detail: app }));
@@ -83,13 +107,15 @@ export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel,
 
 	const stop = () => {
 		generation++;
+		visit?.leave();
+		visit = undefined;
 		release();
 		intro.hidden = false;
 	};
 
 	window.addEventListener('pagehide', stop);
 	window.addEventListener('pageshow', (event) => {
-		if (event.persisted && !app) void start();
+		if (event.persisted && !app) void start(performance.now());
 	});
-	void start();
+	void start(0);
 }

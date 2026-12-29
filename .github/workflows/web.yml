@@ -108,6 +108,7 @@ jobs:
         env:
           SCINTILLE_COMMIT: ${{ github.event.pull_request.head.sha }}
           SCINTILLE_PR: ${{ github.event.pull_request.number }}
+          PUBLIC_VISITS: "1"
       - name: Mark the Preview noindex
         run: |
           printf '\n/*\n  X-Robots-Tag: noindex\n' >> dist/client/_headers

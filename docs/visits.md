@@ -4,13 +4,23 @@ What they are and why: [ADR 0045](adr/0045-visit-counters.md). What each counter
 [`dictionary.ts`](../web/src/visits/dictionary.ts). Run the commands from the repository root, after
 `pnpm -C web exec wrangler login`.
 
+## Where it is on
+
+Two switches, both needed: `PUBLIC_VISITS` at build time puts the page module
+([`page.ts`](../web/src/visits/page.ts)) and its paragraph of the Privacy page in the build, and
+`VISITS_COLLECTION` opens the route. Previews have both. Production has neither until #567.
+
+A refusal (Privacy page) or Global Privacy Control keeps the module and the Cloudflare Web Analytics
+script from loading. To try the counters by hand, set a user agent: headless browsers are refused.
+
 ## Stop the collection
 
 **Now**, before the Worker runs: Cloudflare dashboard > `scintille.app` > Security > Security rules,
 turn on `Visits: refuse everything`. Then set `enabled = true` on `visit_off` in
 `infra/terraform/edge.tf`, or the next apply turns it off again.
 
-**For good**: set `VISITS_COLLECTION` to `closed` in `web/wrangler.jsonc` and merge. The nightly job
+**For good**: set `VISITS_COLLECTION` to `closed` in `web/wrangler.jsonc`, remove `PUBLIC_VISITS` from
+the build of `.github/workflows/web.yml`, and merge. The nightly job
 keeps deleting old data.
 
 Pages already open stop at their next message. Then mark the day.
