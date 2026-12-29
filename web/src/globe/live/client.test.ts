@@ -34,6 +34,11 @@ async function flush(): Promise<void> {
 	for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
 }
 
+/** Waits for a state reached while older chunks are held, when `settle` would never return. */
+async function until(reached: () => boolean): Promise<void> {
+	while (!reached()) await new Promise((resolve) => setImmediate(resolve));
+}
+
 /** Lets the running poll, including decompression, finish. */
 async function settle(): Promise<void> {
 	await flush();
@@ -114,13 +119,14 @@ describe('LiveClient', () => {
 		let pressure = 200;
 		const live = client({ recentMs: 300_000, pressure: () => pressure });
 		live.start();
+		await until(() => live.manifest !== null);
 		await flush();
 		expect(feed.chunkRequests()).toHaveLength(10);
 		expect(live.manifest).not.toBeNull();
 
 		await feed.publish(T0 + 40 * 30, 30, 1);
 		await vi.advanceTimersByTimeAsync(POLL);
-		await flush();
+		await until(() => ring.size === 11);
 		expect(feed.manifestRequests()).toBe(2);
 		expect(feed.chunkRequests()).toHaveLength(11);
 

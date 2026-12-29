@@ -28,6 +28,8 @@ export const ZOOM = {
 	/** Glow level seen straight down from close, where the sprite shows face on: from `faceOn[1]` facing to `faceOn[0]`, tilted views keep theirs. */
 	faceOnLevel: 0.5,
 	faceOn: [0.82, 0.95],
+	/** Glow level of a flickering flash over the map, by day as by night and at any tilt. */
+	mapGlowLevel: 0.8,
 } as const;
 
 /** Phones draw lightning as a view of `viewHeight` CSS px would, shrunk to their screen, and dim the glows near the floor. */

@@ -6,7 +6,7 @@ import { intensityGlsl } from './intensity';
 import { playbackGlsl } from './playback';
 import { flashProfileGlsl, glslFloat as f, PROFILE } from './profile';
 import { VEIL, veilGlsl } from './veil';
-import { zoomGlsl } from './zoom';
+import { ZOOM, zoomGlsl } from './zoom';
 
 export const lightningVertexShader = /* glsl */ `
 attribute vec4 flash;
@@ -25,6 +25,7 @@ uniform float glowLevel;
 uniform float blendWeight;
 uniform float flicker;
 uniform float haloStrength;
+uniform float mapShown;
 uniform vec3 sunDirection;
 
 varying vec2 vCorner;
@@ -82,15 +83,18 @@ void main() {
 	float viewKmPerPx = kmPerPx * viewScale;
 	brightness *= keep;
 	float size = glowRadiusKm(flashShape.y, flashShape.x, kmPerPx, viewScale) * kmToWorld;
-	brightness *= glowShare(viewKmPerPx, nearGlowLevel, glowLevel) * faceOnShare(facing, viewKmPerPx);
+	float end = clamp(flashShape.z / 1000.0, ${f(PROFILE.minFlicker)}, ${f(PROFILE.maxFlicker)});
+	float flickering = 1.0 - smoothstep(end, end + ${f(CHANNEL.fade)}, age);
+	float level = glowShare(viewKmPerPx, nearGlowLevel, glowLevel) * faceOnShare(facing, viewKmPerPx);
 	// Over sunlit cloud the glow keeps a styled trace near the floor; from afar the points keep their day marks.
 	float day = smoothstep(-0.05, 0.25, dot(normal, normalize(sunDirection)));
-	brightness *= mix(1.0, ${f(CHANNEL.glowDayLevel)}, day * nearFloor(viewKmPerPx));
+	float cloudLevel = level * mix(1.0, ${f(CHANNEL.glowDayLevel)}, day * nearFloor(viewKmPerPx));
+	// The dark map has neither sunlit nor lit clouds: a flash glows in full while it flickers, its afterglow as by night.
+	brightness *= mix(cloudLevel, mix(level, ${f(ZOOM.mapGlowLevel)}, flickering), mapShown);
 
 	// The glow steps back while the channel shows, so the lit cloud does not wash it out.
 	float halo = haloStrength * (1.0 - smoothstep(${f(CHANNEL.haloFadeStartKm)}, ${f(CHANNEL.haloFadeEndKm)}, distance / kmToWorld));
-	float end = clamp(flashShape.z / 1000.0, ${f(PROFILE.minFlicker)}, ${f(PROFILE.maxFlicker)});
-	float channel = channelReveal(flashShape.y, viewKmPerPx) * (1.0 - smoothstep(end, end + ${f(CHANNEL.fade)}, age));
+	float channel = channelReveal(flashShape.y, viewKmPerPx) * flickering;
 	vDip = (ground ? mix(${f(CHANNEL.glowDip)}, ${f(CHANNEL.haloGlowDip)}, halo) : ${f(CHANNEL.cloudGlowDip)}) * channel;
 	vDip *= hero;
 #ifdef CLOUDS
