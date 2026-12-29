@@ -189,6 +189,7 @@ else {
 	checkLanguages(pages, sitemap);
 	checkCountries(pages, sitemap);
 }
+if (/\/private\//.test(sitemap ?? '') || files.some((file) => relative(DIST, file).startsWith('private'))) errors.push('a private page is in the sitemap or built as a file');
 for (const [url] of sitemap?.matchAll(/<url>.*?<\/url>/gs) ?? []) {
 	if (!/<lastmod>\d{4}-\d{2}-\d{2}/.test(url)) errors.push(`sitemap-0.xml: no lastmod in ${url}`);
 }

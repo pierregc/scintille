@@ -4,6 +4,7 @@
 
 # Secrets
 .env
+.dev.vars
 .env.*
 !.env.example
 
