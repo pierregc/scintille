@@ -29,12 +29,13 @@ export interface Block {
 	title: string;
 	note?: string;
 	rows: Row[];
-	/** Parts of one whole, in the order of the rows. */
-	split?: { label: string; pages: number; tone: string }[];
 }
 
+export const AXES = { time: 'Engagement, time', actions: 'Engagement, actions', quality: 'Quality', performance: 'Performance' } as const;
+export type Axis = keyof typeof AXES;
+
 export interface Part {
-	title: string;
+	axis: Axis;
 	/** The two numbers to read first. */
 	leads: Row[];
 	blocks: Block[];
@@ -125,14 +126,15 @@ const smoothnessOf = (totals: Totals) => {
 	return { shown, classed, tooShort, unknown: shown - classed - tooShort };
 };
 
-/** The four parts of the page, of equal weight. */
+/** Features tried and never seen working. A tap beside a storm is a try too, not a fault: live storms are left out. */
+const unconfirmed = (Object.keys(FEATURES) as (keyof typeof FEATURES)[]).filter((feature) => feature !== 'live_storm');
+
+/** The four axes of the page, of equal weight. */
 export function partsOf(cells: Cell[], cellsBefore: Cell[] | null): Part[] {
 	const now = totalsOf(cells);
 	const before = cellsBefore && totalsOf(cellsBefore);
 	const row = (label: string, read: (totals: Totals) => Ratio, sub = false): Row => ({ label, now: read(now), before: before && read(before), sub });
 	const ofShown = (label: string, counter: Counter) => row(label, (t) => ratio(t(counter), t('shown'), true));
-	const outcome = outcomesOf(now);
-	const smoothness = smoothnessOf(now);
 	const outcomeRow = (label: string, key: 'shown' | 'failed' | 'left' | 'unknown') => row(label, (t) => { const o = outcomesOf(t); return ratio(o[key], o.opened); });
 	const smoothRow = (label: string, read: (t: Totals) => number) => row(label, (t) => ratio(read(t), smoothnessOf(t).shown));
 	const gestures = (t: Totals) => t(...delays);
@@ -145,63 +147,8 @@ export function partsOf(cells: Cell[], cellsBefore: Cell[] | null): Part[] {
 
 	return [
 		{
-			title: 'Display and smoothness',
-			leads: [outcomeRow('showed the globe', 'shown'), row('were smooth or steady, of those with a class', (t) => ratio(t('smooth', 'steady'), t('smooth', 'steady', 'jerky', 'slow')))],
-			blocks: [
-				{
-					title: 'Of the pages opened',
-					split: [
-						{ label: 'Shown', pages: outcome.shown, tone: 'shown' },
-						{ label: 'Failed', pages: outcome.failed, tone: 'failed' },
-						{ label: 'Left while loading', pages: outcome.left, tone: 'left' },
-						{ label: 'Unknown', pages: outcome.unknown, tone: 'unknown' },
-					],
-					rows: [
-						outcomeRow('Shown', 'shown'),
-						outcomeRow('Failed', 'failed'),
-						...failures.filter((cause) => now(cause) > 0).map((cause) => row(FAILURES[cause], (t) => ratio(t(cause), outcomesOf(t).opened), true)),
-						outcomeRow('Left while loading', 'left'),
-						outcomeRow('Unknown', 'unknown'),
-					],
-				},
-				{
-					title: 'Wait for the first image, of the pages shown',
-					rows: ([['Over 2 s', 'first_image_over_2s'], ['Over 4 s', 'first_image_over_4s'], ['Over 8 s', 'first_image_over_8s'], ['Over 15 s', 'first_image_over_15s']] as const)
-						.map(([label, counter]) => row(label, (t) => ratio(t(counter), t('shown')))),
-				},
-				{
-					title: 'Smoothness, of the pages shown',
-					split: [
-						{ label: 'Smooth', pages: now('smooth'), tone: 'smooth' },
-						{ label: 'Steady', pages: now('steady'), tone: 'steady' },
-						{ label: 'Jerky', pages: now('jerky'), tone: 'jerky' },
-						{ label: 'Slow', pages: now('slow'), tone: 'slow' },
-						{ label: 'Too short to tell', pages: smoothness.tooShort, tone: 'left' },
-						{ label: 'Unknown', pages: smoothness.unknown, tone: 'unknown' },
-					],
-					rows: [
-						smoothRow('Smooth', (t) => t('smooth')),
-						smoothRow('Steady', (t) => t('steady')),
-						smoothRow('Jerky', (t) => t('jerky')),
-						smoothRow('Slow', (t) => t('slow')),
-						smoothRow('Too short to tell', (t) => t('too_short')),
-						smoothRow('Unknown', (t) => smoothnessOf(t).unknown),
-					],
-				},
-				{
-					title: 'Trouble, of the pages shown',
-					rows: [
-						ofShown('Quality lowered', 'lowered_once'),
-						ofShown('Lowered twice', 'lowered_twice'),
-						ofShown('Frozen for 1 s or more', 'frozen_1s'),
-						ofShown('Image lost later', 'image_lost'),
-					],
-				},
-			],
-		},
-		{
-			title: 'Time and quiet',
-			leads: [ofShown('reached 1 min', 'foreground_60s'), ofShown('had 20 s of quiet time', 'quiet_20s')],
+			axis: 'time',
+			leads: [ofShown('reached 1 min', 'foreground_60s'), ofShown('20 s without a gesture', 'quiet_20s')],
 			blocks: [
 				{
 					title: 'Time in front, of the pages shown',
@@ -209,27 +156,26 @@ export function partsOf(cells: Cell[], cellsBefore: Cell[] | null): Part[] {
 						.map(([label, counter]) => ofShown(label, counter)),
 				},
 				{
-					title: 'Visible, even behind another window',
-					rows: [ofShown('30 s', 'visible_30s'), ofShown('1 min', 'visible_60s')],
-				},
-				{
 					title: 'Longest quiet time, of the pages shown',
 					note: 'In front, without a gesture. The first 10 s do not count.',
 					rows: [ofShown('20 s', 'quiet_20s'), ofShown('1 min', 'quiet_60s'), ofShown('2 min', 'quiet_120s')],
 				},
 				{
-					title: 'Smoothness and time: pages that reached 1 min',
-					note: 'A link, not a cause.',
-					rows: ['Smooth or steady', 'Jerky or slow'].map((label, i) => row(label, (t) => compared(t)[i])),
+					title: 'Visible, even behind another window',
+					rows: [ofShown('30 s', 'visible_30s'), ofShown('1 min', 'visible_60s')],
+				},
+				{
+					title: 'Both, of the pages with a report',
+					rows: [row('Something done and 20 s of quiet', (t) => ratio(t('quiet_with_action'), t('report_received')))],
 				},
 			],
 		},
 		{
-			title: 'Gestures',
-			leads: [row('had a gesture', (t) => ratio(gestures(t), t('shown'), true)), row('had done something at 30 s, of those that told', (t) => ratio(t('active_at_30s'), t('active_at_30s', 'silent_at_30s')))],
+			axis: 'actions',
+			leads: [row('had a gesture', (t) => ratio(gestures(t), t('shown'), true)), ofShown('used a feature', 'features_1')],
 			blocks: [
 				{
-					title: 'Of the pages shown',
+					title: 'Gestures, of the pages shown',
 					rows: [ofShown('Turn', 'turn'), ofShown('Zoom', 'zoom'), ofShown('Tilt', 'tilt'), row('Zoomed down to the map', (t) => ratio(t('map_by_zoom'), t('zoom'), true), true)],
 				},
 				{
@@ -242,17 +188,7 @@ export function partsOf(cells: Cell[], cellsBefore: Cell[] | null): Part[] {
 					rows: [row('Something done', (t) => ratio(t('active_at_30s'), t('active_at_30s', 'silent_at_30s'))), row('Nothing done yet', (t) => ratio(t('silent_at_30s'), t('active_at_30s', 'silent_at_30s')))],
 				},
 				{
-					title: 'Both, of the pages with a report',
-					rows: [row('Something done and 20 s of quiet', (t) => ratio(t('quiet_with_action'), t('report_received')))],
-				},
-			],
-		},
-		{
-			title: 'Features',
-			leads: [ofShown('used a feature', 'features_1'), ofShown('used 2 or more', 'features_2')],
-			blocks: [
-				{
-					title: 'Tried, of the pages shown. Worked, of the pages that tried',
+					title: 'Features tried, of the pages shown',
 					rows: (Object.keys(FEATURES) as (keyof typeof FEATURES)[]).map((feature) => ({
 						...ofShown(FEATURES[feature], `${feature}_tried`),
 						worked: ratio(now(`${feature}_worked`), now(`${feature}_tried`), true),
@@ -267,13 +203,86 @@ export function partsOf(cells: Cell[], cellsBefore: Cell[] | null): Part[] {
 					rows: ([['2 or more', 'features_2'], ['3 or more', 'features_3'], ['4 or more', 'features_4'], ['6 or more', 'features_6']] as const).map(([label, counter]) => ofShown(label, counter)),
 				},
 				{
-					title: 'At 1 min, of the pages that told',
+					title: 'Features at 1 min, of the pages that told',
 					rows: ([['None', 'no_feature_at_60s'], ['One', 'one_feature_at_60s'], ['Several', 'several_features_at_60s']] as const)
 						.map(([label, counter]) => row(label, (t) => ratio(t(counter), t('no_feature_at_60s', 'one_feature_at_60s', 'several_features_at_60s')))),
 				},
 			],
 		},
+		{
+			axis: 'quality',
+			leads: [outcomeRow('showed the globe', 'shown'), outcomeRow('failed', 'failed')],
+			blocks: [
+				{
+					title: 'Of the pages opened',
+					rows: [
+						outcomeRow('Shown', 'shown'),
+						outcomeRow('Failed', 'failed'),
+						...failures.filter((cause) => now(cause) > 0).map((cause) => row(FAILURES[cause], (t) => ratio(t(cause), outcomesOf(t).opened), true)),
+						outcomeRow('Left while loading', 'left'),
+						outcomeRow('Unknown', 'unknown'),
+					],
+				},
+				{
+					title: 'After the first image, of the pages shown',
+					rows: [ofShown('Image lost later', 'image_lost')],
+				},
+				{
+					title: 'Features that worked, of the pages that tried',
+					note: 'For a live storm, a tap beside it counts as a try.',
+					rows: (Object.keys(FEATURES) as (keyof typeof FEATURES)[]).map((feature) => row(FEATURES[feature], (t) => ratio(t(`${feature}_worked`), t(`${feature}_tried`), true))),
+				},
+			],
+		},
+		{
+			axis: 'performance',
+			leads: [
+				row('first image within 4 s', (t) => ratio(Math.max(0, t('shown') - t('first_image_over_4s')), t('shown'))),
+				row('smooth or steady', (t) => ratio(t('smooth', 'steady'), t('smooth', 'steady', 'jerky', 'slow'))),
+			],
+			blocks: [
+				{
+					title: 'Wait for the first image, of the pages shown',
+					rows: ([['Over 2 s', 'first_image_over_2s'], ['Over 4 s', 'first_image_over_4s'], ['Over 8 s', 'first_image_over_8s'], ['Over 15 s', 'first_image_over_15s']] as const)
+						.map(([label, counter]) => row(label, (t) => ratio(t(counter), t('shown')))),
+				},
+				{
+					title: 'Left while loading, of the pages opened',
+					rows: [outcomeRow('Before any image', 'left')],
+				},
+				{
+					title: 'Smoothness, of the pages shown',
+					rows: [
+						smoothRow('Smooth', (t) => t('smooth')),
+						smoothRow('Steady', (t) => t('steady')),
+						smoothRow('Jerky', (t) => t('jerky')),
+						smoothRow('Slow', (t) => t('slow')),
+						smoothRow('Too short to tell', (t) => t('too_short')),
+						smoothRow('Unknown', (t) => smoothnessOf(t).unknown),
+					],
+				},
+				{
+					title: 'Strain, of the pages shown',
+					rows: [ofShown('Quality lowered', 'lowered_once'), ofShown('Lowered twice', 'lowered_twice'), ofShown('Frozen for 1 s or more', 'frozen_1s')],
+				},
+				{
+					title: 'Smoothness and time: pages that reached 1 min',
+					note: 'A link, not a cause.',
+					rows: ['Smooth or steady', 'Jerky or slow'].map((label, i) => row(label, (t) => compared(t)[i])),
+				},
+			],
+		},
 	];
+}
+
+/** The difference between two shares, in points, and whether it is more than chance (Newcombe, 95%). */
+export function changeOf(now: Ratio, before: Ratio | null): { points: number; clear: boolean } | null {
+	if (!before?.share || !now.share) return null;
+	const [a, b] = [now.share, before.share];
+	const difference = a.value - b.value;
+	const down = Math.hypot(a.value - a.low, b.high - b.value);
+	const up = Math.hypot(a.high - a.value, b.value - b.low);
+	return { points: Math.round(difference * 100), clear: difference - down > 0 || difference + up < 0 };
 }
 
 /** How much of what happened the counters saw. */
@@ -289,6 +298,66 @@ export function coverageOf(cells: Cell[]): Row[] {
 		row('Observation cut', t('observation_cut'), shown),
 	];
 }
+
+/** Everything that went wrong, in pages, the most frequent first. */
+export function troublesOf(cells: Cell[]): { label: string; pages: number; failed: boolean }[] {
+	const t = totalsOf(cells);
+	return [
+		...failures.map((cause) => ({ label: FAILURES[cause], pages: t(cause), failed: true })),
+		{ label: 'Image lost later', pages: t('image_lost'), failed: true },
+		{ label: 'Left while loading', pages: outcomesOf(t).left, failed: false },
+		...unconfirmed.map((feature) => ({ label: `${FEATURES[feature]}: no result`, pages: t(`${feature}_tried`) - t(`${feature}_worked`), failed: false })),
+	].filter(({ pages }) => pages > 0).sort((a, b) => b.pages - a.pages);
+}
+
+/** Pages shown, by the wait for their first image. */
+export function waitsOf(cells: Cell[]): { label: string; pages: number; long: boolean }[] {
+	const t = totalsOf(cells);
+	const past = [t('shown'), t('first_image_over_2s'), t('first_image_over_4s'), t('first_image_over_8s'), t('first_image_over_15s'), 0];
+	return ['0 to 2 s', '2 to 4', '4 to 8', '8 to 15', 'over 15'].map((label, i) => ({ label, pages: Math.max(0, past[i] - past[i + 1]), long: i > 1 }));
+}
+
+const CLASSES = ['smooth', 'steady', 'jerky', 'slow'] as const;
+/** Pages of each smoothness class, over all devices then for each one. */
+export const classesOf = (cells: Cell[], slices: readonly string[]) =>
+	[undefined, ...slices]
+		.map((slice) => {
+			const t = totalsOf(cells, slice);
+			return { name: slice ?? 'all', classes: CLASSES.map((name) => ({ name, pages: t(name) })), fluid: ratio(t('smooth', 'steady'), t(...CLASSES)) };
+		})
+		.filter(({ fluid }) => fluid.of > 0);
+
+/** Pages that reached each time, from all of those shown. */
+export function reachedOf(cells: Cell[], kind: 'foreground' | 'quiet'): { seconds: number; value: Ratio }[] {
+	const t = totalsOf(cells);
+	const shown = t('shown');
+	const steps = kind === 'quiet'
+		? ([[20, 'quiet_20s'], [60, 'quiet_60s'], [120, 'quiet_120s']] as const)
+		: ([[10, 'foreground_10s'], [30, 'foreground_30s'], [60, 'foreground_60s'], [90, 'foreground_90s'], [120, 'foreground_120s'], [300, 'foreground_300s'], [600, 'foreground_600s'], [1800, 'foreground_1800s']] as const);
+	return steps.map(([seconds, counter]) => ({ seconds, value: ratio(t(counter), shown, true) }));
+}
+
+const GESTURES = { turn: 'Turn', zoom: 'Zoom', tilt: 'Tilt' } as const;
+export function gesturesOf(cells: Cell[]) {
+	const t = totalsOf(cells);
+	return {
+		each: (Object.keys(GESTURES) as (keyof typeof GESTURES)[]).map((gesture) => ({ label: GESTURES[gesture], value: ratio(t(gesture), t('shown'), true) })),
+		delays: delays.map((delay) => ({ label: FIRST_GESTURE[delay], pages: t(delay) })),
+	};
+}
+
+export function featuresOf(cells: Cell[]): { label: string; tried: number; worked: number }[] {
+	const t = totalsOf(cells);
+	return (Object.keys(FEATURES) as (keyof typeof FEATURES)[]).map((feature) => {
+		const worked = t(`${feature}_worked`);
+		return { label: FEATURES[feature], tried: Math.max(t(`${feature}_tried`), worked), worked };
+	}).sort((a, b) => b.tried - a.tried);
+}
+
+/** The short form of the drawings: `≥ 20 / 156`. */
+export const shortText = ({ n, of, atLeast }: Ratio) => (of === 0 ? 'no page' : `${atLeast ? '≥ ' : ''}${n} / ${of}`);
+/** A share, or the count while there are too few pages. */
+export const bigText = (value: Ratio) => (value.share && !(value.atLeast && value.n === 0) ? `${percent(value.share.value)}%` : `${value.atLeast ? '≥ ' : ''}${value.n}`);
 
 export interface SliceRow {
 	slice: string;
