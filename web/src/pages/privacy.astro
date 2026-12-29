@@ -73,6 +73,12 @@ const updated = __PAGE_DATES__['/privacy/'];
 	button?.addEventListener('click', () => {
 		setRefused(!isRefused());
 		show();
+		if (!status) return;
+		status.hidden = false;
+		status.textContent = isRefused() ? '✓ Done. Your visits are not counted.' : '✓ Done. Your visits are counted again.';
+		status.classList.remove('done');
+		void status.offsetWidth;
+		status.classList.add('done');
 	});
 	show();
 	window.addEventListener('pageshow', show);
@@ -101,6 +107,25 @@ const updated = __PAGE_DATES__['/privacy/'];
 		background: none;
 		border: 1px solid #9fc3ff80;
 		border-radius: 0.3rem;
+	}
+	.done {
+		width: fit-content;
+		padding: 0.6rem 1rem;
+		color: #b9f6ca;
+		background: #b9f6ca1a;
+		border-radius: 0.3rem;
+		animation: done 0.35s ease-out;
+	}
+	@keyframes done {
+		from {
+			opacity: 0;
+			transform: translateY(-0.4rem);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.done {
+			animation: none;
+		}
 	}
 	.updated {
 		margin-top: 2.5rem;
