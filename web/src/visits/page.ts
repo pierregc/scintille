@@ -3,6 +3,7 @@ import type { FallbackCause } from '../globe/island';
 import type { Gesture } from '../components/hud/hints';
 import type { CameraProbe } from '../globe/app';
 import type { QualityTier } from '../globe/quality';
+import { ASKED, type Asked, type Feature } from './asked';
 import type { Counter } from './dictionary';
 import { Hands } from './gestures';
 import { Outbox } from './outbox';
@@ -77,6 +78,10 @@ export class Visit {
 	/** Foreground time of the first action. */
 	#actedAt: number | undefined;
 	#gestured = false;
+	/** Features asked by hand, each with its latest request until it works. */
+	readonly #asked = new Map<Feature, () => boolean>();
+	#worked = 0;
+	#workedAt60: number | undefined;
 	#reported = false;
 	#smoothness: Smoothness | undefined;
 	#sendNext = 0;
@@ -99,6 +104,11 @@ export class Visit {
 		};
 		window.addEventListener('focus', focus, { signal });
 		window.addEventListener('blur', focus, { signal });
+		window.addEventListener(ASKED, (event) => {
+			const [feature, works] = (event as CustomEvent<Asked>).detail;
+			if (works) this.#asked.set(feature, works);
+			else this.#outbox?.add(feature);
+		}, { signal });
 		canvas.addEventListener('webglcontextlost', () => this.#lose(), { signal });
 		canvas.addEventListener('webglcontextrestored', () => {
 			this.#lost = false;
@@ -128,6 +138,7 @@ export class Visit {
 		if (this.#result === 'shown') {
 			this.#sayQuality();
 			this.#hands.frame(globe);
+			this.#sayFeatures();
 			this.#sendInTime(time);
 		} else if (!this.#result && earth) {
 			if (this.#earthDrawn && !this.#canvas.getContext('webgl2')?.isContextLost()) this.#finish('shown');
@@ -277,12 +288,28 @@ export class Visit {
 		if (this.#wasQuiet && this.#actedAt !== undefined) this.#outbox?.add('quiet_with_action');
 	}
 
+	/** Once each: the first request is a try, the first that works is a feature that worked. */
+	#sayFeatures(): void {
+		for (const [feature, works] of this.#asked) {
+			this.#outbox?.add(`${feature}_tried`);
+			if (!works()) continue;
+			this.#asked.delete(feature);
+			if (!this.#outbox?.add(`${feature}_worked`)) continue;
+			const count = ++this.#worked;
+			if (count < 5 || count === 6) this.#outbox.add(`features_${count as 1 | 2 | 3 | 4 | 6}`);
+		}
+	}
+
 	#sendInTime(time: number): void {
 		if (this.#foreground >= GAUGE_MS) this.#sayGauge();
 		const over = time - this.#openedAt >= LIFE_MS;
 		if (!over && this.#foreground < SEND_AT_MS[this.#sendNext]) return;
 		while (this.#foreground >= SEND_AT_MS[this.#sendNext]) this.#sendNext++;
 		if (this.#foreground >= 30_000) this.#outbox?.add((this.#actedAt ?? Infinity) < 30_000 ? 'active_at_30s' : 'silent_at_30s');
+		if (this.#foreground >= 60_000) {
+			this.#workedAt60 ??= this.#worked;
+			this.#outbox?.add(`${(['no_feature', 'one_feature'] as const)[this.#workedAt60] ?? 'several_features'}_at_60s`);
+		}
 		if (this.#foreground >= 60_000 && this.#smoothness !== 'too_short') {
 			this.#outbox?.add(this.#smoothness === 'smooth' || this.#smoothness === 'steady' ? 'fluid_60s' : 'rough_60s');
 		}

@@ -18,11 +18,12 @@ export class Outbox {
 	#pending: Pending[] = [];
 	#closed = false;
 
-	/** Each fact is said once per page. */
-	add(counter: Counter): void {
-		if (this.#closed || this.#said.has(counter)) return;
+	/** Each fact is said once per page. False when it already was. */
+	add(counter: Counter): boolean {
+		if (this.#closed || this.#said.has(counter)) return false;
 		this.#said.add(counter);
 		this.#fresh.push(counter);
+		return true;
 	}
 
 	/** Sends the new facts and what still has no answer. False when there is nothing to send. */

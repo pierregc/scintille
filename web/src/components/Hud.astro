@@ -822,6 +822,7 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 	import { feedLabel, formatAge, sourcesNote } from '../globe/live/freshness';
 	import { trackObservation } from '../globe/scene-time';
 	import { pageText } from '../i18n/text';
+	import { asked } from '../visits/asked';
 	import { flashRate, rateLabel, excludedRate } from './hud/rate';
 	import { endedCaption, formatDate, formatTime, liveCaption, positionCaption, zoneLabel } from './hud/format';
 	import { LEVELS_KEY, levelKey, savedLevels } from './hud/levels';
@@ -991,9 +992,10 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		};
 
 		const chooseDisplay = (index: number) => {
-			if (app?.lightning.stormView) return;
+			if (!app || app.lightning.stormView) return;
 			const choice = displayButtons[(index + displayButtons.length) % displayButtons.length];
-			app?.lightning.setDisplayMinutes(choice.minutes);
+			asked.trails(app, choice.minutes);
+			app.lightning.setDisplayMinutes(choice.minutes);
 			tick();
 			choice.button.focus();
 		};
@@ -1056,12 +1058,16 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		});
 		horizon?.addEventListener('click', () => {
 			if (!app) return;
-			void app.focus.setHorizon(!app.focus.horizon);
+			const on = !app.focus.horizon;
+			void app.focus.setHorizon(on);
+			if (on) asked.horizon(app);
 			tick();
 		});
 		follow?.addEventListener('click', () => {
 			if (!app) return;
-			app.focus.setFollow(!app.focus.following);
+			const on = !app.focus.following;
+			if (on) asked.follow(app);
+			app.focus.setFollow(on);
 			tick();
 		});
 		globe?.addEventListener('click', () => {
@@ -1073,13 +1079,19 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			tick();
 		});
 		clouds?.addEventListener('click', () => {
-			if (app) app.clouds.setVisible(!app.clouds.visible);
+			if (app) {
+				const on = !app.clouds.visible;
+				app.clouds.setVisible(on);
+				asked.clouds(app, on);
+			}
 			tick();
 		});
 		const chooseWind = (index: number) => {
 			const button = windButtons[(index + windButtons.length) % windButtons.length];
-			const look = button.dataset.wind;
-			app?.wind.setLook(look === 'jet' || look === 'surface' ? look : null);
+			const { wind } = button.dataset;
+			const look = wind === 'jet' || wind === 'surface' ? wind : null;
+			if (app) asked.wind(app, look);
+			app?.wind.setLook(look);
 			tick();
 			button.focus();
 		};
@@ -1093,13 +1105,19 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			});
 		});
 		sound?.addEventListener('click', () => {
-			if (app) app.sound.setEnabled(!app.sound.enabled);
+			if (app) {
+				const on = !app.sound.enabled;
+				app.sound.setEnabled(on);
+				if (on) asked.sound(app);
+			}
 			tick();
 		});
 		for (const input of levelInputs) {
 			input.addEventListener('input', () => {
 				if (!app) return;
-				app.sound.setLevels({ [levelKey(input)]: Number(input.value) / 100 });
+				const levels = { [levelKey(input)]: Number(input.value) / 100 };
+				app.sound.setLevels(levels);
+				asked.sound(app, levels);
 				try {
 					localStorage.setItem(LEVELS_KEY, JSON.stringify(app.sound.levels));
 				} catch {

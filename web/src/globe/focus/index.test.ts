@@ -151,6 +151,25 @@ describe('storm focus in live', () => {
 	});
 });
 
+describe('horizon view of a live storm', () => {
+	it('is reached when the flight ends there, not while it goes on or when it is stopped', async () => {
+		const t = setup([s0]);
+		await t.feed.idle();
+		t.focus.pick(27.95, -82.39, 5);
+		expect(t.focus.onHorizon).toBe(false);
+		const flying = vi.spyOn(t.controls, 'flying').mockReturnValue(true);
+		const at = vi.spyOn(t.controls, 'isAt').mockReturnValue(true);
+		const flight = t.focus.setHorizon(true);
+		expect(t.focus.horizon).toBe(true);
+		expect(t.focus.onHorizon).toBe(false);
+		flying.mockReturnValue(false);
+		await flight;
+		expect(t.focus.onHorizon).toBe(true);
+		at.mockReturnValue(false);
+		expect(t.focus.onHorizon).toBe(false);
+	});
+});
+
 describe('storm focus in replay', () => {
 	it('follows the open storm, draws its observed area and flies out when leaving it', async () => {
 		const t = setup([s0]);
@@ -168,6 +187,9 @@ describe('storm focus in replay', () => {
 		await t.focus.setHorizon(true);
 		expect(t.focus.horizon).toBe(true);
 		expect(t.replay.graze).not.toHaveBeenCalled();
+		expect(t.focus.onHorizon).toBe(false);
+		for (let i = 0; i < 300 && !t.focus.onHorizon; i++) t.tick();
+		expect(t.focus.onHorizon).toBe(true);
 		t.focus.setFollow(false);
 		await t.focus.setHorizon(true);
 		expect(t.replay.graze).toHaveBeenCalledWith(true);

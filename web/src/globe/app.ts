@@ -1,6 +1,7 @@
 import { Matrix4, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import type { Text } from '../i18n/text';
 import { BUILD } from '../version';
+import { asked } from '../visits/asked';
 import { SceneData } from './archive';
 import { FlashDays } from './archive/days';
 import { atmosphereParameters, createAtmosphere } from './atmosphere';
@@ -89,6 +90,8 @@ export interface GlobeApp {
 	cloudStatus(): { settled: boolean; attribution: string | null };
 	/** Wind look the viewer picked, null when off (ADR 0039). */
 	readonly wind: Pick<WindFeed, 'look' | 'setLook' | 'attribution'>;
+	/** Whether wind is drawn now. */
+	windShown(): boolean;
 	readonly sound: Sound;
 	readonly lightning: Pick<Lightning, 'displayMinutes' | 'setDisplayMinutes' | 'stormView' | 'stats'>;
 	/** Freshness of the live feed now. */
@@ -599,6 +602,7 @@ export function createGlobeApp(
 		cloudFeed,
 		cloudStatus: () => cloudPlayback.status,
 		wind: windFeed,
+		windShown: () => windFeed.shown && wind.object.visible,
 		sound,
 		lightning,
 		feedStatus: () =>
@@ -714,7 +718,7 @@ function attachStormPicking(canvas: HTMLCanvasElement, camera: PerspectiveCamera
 		if (!start || start.multi || start.id !== event.pointerId || event.type === 'pointercancel') return;
 		if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX || performance.now() - start.t > TAP_MS) return;
 		const hit = at(event.clientX, event.clientY, event.pointerType === 'touch' ? PICK_PX.touch : PICK_PX.mouse);
-		if (hit) focus.pick(hit.lat, hit.lon, hit.radiusKm);
+		if (hit) asked.liveStorm(focus.pick(hit.lat, hit.lon, hit.radiusKm));
 	};
 	const onMove = (event: PointerEvent) => {
 		if (event.pointerType !== 'mouse' || event.buttons !== 0) return;

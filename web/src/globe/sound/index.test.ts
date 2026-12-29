@@ -30,7 +30,7 @@ type Source = ReturnType<typeof node> & { start: ReturnType<typeof vi.fn>; stop:
 
 let sources: Source[];
 let fetched: string[];
-let contexts: { currentTime: number }[];
+let contexts: { currentTime: number; state: string }[];
 
 beforeEach(() => {
 	sources = [];
@@ -131,4 +131,16 @@ it('keeps music and flash levels in [0, 1]', () => {
 		sound.setLevels({ music: Number.NaN });
 		expect(sound.levels.music).toBe(1);
 	} finally { sound.dispose(); }
+});
+
+it('runs once turned on and allowed by the browser', () => {
+	const sound = createSound(new FlashRing(4), new PerspectiveCamera());
+	expect(sound.running).toBe(false);
+	sound.setEnabled(true);
+	expect(sound.running).toBe(true);
+	contexts[0].state = 'suspended';
+	expect(sound.running).toBe(false);
+	contexts[0].state = 'running';
+	sound.setEnabled(false);
+	expect(sound.running).toBe(false);
 });
