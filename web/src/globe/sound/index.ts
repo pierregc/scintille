@@ -29,6 +29,8 @@ export interface Sound {
 	/** Web Audio is available in this browser. */
 	readonly supported: boolean;
 	readonly enabled: boolean;
+	/** Turned on, and the browser let audio start. */
+	readonly running: boolean;
 	/** Turns sound on or off; call from a user gesture so the browser lets audio start. */
 	setEnabled(on: boolean): void;
 	readonly levels: SoundLevels;
@@ -220,6 +222,9 @@ export function createSound(ring: FlashRing, camera: Camera, radius = 1, base = 
 		supported,
 		get enabled() {
 			return enabled;
+		},
+		get running() {
+			return enabled && graph?.context.state === 'running';
 		},
 		setEnabled(on) {
 			if (!supported || on === enabled) return;

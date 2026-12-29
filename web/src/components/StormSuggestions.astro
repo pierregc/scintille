@@ -82,6 +82,7 @@ const { t } = Astro.props;
 	import { replayErrorText } from '../globe/replay/error';
 	import { CATALOG_LIMITS, loadSuggestions, reason, stormDay, stormFigure } from '../globe/replay/catalog';
 	import { fill, pageText } from '../i18n/text';
+	import { asked } from '../visits/asked';
 	import { formatDate, formatTime, stormLabel } from './hud/format';
 
 	const root = document.querySelector<HTMLDetailsElement>('[data-storm-suggestions]');
@@ -137,7 +138,11 @@ const { t } = Astro.props;
 						setStatus(fill(t.openingStorm, { storm: label }));
 						const opened = await currentApp.replay.open(storm.slug);
 						if (app !== currentApp) return;
-						if (opened) { root.open = false; document.querySelector<HTMLButtonElement>('[data-play]')?.focus(); }
+						if (opened) {
+							asked.replayFromList();
+							root.open = false;
+							document.querySelector<HTMLButtonElement>('[data-play]')?.focus();
+						}
 						else if (currentApp.replay.state.error) setStatus(replayErrorText(currentApp.replay.state.error, t));
 					});
 					item.append(button);
@@ -149,6 +154,7 @@ const { t } = Astro.props;
 		};
 		root.addEventListener('toggle', () => {
 			if (!root.open) return;
+			asked.recentStorms(() => root.open && loaded && Boolean(list?.childElementCount));
 			if (!loaded) void load();
 		});
 		root.addEventListener('keydown', (event) => {

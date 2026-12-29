@@ -281,6 +281,7 @@ const { t } = Astro.props;
 	import type { GlobeApp } from '../globe/app';
 	import { GLOBE_GONE, GLOBE_READY } from '../globe/island';
 	import { pageText } from '../i18n/text';
+	import { asked } from '../visits/asked';
 	import { formatTime, zoneLabel } from './hud/format';
 	import {
 		DAY_MS,
@@ -321,7 +322,10 @@ const { t } = Astro.props;
 			button.setAttribute('role', 'radio');
 			button.textContent = speedLabel(speed);
 			button.addEventListener('click', () => {
-				if (app?.clock.mode === 'replay') app.clock.setSpeed(speed);
+				if (app?.clock.mode === 'replay') {
+					app.clock.setSpeed(speed);
+					asked.past(app);
+				}
 				tick();
 			});
 			speeds?.append(button);
@@ -334,6 +338,7 @@ const { t } = Astro.props;
 		const seek = (time: number) => {
 			if (app?.clock.mode !== 'replay') return;
 			app.clock.seek(time);
+			asked.past(app);
 			tick();
 		};
 		const pct = (at: number) => `${(at * 100).toFixed(3)}%`;
@@ -404,17 +409,20 @@ const { t } = Astro.props;
 			const slug = new URLSearchParams(location.search).get('storm');
 			if (slug) {
 				void app.replay.open(slug);
+				asked.past(app, slug);
 				return;
 			}
 			app.clock.replay(Math.max(Date.now() - REPLAY_LOOKBACK_MS, app.dataStart() ?? 0), DEFAULT_SPEED);
+			asked.past(app);
 			tick();
 			play?.focus();
 		});
 		const togglePlay = () => {
-			const clock = app?.clock;
-			if (clock?.mode !== 'replay') return;
+			if (app?.clock.mode !== 'replay') return;
+			const { clock } = app;
 			if (clock.playing) clock.pause();
 			else clock.play();
+			asked.past(app);
 			tick();
 		};
 		play?.addEventListener('click', togglePlay);

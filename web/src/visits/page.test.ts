@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraProbe } from '../globe/app';
 import type { QualityTier } from '../globe/quality';
+import { ASKED, type Asked, type Feature } from './asked';
 import { type Counter, POSITIONS } from './dictionary';
 import { MAX_BATCHES, MAX_BYTES, parseMessage } from './message';
 import { Visit } from './page';
@@ -288,7 +289,7 @@ describe('time and quiet', () => {
 		expect(requests).toHaveLength(5);
 		expect(engagement()).toEqual(counters(
 			'foreground_10s', 'turn', 'first_gesture_5_15s', 'zoom', 'foreground_30s', 'visible_30s', 'active_at_30s',
-			'visible_60s', 'foreground_60s', 'rough_60s',
+			'visible_60s', 'foreground_60s', 'no_feature_at_60s', 'rough_60s',
 			'foreground_90s', 'quiet_20s', 'report_received', 'quiet_with_action'
 		));
 		for (const { body } of requests) expect(Object.keys(JSON.parse(body))).toEqual(['v', 'd', 'b']);
@@ -300,7 +301,7 @@ describe('time and quiet', () => {
 		visit.leave();
 		expect(engagement()).toEqual(counters(
 			'foreground_10s', 'visible_30s', 'foreground_30s', 'quiet_20s', 'silent_at_30s',
-			'visible_60s', 'foreground_60s', 'rough_60s', 'quiet_60s', 'foreground_90s', 'report_received'
+			'visible_60s', 'foreground_60s', 'no_feature_at_60s', 'rough_60s', 'quiet_60s', 'foreground_90s', 'report_received'
 		));
 	});
 
@@ -623,5 +624,105 @@ describe('sending', () => {
 		expect(requests[0].init).toMatchObject({ method: 'POST', keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer' });
 		// Without it, `no-referrer` would send `Origin: null` and the Worker would refuse.
 		expect(requests[0].init.mode).toBeUndefined();
+	});
+});
+
+describe('features', () => {
+	const ask = (...detail: Asked) => window.dispatchEvent(new CustomEvent(ASKED, { detail }));
+	const yes = () => true;
+	const features: Feature[] = ['live_storm', 'recent_storms', 'follow', 'horizon', 'past', 'wind', 'clouds', 'trails', 'sound'];
+	const leave = async (visit: Visit) => {
+		visit.leave();
+		await wait(0);
+	};
+	const about = (words: RegExp) => said().filter((name) => words.test(name));
+
+	it('counts wind turned on five times as one tried and one that worked', async () => {
+		const visit = await open();
+		await show(visit);
+		for (let i = 0; i < 5; i++) {
+			ask('wind', yes);
+			await draw(visit, 100);
+		}
+		await leave(visit);
+		expect(about(/wind|feature/)).toEqual(['wind_tried', 'wind_worked', 'features_1']);
+	});
+
+	it('waits for the result, and only that of the latest request', async () => {
+		const visit = await open();
+		await show(visit);
+		let first = false;
+		let second = false;
+		ask('wind', () => first);
+		await draw(visit, 100);
+		ask('wind', () => second);
+		first = true;
+		await draw(visit, 100);
+		lookAway(true);
+		expect(about(/wind/)).toEqual(['wind_tried']);
+		lookAway(false);
+		second = true;
+		await draw(visit, 100);
+		await leave(visit);
+		expect(about(/wind/)).toEqual(['wind_tried', 'wind_worked']);
+	});
+
+	it('counts a feature asked before the first image once the globe is shown', async () => {
+		const visit = await open();
+		ask('clouds', yes);
+		expect(about(/clouds/)).toEqual([]);
+		await show(visit);
+		await draw(visit, 100);
+		await leave(visit);
+		expect(about(/clouds/)).toEqual(['clouds_tried', 'clouds_worked']);
+	});
+
+	it('says how many features worked, none for 5 and above 6', async () => {
+		const visit = await open();
+		await show(visit);
+		ask('replay_from_list');
+		for (const feature of features) {
+			ask(feature, yes);
+			await draw(visit, 100);
+		}
+		await leave(visit);
+		expect(about(/^features/)).toEqual(['features_1', 'features_2', 'features_3', 'features_4', 'features_6']);
+		expect(about(/_worked/)).toHaveLength(9);
+		expect(about(/_tried/)).toHaveLength(9);
+		expect(about(/replay/)).toEqual(['replay_from_list']);
+	});
+
+	it('says at 60 s whether none, one or several had worked, once', async () => {
+		for (const [count, counter] of [[0, 'no_feature_at_60s'], [1, 'one_feature_at_60s'], [2, 'several_features_at_60s'], [9, 'several_features_at_60s']] as const) {
+			requests = [];
+			const visit = await open();
+			await show(visit);
+			for (const feature of features.slice(0, count)) ask(feature, yes);
+			await draw(visit, 61_000);
+			for (const feature of features) ask(feature, yes);
+			await draw(visit, 61_000);
+			await leave(visit);
+			expect(messages()).not.toContain('refused');
+			expect(about(/at_60s/)).toEqual([counter]);
+		}
+	});
+
+	it('keeps the largest visit under the limits of one message', async () => {
+		answer = async () => ({ status: 503 });
+		const visit = await open();
+		await show(visit);
+		for (const feature of features) {
+			ask(feature, yes);
+			await draw(visit, 1000);
+			lookAway(true);
+			lookAway(false);
+			await wait(0);
+		}
+		await draw(visit, 1_801_000, { every: 100 });
+		await leave(visit);
+		const last = requests.at(-1)?.body ?? '';
+		expect(last.length).toBeLessThan(MAX_BYTES);
+		expect(parseMessage(last, Date.now())?.batches.length).toBeLessThanOrEqual(MAX_BATCHES);
+		expect(messages()).not.toContain('refused');
 	});
 });

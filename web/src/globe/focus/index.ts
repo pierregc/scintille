@@ -4,7 +4,7 @@ import type { GlobeControls } from '../controls';
 import { type FlyToOptions, worldToKm } from '../flight';
 import { zoomLimits } from '../orbit';
 import type { StormReplay } from '../replay';
-import { bearing, frameStorm, grazeStorm } from '../replay/framing';
+import { bearing, frameStorm, GRAZE, grazeStorm } from '../replay/framing';
 import type { StormTrack } from '../replay/track';
 import { type ActiveFeed, type CellResolution, pickCell, resolveCell } from './active';
 import { FootprintLayer } from './footprint';
@@ -49,6 +49,8 @@ export interface FocusOptions {
 const PENDING: Observation = { state: 'pending', point: null, previous: null };
 /** Below this height the camera flies back out when the visitor leaves a storm, km. */
 const CLOSE_KM = 8000;
+/** The horizon view is reached within this tilt of it, degrees: a followed storm keeps moving. */
+const HORIZON_TILT = 1;
 
 /** The storm the scene is about, in replay or live: its footprint, track, framing and following. */
 export class StormFocus {
@@ -154,6 +156,12 @@ export class StormFocus {
 		if (subject?.kind === 'replay') return this.options.replay.grazing;
 		const graze = this.#graze;
 		return Boolean(subject && graze && (graze.flying || this.options.controls.isAt(graze.pose)));
+	}
+
+	/** Whether the camera has arrived at the horizon view. */
+	get onHorizon(): boolean {
+		const { controls } = this.options;
+		return this.horizon && !controls.flying() && Math.abs(controls.view().tilt - GRAZE.tilt) < HORIZON_TILT;
 	}
 
 	async setHorizon(on: boolean): Promise<void> {
