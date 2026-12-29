@@ -38,7 +38,7 @@ All workflows live in `.github/workflows/`. Typical durations are from recent ru
 
 | Workflow | Runs on | Jobs | Typical time |
 |---|---|---|---|
-| `ci` | Every PR that is not a draft | `secrets`, `changes`, `data`, `web` | 1 to 3 min |
+| `ci` | Every PR that is not a draft | `secrets`, `changes`, `data`, `web`, `flashes` | 1 to 3 min |
 | `web` | Push to `main` touching `web/**` or `countries.json`; PRs labeled `preview`, and their close; manual | `deploy`, `preview`, `preview-cleanup` | 1 min |
 | `images` | Push to `main` touching `data/**` or `infra/compose/**`; manual | `build` (matrix), `smoke`, `rollback`, `lake`, `deploy` | 4 to 6 min |
 | `render` | Manual | `determinism` | 5 min |
@@ -70,6 +70,10 @@ a PR is opened, pushed or reopened while not a draft, and when a draft is marked
    JSON-LD, no placeholder left, robots.txt, llms.txt and dated sitemap built, then every country page
    and every case of its answers from the built Worker) and `wrangler deploy --dry-run`, which validates
    the generated Wrangler config without uploading anything.
+5. **`flashes`**, when the globe, its fixtures or its dependencies change: `pnpm test:flashes` opens the
+   built site in headless Chromium on the fixtures only, freezes recorded flashes and measures the light
+   they add, on the globe and on the map. It fails when a view loses half of its light; the captures are
+   kept 7 days. After a wanted change of look, update the values in `web/scripts/flash-check.mjs`.
 
 The contract check (`scintille-contract check --base <ref>`) regenerates the TypeScript contract in
 `web/src/contract/` and fails if it differs from what is committed, or if the schema changed without
