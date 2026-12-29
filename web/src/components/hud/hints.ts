@@ -31,6 +31,11 @@ export class GestureReader {
 	private readonly pointers = new Map<number, { x: number; y: number }>();
 	private origin = { x: 0, y: 0, spread: 0 };
 	private tilting = false;
+	private readonly slop: number;
+
+	constructor(slop = SLOP) {
+		this.slop = slop;
+	}
 
 	/** `tilting`: a right button or a ctrl drag. */
 	down(id: number, x: number, y: number, tilting = false): void {
@@ -45,12 +50,12 @@ export class GestureReader {
 		const now = this.shape();
 		const dy = Math.abs(now.y - this.origin.y);
 		if (this.pointers.size === 1) {
-			if (Math.hypot(now.x - this.origin.x, dy) <= SLOP) return null;
+			if (Math.hypot(now.x - this.origin.x, dy) <= this.slop) return null;
 			return this.tilting ? 'tilt' : 'turn';
 		}
 		const pinch = Math.abs(now.spread - this.origin.spread);
-		if (dy > SLOP && pinch < dy / 2) return 'tilt';
-		return pinch > SLOP ? 'zoom' : null;
+		if (dy > this.slop && pinch < dy / 2) return 'tilt';
+		return pinch > this.slop ? 'zoom' : null;
 	}
 
 	up(id: number): void {
