@@ -62,7 +62,7 @@ describe('viewOf', () => {
 		const view = await daysOf('14');
 		expect(view.days.map(({ day }) => day)).toEqual(Array.from({ length: 14 }, (_, i) => addDays('2026-12-15', i)));
 		expect(opened(view)).toBe(3);
-		expect(view.parts[0].leads[0].before?.of).toBe(12);
+		expect(view.parts[2].leads[0].before?.of).toBe(12);
 		expect(totalsOf(view.today.cells)('opened')).toBe(100);
 		expect(view.name).toBe('15 Dec to 28 Dec');
 	});
@@ -76,7 +76,7 @@ describe('viewOf', () => {
 		expect(view.complete).toBe(1);
 		expect(view.leftOut).toEqual([{ first: '2026-12-15', last: '2026-12-26', why: 'not measured' }, { first: '2026-12-27', last: '2026-12-27', why: 'daily budget spent' }]);
 		expect(view.before).toBeNull();
-		expect(view.parts[0].leads[0].before).toBeNull();
+		expect(view.parts[2].leads[0].before).toBeNull();
 	});
 
 	it('compares nothing with 90 days, and falls back to 30', async () => {
@@ -99,16 +99,17 @@ describe('viewOf', () => {
 			`INSERT INTO days (day, gap) VALUES ('2026-08-30', NULL), ('2026-09-01', NULL), ('2026-09-02', NULL), ('2026-09-03', 'full'), ('2026-12-01', NULL)`,
 		);
 		const list = await viewOf(db, 'months', NOW);
-		expect(list.kind === 'months' && list.months.map(({ month, completeDays }) => [month, completeDays])).toEqual([['2026-09', 2], ['2026-08', 1]]);
+		expect(list.kind === 'month' && list.month).toBe('2026-09');
+		expect(list.kind === 'month' && list.months.map(({ month, completeDays }) => [month, completeDays])).toEqual([['2026-09', 2], ['2026-08', 1]]);
 		const month = await viewOf(db, '2026-09', NOW);
 		if (month.kind !== 'month') throw new Error(month.kind);
-		expect(month.parts[0].leads[0]).toMatchObject({ now: { n: 50, of: 60 }, before: { n: 0, of: 40 } });
-		expect((await viewOf(db, '2020-01', NOW)).kind).toBe('months');
+		expect(month.parts[2].leads[0]).toMatchObject({ now: { n: 50, of: 60 }, before: { n: 0, of: 40 } });
+		expect(await viewOf(db, '2020-01', NOW)).toMatchObject({ kind: 'month', month: '2026-09' });
 	});
 
 	it('reads an empty database', async () => {
 		for (const period of ['14', '30', '90']) expect(opened(await daysOf(period))).toBe(0);
-		expect(await viewOf(db, 'months', NOW)).toEqual({ kind: 'months', months: [] });
+		expect(await viewOf(db, 'months', NOW)).toEqual({ kind: 'none' });
 	});
 
 	it('reads about 10,000 rows at most for 90 days of 20 pages, and for 30 days of 700', async () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Counter, POSITIONS, TECHNICAL_END } from './dictionary';
 import { exampleDays, examplePages } from './example';
 import type { Cell, Day } from './read';
-import { countText, coverageOf, leftOut, margin, outcomesOf, partsOf, ratio, recordOf, shareText, slicesOf, totalsOf } from './report';
+import { bigText, changeOf, classesOf, countText, coverageOf, featuresOf, leftOut, margin, outcomesOf, partsOf, ratio, recordOf, shareText, shortText, slicesOf, totalsOf, troublesOf, waitsOf } from './report';
 
 const cells = (counts: Partial<Record<Counter, number>>, slice = 'phone'): Cell[] =>
 	Object.entries(counts).map(([counter, pages]) => {
@@ -82,7 +82,7 @@ describe('partsOf', () => {
 	it('has four parts, readable with no page, one page or 84', () => {
 		for (const list of [[], examplePages(3, 1), examplePages(3, 84)]) {
 			const parts = partsOf(list, null);
-			expect(parts.map(({ title }) => title)).toEqual(['Display and smoothness', 'Time and quiet', 'Gestures', 'Features']);
+			expect(parts.map(({ axis, leads }) => [axis, leads.length])).toEqual([['time', 2], ['actions', 2], ['quality', 2], ['performance', 2]]);
 			const texts = JSON.stringify(parts) + rowsOf(list).map(({ now }) => countText(now) + shareText(now)).join() + recordOf('14 days', list);
 			expect(texts).not.toMatch(/NaN|Infinity|undefined/);
 			expect(texts).not.toMatch(/people|person|visitor|user/i);
@@ -110,10 +110,45 @@ describe('partsOf', () => {
 	});
 
 	it('keeps the smoothness classes equal to the pages shown', () => {
-		const smoothness = partsOf(examplePages(5, 84), null)[0].blocks[2];
+		const smoothness = partsOf(examplePages(5, 84), null)[3].blocks[2];
 		const shown = smoothness.rows[0].now.of;
 		expect(smoothness.rows.reduce((sum, { now }) => sum + now.n, 0)).toBe(shown);
-		expect(smoothness.split?.reduce((sum, { pages }) => sum + pages, 0)).toBe(shown);
+	});
+});
+
+describe('the drawings', () => {
+	it('puts each page shown in one wait and in one smoothness class at most', () => {
+		for (let seed = 1; seed < 40; seed++) {
+			const list = examplePages(seed, seed);
+			const { shown } = outcomesOf(totalsOf(list));
+			expect(waitsOf(list).reduce((sum, { pages }) => sum + pages, 0)).toBe(shown);
+			const [all, ...devices] = classesOf(list, ['phone', 'tablet', 'computer']);
+			if (all) expect(devices.reduce((sum, { fluid }) => sum + fluid.of, 0)).toBe(all.fluid.of);
+		}
+		expect(waitsOf(cells({ shown: 10, first_image_over_2s: 6, first_image_over_4s: 1 })).map(({ pages }) => pages)).toEqual([4, 5, 1, 0, 0]);
+	});
+
+	it('ranks what went wrong, without the taps beside a storm', () => {
+		const list = cells({ opened: 40, shown: 34, failed_webgl: 2, left_over_10s: 3, image_lost: 1, live_storm_tried: 9, live_storm_worked: 1, sound_tried: 6, sound_worked: 2, wind_tried: 3, wind_worked: 3 });
+		expect(troublesOf(list).map(({ label, pages }) => [label, pages])).toEqual([['Sound: no result', 4], ['Left while loading', 3], ['No WebGL 2', 2], ['Image lost later', 1]]);
+	});
+
+	it('calls a change clear only beyond chance', () => {
+		expect(changeOf(ratio(71, 156), ratio(49, 119))).toEqual({ points: 4, clear: false });
+		expect(changeOf(ratio(90, 150), ratio(40, 120))).toEqual({ points: 27, clear: true });
+		expect(changeOf(ratio(40, 120), ratio(90, 150))).toEqual({ points: -27, clear: true });
+		expect(changeOf(ratio(30, 40), ratio(3, 9))).toBeNull();
+		expect(changeOf(ratio(30, 40), null)).toBeNull();
+	});
+
+	it('writes a share from 20 pages only, and "at least" as a sign', () => {
+		expect([bigText(ratio(20, 156, true)), shortText(ratio(20, 156, true))]).toEqual(['13%', '≥ 20 / 156']);
+		expect([bigText(ratio(1, 3)), shortText(ratio(1, 3))]).toEqual(['1', '1 / 3']);
+		expect([bigText(ratio(0, 74, true)), shortText(ratio(0, 0))]).toEqual(['≥ 0', 'no page']);
+	});
+
+	it('never shows a feature that worked more often than it was tried', () => {
+		expect(featuresOf(cells({ shown: 9, wind_tried: 2, wind_worked: 3 })).find(({ label }) => label === 'Wind')).toEqual({ label: 'Wind', tried: 3, worked: 3 });
 	});
 });
 
