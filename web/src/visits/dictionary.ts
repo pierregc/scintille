@@ -145,7 +145,7 @@ export const RULES: Record<Counter, readonly [rule: string, example: string]> = 
 	lowered_twice: ['The quality went down at least twice.', 'High, medium, then low.'],
 	frozen_1s: ['At least one frame lasted 1 s or more.', 'The globe stops for 1.4 s while a texture loads.'],
 
-	foreground_10s: ['10 s shown, visible and with the window focus.', 'Left after 12 s.'],
+	foreground_10s: ['10 s shown, visible and with the window focus. A touch screen needs no focus.', 'Left after 12 s.'],
 	foreground_30s: ['Same, 30 s.', 'Left after 45 s: 10 and 30 s.'],
 	foreground_60s: ['Same, 60 s.', 'Left after 70 s: 10, 30 and 60 s.'],
 	foreground_90s: ['Same, 90 s.', 'Left after 97 s.'],

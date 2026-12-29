@@ -14,6 +14,7 @@ let contextLost: boolean;
 let requests: { init: RequestInit; body: string }[];
 let answer: () => Promise<{ status: number }>;
 let focused: boolean;
+let touchScreen: boolean;
 let camera: CameraProbe;
 let list: { open: boolean };
 
@@ -21,6 +22,7 @@ beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['performance', 'Date', 'setTimeout'], now: Date.parse('2026-12-29T18:00:00Z') });
 	storage.clear();
 	focused = true;
+	touchScreen = false;
 	contextLost = false;
 	camera = { lat: 10, lon: 20, altitude: 9000, tilt: 0, heading: 0, flying: false, inMapRange: false };
 	list = { open: false };
@@ -31,6 +33,7 @@ beforeEach(() => {
 	vi.stubGlobal('document', page);
 	vi.stubGlobal('window', new EventTarget());
 	vi.stubGlobal('navigator', {});
+	vi.stubGlobal('matchMedia', () => ({ matches: touchScreen }));
 	vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null });
 	vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => {
 		requests.push({ init, body: init.body as string });
@@ -315,6 +318,15 @@ describe('time and quiet', () => {
 		visit.leave();
 		expect(said().filter((fact) => fact === 'opened')).toHaveLength(1);
 		expect(engagement()).toEqual(counters('foreground_10s', 'report_received', 'visible_30s', 'foreground_30s', 'silent_at_30s'));
+	});
+
+	it('counts a touch screen without the focus: in-app browsers of the iPhone only have it after a touch', async () => {
+		touchScreen = true;
+		focused = false;
+		const visit = await open();
+		await show(visit);
+		await draw(visit, 31_000);
+		expect(said()).toEqual(expect.arrayContaining(['foreground_30s', 'quiet_20s', 'silent_at_30s', 'smooth']));
 	});
 
 	it('counts a window without the focus as visible only', async () => {
