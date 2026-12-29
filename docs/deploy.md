@@ -86,7 +86,7 @@ still bind production: review any change to `web/wrangler.jsonc` and `.github/wo
 | `CLOUDFLARE_ACCOUNT_ID` | Actions secret | Passed to every Wrangler call, so Wrangler never calls user-only endpoints |
 | `DEPLOY_ENABLED` | Actions variable | `true` turns on the `deploy`, `preview` and `preview-cleanup` jobs |
 | `CF_WEB_ANALYTICS_TOKEN` | Actions variable | Public Cloudflare Web Analytics site token, injected in production builds only; unset means no beacon |
-| `PUBLIC_VISITS` | Build variable, in `web.yml` | Puts the [visit counters](visits.md) in the build. Previews only until #567 |
+| `PUBLIC_VISITS` | Build variable, in `web.yml` | Puts the [visit counters](visits.md) in the build, in production and in Previews |
 
 `DEPLOY_ENABLED` stays unset until the buckets exist: a deploy with an R2 binding to a missing bucket
 fails. Deploys pass `--x-auto-create=false` so Wrangler never tries to create a bucket from CI.

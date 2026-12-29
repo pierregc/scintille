@@ -13,65 +13,43 @@ const updated = __PAGE_DATES__['/privacy/'];
 
 <BaseLayout
 	title="Privacy · Scintille"
-	description="What Scintille collects: no cookies, no accounts, only anonymous visit counts."
+	description="Scintille has no accounts, no advertising and no cookies. Here is what it counts, and how to refuse."
 	jsonLd={[website()]}
 >
 	<main>
 		<p><a href="/">← Scintille</a></p>
 		<h1>Privacy</h1>
-		<p>
-			Scintille has no accounts, no forms, no advertising and sets no cookies. Your browser keeps your display
-			choices (clouds, wind, afterglow), your sound levels, the hints you have already seen and your choice not to be
-			counted, if you make it. They never leave your device.
-		</p>
+		<p>Scintille has no accounts, no advertising and no cookies. Your settings stay on your device.</p>
 
 		<h2>Audience measurement</h2>
 		<p>
-			Visits are counted with <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a>.
-			It uses no cookies, local storage or fingerprinting and does not track you across sites. It records anonymous,
-			aggregate figures only: pages viewed, referrer, country, browser, system and device type, and page load times.
-			It stores nothing on your device, so no consent banner is needed.
+			Visits are counted with <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a>, without
+			following you.
 		</p>
-
 		{counted && (
-			<>
-				<h2>How the globe runs</h2>
-				<p>
-					To fix and improve the globe, Scintille counts the pages where it appears, how long that takes, how smoothly
-					it moves and why it fails. It also counts how long the globe is watched, with or without touching it,
-					whether it is turned, zoomed or tilted, and which features are used and work. Only totals are kept, in the
-					European Union: by day for 90 days, with the type of device and the browser, then by month for 13 months.
-					Cloudflare's backups may keep deleted totals for up to 30 more days. The totals hold no visitor ID, no IP
-					address, no country and no place you looked at. Nothing is shared.
-				</p>
-			</>
+			<p>
+				Scintille also counts how well its globe runs and how it is used, only to improve it. These are totals that
+				follow no one, kept in the European Union for about 13 months.
+			</p>
 		)}
 
 		<h2 id="refuse">Your choice</h2>
 		<p><button type="button" data-refuse hidden>Don't count my visits</button></p>
 		<p role="status" data-refused hidden></p>
-		<p>Your choice is saved on this device only. Scintille also respects Global Privacy Control.</p>
+		<p>Your choice stays on this device. Global Privacy Control works too.</p>
 
-		<h2>Hosting</h2>
+		<h2>Hosting and map</h2>
 		<p>
-			The site and its data files (<code>data.scintille.app</code>) are hosted by Cloudflare, Inc., 101 Townsend
-			St., San Francisco, CA 94107, USA. Like any web server, Cloudflare processes your IP address and request
-			details to deliver pages and protect the site from abuse, under its own <a
-				href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>.
+			Scintille is hosted by Cloudflare, Inc., 101 Townsend St., San Francisco, CA 94107, USA. The close-up map comes
+			from OpenFreeMap. Like any web server, they see your IP address: <a
+				href="https://www.cloudflare.com/privacypolicy/">Cloudflare's policy</a>, <a
+				href="https://openfreemap.org/privacy/">OpenFreeMap's policy</a>.
 		</p>
 
-		<h2>Third parties</h2>
+		<h2>Contact</h2>
 		<p>
-			When you zoom in, the map comes from OpenFreeMap (<code>tiles.openfreemap.org</code>), which then sees your IP
-			address, under its own <a href="https://openfreemap.org/privacy/">privacy policy</a>. The analytics script comes
-			from Cloudflare. Everything else is served from Scintille's own domains: nothing is loaded from social
-			networks, advertisers or other trackers.
-		</p>
-
-		<h2>Publisher and contact</h2>
-		<p>
-			Scintille is published by {AUTHOR_NAME}. For any question about this page or your data, open an issue on <a
-				href="https://github.com/pierregc/scintille/issues">GitHub</a>. Issues are public.
+			Scintille is published by {AUTHOR_NAME}. For any question, open a public issue on <a
+				href="https://github.com/pierregc/scintille/issues">GitHub</a>.
 		</p>
 
 		<p class="updated">Last updated: <time datetime={updated}>{formatDate(Date.parse(updated), 'UTC')}</time>.</p>
@@ -95,6 +73,12 @@ const updated = __PAGE_DATES__['/privacy/'];
 	button?.addEventListener('click', () => {
 		setRefused(!isRefused());
 		show();
+		if (!status) return;
+		status.hidden = false;
+		status.textContent = isRefused() ? '✓ Done. Your visits are not counted.' : '✓ Done. Your visits are counted again.';
+		status.classList.remove('done');
+		void status.offsetWidth;
+		status.classList.add('done');
 	});
 	show();
 	window.addEventListener('pageshow', show);
@@ -123,6 +107,25 @@ const updated = __PAGE_DATES__['/privacy/'];
 		background: none;
 		border: 1px solid #9fc3ff80;
 		border-radius: 0.3rem;
+	}
+	.done {
+		width: fit-content;
+		padding: 0.6rem 1rem;
+		color: #b9f6ca;
+		background: #b9f6ca1a;
+		border-radius: 0.3rem;
+		animation: done 0.35s ease-out;
+	}
+	@keyframes done {
+		from {
+			opacity: 0;
+			transform: translateY(-0.4rem);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.done {
+			animation: none;
+		}
 	}
 	.updated {
 		margin-top: 2.5rem;

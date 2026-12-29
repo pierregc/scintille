@@ -50,8 +50,8 @@ describe('wrangler.jsonc', () => {
 		expect(production.migrations_dir).toBe('migrations/visits');
 	});
 
-	it('keeps the visits closed, within 40,000 rows a day, without logs (ADR 0045)', () => {
-		expect(config.vars.VISITS_COLLECTION).toBe('closed');
+	it('collects the visits, within 40,000 rows a day, without logs (ADR 0045)', () => {
+		expect(config.vars.VISITS_COLLECTION).toBe('open');
 		expect(config.vars.VISITS_ORIGIN).toBe('https://scintille.app');
 		expect(config.previews.vars.VISITS_ORIGIN).toBeUndefined();
 		expect(Number(config.vars.VISITS_ROWS) + Number(config.previews.vars.VISITS_ROWS)).toBe(40_000);

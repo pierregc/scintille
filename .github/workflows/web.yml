@@ -48,6 +48,7 @@ jobs:
       - run: pnpm build
         env:
           PUBLIC_CF_WEB_ANALYTICS_TOKEN: ${{ vars.CF_WEB_ANALYTICS_TOKEN }}
+          PUBLIC_VISITS: "1"
       - name: Keep the sitemap online before the deploy
         continue-on-error: true
         run: curl -fsS --max-time 20 https://scintille.app/sitemap-0.xml -o "$RUNNER_TEMP/sitemap-before.xml"
