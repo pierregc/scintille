@@ -40,7 +40,7 @@ import { BLOOM, createPostProcessing, type PostProcessing } from './post';
 import { createRenderHandle, type RenderHandle } from './render/mode';
 import type { RenderParams } from './render/params';
 import { FramePacer, BLURRED_FPS, FOCUSED_FPS } from './pace';
-import { FpsMonitor, guessTier, isPhone, lowerTier, PRESETS, surfaceBudgetMb, tierFromSearch } from './quality';
+import { FpsMonitor, guessTier, isPhone, lowerTier, PRESETS, type QualityTier, surfaceBudgetMb, tierFromSearch } from './quality';
 import { observedTime } from './scene-time';
 import { createStarfield } from './starfield';
 import { glare, groundAlong, HUD_ANCHORS } from './glare';
@@ -136,6 +136,8 @@ export interface GlobeAppOptions {
 	mapHolder?: HTMLElement;
 	/** Called once, when the Earth is first drawn. */
 	onFirstFrame?: () => void;
+	/** Called after each frame: its time, whether the Earth is in it, the quality, and 1 for the globe down to 0 for the map. */
+	onFrame?: (time: number, earth: boolean, tier: QualityTier, globe: number) => void;
 	/** Called when the Earth textures cannot be loaded: the Earth will never be drawn. */
 	onTexturesFailed?: () => void;
 }
@@ -143,7 +145,7 @@ export interface GlobeAppOptions {
 export function createGlobeApp(
 	canvas: HTMLCanvasElement,
 	context: WebGL2RenderingContext,
-	{ render: renderParams, text, coverageLabel, cycloneLabels, mapHolder, onFirstFrame, onTexturesFailed }: GlobeAppOptions = {},
+	{ render: renderParams, text, coverageLabel, cycloneLabels, mapHolder, onFirstFrame, onFrame, onTexturesFailed }: GlobeAppOptions = {},
 ): GlobeApp {
 	const renderer = new WebGLRenderer({ canvas, context, ...CONTEXT_ATTRIBUTES });
 	const scene = new Scene();
@@ -539,6 +541,7 @@ export function createGlobeApp(
 			drawn = true;
 			onFirstFrame?.();
 		}
+		onFrame?.(time, earth.mesh.visible, tier, photo);
 	};
 	if (!renderParams) renderer.setAnimationLoop((time) => { if (pacer.due(time)) draw(time); });
 	const render = renderParams

@@ -60,6 +60,8 @@ bytes, the limit is 1,024.
 - The day of opening may be today, the day before or the day after, for late messages and wrong clocks.
 - Refused whole: an unknown field or version, an unused position, a position said twice, two results
   that exclude each other, another origin, a declared robot, `Sec-GPC: 1`.
+- The page sends at its opening, at its result, at 30, 60, 120, 300, 600 and 1,800 s in the foreground,
+  and up to 5 times when hidden: 13 messages at most.
 - Answers have no body: 204 counted, 400 and 403 refused, 429 budget spent, 503 try again later.
 
 ### Storage

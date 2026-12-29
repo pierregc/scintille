@@ -6,12 +6,14 @@ import { AUTHOR_NAME, website } from '../seo/jsonld';
 /** Injected by `astro.config.mjs` from `scripts/page-dates.mjs`. */
 declare const __PAGE_DATES__: Record<string, string>;
 
+/** The build counts how the globe runs (ADR 0045). */
+const counted = Boolean(import.meta.env.PUBLIC_VISITS);
 const updated = __PAGE_DATES__['/privacy/'];
 ---
 
 <BaseLayout
 	title="Privacy · Scintille"
-	description="What Scintille collects: no cookies, no accounts, only anonymous visit counts from Cloudflare Web Analytics."
+	description="What Scintille collects: no cookies, no accounts, only anonymous visit counts."
 	jsonLd={[website()]}
 >
 	<main>
@@ -19,8 +21,8 @@ const updated = __PAGE_DATES__['/privacy/'];
 		<h1>Privacy</h1>
 		<p>
 			Scintille has no accounts, no forms, no advertising and sets no cookies. Your browser keeps your display
-			choices (clouds, wind, afterglow), your sound levels and the hints you have already seen. They never leave
-			your device.
+			choices (clouds, wind, afterglow), your sound levels, the hints you have already seen and your choice not to be
+			counted, if you make it. They never leave your device.
 		</p>
 
 		<h2>Audience measurement</h2>
@@ -30,6 +32,23 @@ const updated = __PAGE_DATES__['/privacy/'];
 			aggregate figures only: pages viewed, referrer, country, browser, system and device type, and page load times.
 			It stores nothing on your device, so no consent banner is needed.
 		</p>
+
+		{counted && (
+			<>
+				<h2>How the globe runs</h2>
+				<p>
+					To fix and improve the globe, Scintille counts the pages where it appears, how long that takes, how smoothly
+					it moves and why it fails. Only totals are kept, in the European Union: by day for 90 days, with the type of
+					device and the browser, then by month for 13 months. They hold no visitor ID, no IP address, no country and
+					no place you looked at. Nothing is shared.
+				</p>
+			</>
+		)}
+
+		<h2 id="refuse">Your choice</h2>
+		<p><button type="button" data-refuse hidden>Don't count my visits</button></p>
+		<p role="status" data-refused hidden></p>
+		<p>Your choice is saved on this device only. Scintille also respects Global Privacy Control.</p>
 
 		<h2>Hosting</h2>
 		<p>
@@ -57,6 +76,28 @@ const updated = __PAGE_DATES__['/privacy/'];
 	</main>
 </BaseLayout>
 
+<script>
+	import { isRefused, setRefused, signalsRefusal } from '../visits/refusal';
+
+	const button = document.querySelector<HTMLButtonElement>('[data-refuse]');
+	const status = document.querySelector<HTMLElement>('[data-refused]');
+
+	const show = () => {
+		if (!button || !status) return;
+		const refused = isRefused();
+		button.hidden = signalsRefusal();
+		button.textContent = refused ? 'Count my visits again' : "Don't count my visits";
+		status.hidden = !refused;
+		status.textContent = refused ? 'Your visits are not counted.' : '';
+	};
+	button?.addEventListener('click', () => {
+		setRefused(!isRefused());
+		show();
+	});
+	show();
+	window.addEventListener('pageshow', show);
+</script>
+
 <style>
 	main {
 		max-width: 42rem;
@@ -71,6 +112,15 @@ const updated = __PAGE_DATES__['/privacy/'];
 	h2 {
 		margin-top: 2rem;
 		font-size: 1.15rem;
+	}
+	button {
+		padding: 0.6rem 1rem;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+		background: none;
+		border: 1px solid #9fc3ff80;
+		border-radius: 0.3rem;
 	}
 	.updated {
 		margin-top: 2.5rem;

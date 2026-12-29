@@ -127,4 +127,26 @@ describe('mountGlobeIsland', () => {
 		expect(canvas.hidden).toBe(false);
 		expect(fallback.hidden).toBe(true);
 	});
+
+	it('neither waits for the visit counters nor loads them after a refusal', async () => {
+		const loaded = vi.fn();
+		vi.doMock('../visits/page', () => {
+			loaded();
+			throw new Error('blocked');
+		});
+		vi.stubGlobal('navigator', {});
+		createGlobeApp.mockReturnValue({ dispose: vi.fn() });
+		for (const [counted, refused, calls] of [['', false, 0], ['1', true, 0], ['1', false, 1]] as const) {
+			vi.stubEnv('PUBLIC_VISITS', counted);
+			vi.stubGlobal('localStorage', { getItem: () => (refused ? 'refused' : null) });
+			createGlobeApp.mockClear();
+			mountGlobeIsland(elements({}));
+			await vi.runAllTimersAsync();
+			await vi.waitFor(() => expect(createGlobeApp).toHaveBeenCalledOnce());
+			(createGlobeApp.mock.calls[0][2] as GlobeAppOptions).onFrame?.(0, true, 'high', 1);
+			expect(loaded).toHaveBeenCalledTimes(calls);
+		}
+		vi.unstubAllEnvs();
+		vi.doUnmock('../visits/page');
+	});
 });

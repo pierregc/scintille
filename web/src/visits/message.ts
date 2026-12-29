@@ -24,10 +24,15 @@ export interface Message {
 
 export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+
+/** 128 random bits: recognises a repeated message, links nothing. */
+export const newToken = () => base64url(crypto.getRandomValues(new Uint8Array(16)));
+
 export function encodeMask(counters: Iterable<Counter>): string {
 	const bytes = new Uint8Array(MASK_BYTES);
 	for (const counter of counters) bytes[POSITIONS[counter] >> 3] |= 1 << (POSITIONS[counter] & 7);
-	return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_');
+	return base64url(bytes);
 }
 
 /** The positions of a mask, or null when it is malformed, empty or names an unused position. */

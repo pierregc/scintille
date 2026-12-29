@@ -1,5 +1,7 @@
 interface ImportMetaEnv {
 	readonly PUBLIC_CF_WEB_ANALYTICS_TOKEN?: string;
+	/** Any value puts the visit counters in the build (ADR 0045). */
+	readonly PUBLIC_VISITS?: string;
 }
 
 declare module 'cloudflare:workers' {

@@ -20,7 +20,8 @@ gives. Previews have no password, so the page answers 404 there. To see it on a 
 turn on `Visits: refuse everything`. Then set `enabled = true` on `visit_off` in
 `infra/terraform/edge.tf`, or the next apply turns it off again.
 
-**For good**: set `VISITS_COLLECTION` to `closed` in `web/wrangler.jsonc` and merge. The nightly job
+**For good**: set `VISITS_COLLECTION` to `closed` in `web/wrangler.jsonc`, remove `PUBLIC_VISITS` from
+the build of `.github/workflows/web.yml`, and merge. The nightly job
 keeps deleting old data.
 
 Pages already open stop at their next message. Then mark the day.
@@ -38,6 +39,15 @@ pnpm -C web exec wrangler d1 execute VISITS --remote --command \
 
 Use one word: `started`, `stopped`, `tests`, `outage`. To take it back, set `gap` to `NULL`. A day older
 than 90 days is already in its month: too late to mark it.
+
+## Where it is on
+
+Two switches, both needed: `PUBLIC_VISITS` at build time puts the page module
+([`page.ts`](../web/src/visits/page.ts)) and its paragraph of the Privacy page in the build, and
+`VISITS_COLLECTION` opens the route. Previews have both. Production has neither until #567.
+
+A refusal (Privacy page) or Global Privacy Control keeps the module and the Cloudflare Web Analytics
+script from loading. To try the counters by hand, set a user agent: headless browsers are refused.
 
 ## Change the password of the private page
 
