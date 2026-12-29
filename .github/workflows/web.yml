@@ -51,6 +51,11 @@ jobs:
       - name: Keep the sitemap online before the deploy
         continue-on-error: true
         run: curl -fsS --max-time 20 https://scintille.app/sitemap-0.xml -o "$RUNNER_TEMP/sitemap-before.xml"
+      - name: Migrate the visit counters
+        run: pnpm exec wrangler d1 migrations apply VISITS --remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - run: pnpm exec wrangler deploy --x-auto-create=false --message "$GITHUB_SHA"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -62,6 +67,12 @@ jobs:
             sleep 10
           done
           exit 1
+      - name: Note the deploy next to the visit counters
+        continue-on-error: true
+        run: pnpm exec wrangler d1 execute VISITS --remote --command "INSERT OR IGNORE INTO deploys VALUES ('$(date -u +%F)', '${GITHUB_SHA::7}')"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Tell IndexNow which pages changed
         continue-on-error: true
         timeout-minutes: 1
@@ -100,6 +111,11 @@ jobs:
       - name: Mark the Preview noindex
         run: |
           printf '\n/*\n  X-Robots-Tag: noindex\n' >> dist/client/_headers
+      - name: Migrate the visit counters of Previews
+        run: pnpm exec wrangler d1 migrations apply VISITS --remote --preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Deploy the Preview
         run: |
           export WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/wrangler-output.ndjson"

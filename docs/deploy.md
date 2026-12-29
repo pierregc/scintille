@@ -19,6 +19,11 @@ For the map of every workflow, check and switch, start with [CI/CD](ci-cd.md).
 | `routes` | `scintille.app`, `custom_domain: true` | Wrangler attaches the apex as a Worker Custom Domain and Cloudflare issues its certificate. |
 | `workers_dev` / `preview_urls` | `false` / `true` | Production answers only on `scintille.app`; Previews still get `workers.dev` URLs. |
 | `r2_buckets` | binding `LIVE` → `scintille-live` | Production data. |
+| `d1_databases` | `SEARCH` → `scintille-search`, `VISITS` → `scintille-visits` | Storm search ([ADR 0027](adr/0027-storm-search.md)), visit counters ([ADR 0045](adr/0045-visit-counters.md)). |
+| `vars` | `VISITS_*` | The visit counters: closed or open, allowed origin, rows a day ([visits](visits.md)). |
+| `triggers.crons` | `10 0 * * *` | Nightly job of the visit counters. |
+| `observability.enabled` | `false` | Logs can keep IP addresses. |
+| `previews.d1_databases` | `scintille-search-preview`, `scintille-visits-preview` | Same reason as the bucket. |
 | `previews.r2_buckets` | binding `LIVE` → `scintille-live-preview` | Previews never see production data. |
 
 `web/public/_headers` sets the security headers on every asset: a Content Security Policy limited to

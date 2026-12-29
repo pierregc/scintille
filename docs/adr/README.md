@@ -73,3 +73,4 @@ What becomes easier, what becomes harder, what we must watch.
 | [0042](0042-map-mode.md) | Map mode: MapLibre on OpenFreeMap tiles under the globe scene | proposed |
 | [0043](0043-site-languages.md) | Site languages: one dictionary per language, carried by its page | accepted |
 | [0044](0044-baked-cloud-relief.md) | Cloud relief rendered with the frame | accepted |
+| [0045](0045-visit-counters.md) | Visit counters: daily totals instead of visits, in D1 | accepted |
