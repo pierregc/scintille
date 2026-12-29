@@ -48,7 +48,7 @@ export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel,
 		const current = generation;
 		visiting = import('../visits/page')
 			.then(({ Visit }) => {
-				if (current === generation) visit = new Visit(canvas, since);
+				if (current === generation) visit = new Visit(canvas, since, () => app?.probe());
 			})
 			.catch(() => {});
 	};

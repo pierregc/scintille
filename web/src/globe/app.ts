@@ -27,7 +27,7 @@ import { isReplayFixture } from './dev-storm';
 import { createEarth, surfaceRoot } from './earth';
 import { StormFocus } from './focus';
 import { ActiveFeed, pickCell } from './focus/active';
-import { CAMERA_FLOOR_KM, FLIGHT, kmToWorld, worldToKm } from './flight';
+import { CAMERA_FLOOR_KM, type CameraView, FLIGHT, kmToWorld, worldToKm } from './flight';
 import type { MapLayer } from './map/layer';
 import { inMapRange, MAP, mapMode } from './map/mode';
 import { CLOUD_TOP_KM, createLightning, type Lightning } from './lightning';
@@ -70,9 +70,14 @@ function deviceHints(context: WebGL2RenderingContext) {
 	};
 }
 
+/** The camera now, whether a flight moves it and whether it is low enough for the map. */
+export type CameraProbe = CameraView & { flying: boolean; inMapRange: boolean };
+
 export interface GlobeApp {
 	readonly flyTo: GlobeControls['flyTo'];
 	readonly view: GlobeControls['view'];
+	/** For the visit counters, which keep it in memory (ADR 0045). */
+	probe(): CameraProbe;
 	readonly clock: SceneClock;
 	readonly data: SceneData;
 	readonly replay: StormReplay;
@@ -160,6 +165,7 @@ export function createGlobeApp(
 	let mapLayer: MapLayer | undefined;
 	let mapWanted = true;
 	let mapShown = false;
+	let mapNear = false;
 	// 1 shows the photo globe, 0 the map; eased between them.
 	let photo = 1;
 	let fadeTime: number | undefined;
@@ -439,6 +445,7 @@ export function createGlobeApp(
 		const altitudeKm = worldToKm(camera.position.length() - RADIUS, RADIUS);
 		if (altitudeKm < MAP.loadKm) loadMap();
 		const wanted = mapWanted && inMapRange(altitudeKm, mapShown);
+		mapNear = wanted;
 		const synced = (wanted || photo < 1) && Boolean(mapLayer?.sync(camera, canvas.clientHeight || window.innerHeight));
 		mapShown = wanted && synced;
 		const step = fadeTime === undefined || reducedMotion.matches ? 1 : (time - fadeTime) / MAP.fadeMs;
@@ -581,6 +588,7 @@ export function createGlobeApp(
 	return {
 		flyTo: controls.flyTo,
 		view: controls.view,
+		probe: () => ({ ...controls.view(), flying: controls.flying(), inMapRange: mapNear }),
 		clock,
 		cyclones,
 		data,

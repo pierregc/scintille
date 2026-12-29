@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CameraProbe } from '../globe/app';
 import type { QualityTier } from '../globe/quality';
 import { type Counter, POSITIONS } from './dictionary';
 import { MAX_BATCHES, MAX_BYTES, parseMessage } from './message';
@@ -6,21 +7,25 @@ import { Visit } from './page';
 
 const names = Object.keys(POSITIONS) as Counter[];
 const storage = new Map<string, string>();
-let page: EventTarget & { hidden: boolean; hasFocus: () => boolean };
+let page: EventTarget & { hidden: boolean; hasFocus: () => boolean; querySelector: () => typeof list };
 let canvas: HTMLCanvasElement;
 let contextLost: boolean;
 let requests: { init: RequestInit; body: string }[];
 let answer: () => Promise<{ status: number }>;
 let focused: boolean;
+let camera: CameraProbe;
+let list: { open: boolean };
 
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['performance', 'Date', 'setTimeout'], now: Date.parse('2026-12-29T18:00:00Z') });
 	storage.clear();
 	focused = true;
 	contextLost = false;
+	camera = { lat: 10, lon: 20, altitude: 9000, tilt: 0, heading: 0, flying: false, inMapRange: false };
+	list = { open: false };
 	requests = [];
 	answer = async () => ({ status: 204 });
-	page = Object.assign(new EventTarget(), { hidden: false, hasFocus: () => focused });
+	page = Object.assign(new EventTarget(), { hidden: false, hasFocus: () => focused, querySelector: () => list });
 	canvas = Object.assign(new EventTarget(), { getContext: () => ({ isContextLost: () => contextLost }) }) as unknown as HTMLCanvasElement;
 	vi.stubGlobal('document', page);
 	vi.stubGlobal('window', new EventTarget());
@@ -37,7 +42,7 @@ afterEach(() => {
 });
 
 const open = async () => {
-	const visit = new Visit(canvas, performance.now());
+	const visit = new Visit(canvas, performance.now(), () => ({ ...camera }));
 	await wait(0);
 	return visit;
 };
@@ -112,7 +117,7 @@ describe('display', () => {
 		canvas.dispatchEvent(new Event('webglcontextlost'));
 		await draw(late, 40_000);
 		late.leave();
-		expect(said()).toEqual(['opened', 'shown', 'start_high', 'image_lost', 'too_short']);
+		expect(said()).toEqual(['opened', 'shown', 'start_high', 'image_lost', 'too_short', 'report_received']);
 	});
 
 	it('counts a page hidden while loading as left, then as back', async () => {
@@ -153,7 +158,7 @@ describe('display', () => {
 		lookAway(true);
 		visit.leave();
 		lookAway(true);
-		expect(messages()).toEqual([[['opened']], [['shown', 'start_high']], [['too_short']]]);
+		expect(messages()).toEqual([[['opened']], [['shown', 'start_high']], [['too_short', 'report_received']]]);
 	});
 });
 
@@ -164,7 +169,7 @@ describe('smoothness', () => {
 		await show(visit);
 		await run(visit);
 		visit.leave();
-		return said().filter((fact) => !['opened', 'shown', 'start_high'].includes(fact));
+		return said().filter((fact) => POSITIONS[fact as Counter] >= POSITIONS.smooth && POSITIONS[fact as Counter] <= POSITIONS.frozen_1s && fact !== 'start_high');
 	};
 
 	it('classes the frames of 30 s', async () => {
@@ -231,7 +236,309 @@ describe('smoothness', () => {
 		lookAway(false);
 		await draw(visit, 100);
 		visit.leave();
-		expect(said()).toEqual(['opened', 'shown', 'start_high', 'too_short']);
+		expect(said()).toEqual(['opened', 'shown', 'start_high', 'too_short', 'report_received']);
+	});
+});
+
+const touch = (type: string, init: Record<string, unknown> = {}) => {
+	const event = new Event(type, { cancelable: true });
+	const own = { target: canvas, pointerId: 1, button: 0, ctrlKey: false, clientX: 0, clientY: 0, ...init };
+	for (const [key, value] of Object.entries(own)) Object.defineProperty(event, key, { value });
+	if (init.handled) event.preventDefault();
+	window.dispatchEvent(event);
+};
+/** Something with this selector on the page. */
+const control = (selector: string) => ({ closest: (selectors: string) => (selectors.split(', ').includes(selector) ? {} : null) });
+const drag = (change: Partial<CameraProbe>, { dx = 30, dy = 0, ...init }: { dx?: number; dy?: number; button?: number; ctrlKey?: boolean } = {}) => {
+	touch('pointerdown', init);
+	Object.assign(camera, change);
+	touch('pointermove', { clientX: dx, clientY: dy, ...init });
+	touch('pointerup', { clientX: dx, clientY: dy, ...init });
+};
+const wheel = (change: Partial<CameraProbe>) => {
+	touch('wheel');
+	Object.assign(camera, change);
+};
+const press = () => touch('click', { target: control('button') });
+const at = (fact: string) => POSITIONS[fact as Counter];
+const engagement = () => [...new Set(said())].filter((fact) => at(fact) >= POSITIONS.foreground_10s).sort((a, b) => at(a) - at(b));
+const counters = (...facts: Counter[]) => facts.sort((a, b) => at(a) - at(b));
+/** Frames of 100 ms fall exactly on whole seconds. */
+const watch = (visit: Visit, seconds: number, options = {}) => draw(visit, seconds * 1000, { every: 100, ...options });
+const start = async () => {
+	const visit = await open();
+	await show(visit);
+	return visit;
+};
+
+describe('time and quiet', () => {
+	it('tells a busy visit of 97 s in 5 messages, without an exact time', async () => {
+		const visit = await start();
+		await watch(visit, 12);
+		drag({ lon: 40 });
+		await watch(visit, 12);
+		wheel({ altitude: 8000 });
+		await watch(visit, 14);
+		press();
+		await watch(visit, 14);
+		touch('pointerdown');
+		touch('pointerup');
+		await watch(visit, 45);
+		visit.leave();
+		expect(requests).toHaveLength(5);
+		expect(engagement()).toEqual(counters(
+			'foreground_10s', 'turn', 'first_gesture_5_15s', 'zoom', 'foreground_30s', 'visible_30s', 'active_at_30s',
+			'visible_60s', 'foreground_60s', 'rough_60s',
+			'foreground_90s', 'quiet_20s', 'report_received', 'quiet_with_action'
+		));
+		for (const { body } of requests) expect(Object.keys(JSON.parse(body))).toEqual(['v', 'd', 'b']);
+	});
+
+	it('tells a visit of 97 s without touching anything', async () => {
+		const visit = await start();
+		await watch(visit, 97);
+		visit.leave();
+		expect(engagement()).toEqual(counters(
+			'foreground_10s', 'visible_30s', 'foreground_30s', 'quiet_20s', 'silent_at_30s',
+			'visible_60s', 'foreground_60s', 'rough_60s', 'quiet_60s', 'foreground_90s', 'report_received'
+		));
+	});
+
+	it('leaves out hidden time and starts the quiet time again', async () => {
+		const visit = await start();
+		await watch(visit, 20);
+		lookAway(true);
+		await wait(60_000);
+		lookAway(false);
+		await watch(visit, 10.1);
+		visit.leave();
+		expect(said().filter((fact) => fact === 'opened')).toHaveLength(1);
+		expect(engagement()).toEqual(counters('foreground_10s', 'report_received', 'visible_30s', 'foreground_30s', 'silent_at_30s'));
+	});
+
+	it('counts a window without the focus as visible only', async () => {
+		const visit = await start();
+		await watch(visit, 20);
+		focus(false);
+		await watch(visit, 40);
+		focus(true);
+		await watch(visit, 19);
+		visit.leave();
+		expect(engagement()).toEqual(counters('foreground_10s', 'visible_30s', 'visible_60s', 'foreground_30s', 'silent_at_30s', 'report_received'));
+	});
+
+	it('needs 30 s without touching after a turn', async () => {
+		for (const [seconds, quiet] of [[29, false], [30, true]] as const) {
+			requests = [];
+			const visit = await start();
+			await watch(visit, 5);
+			drag({ lon: camera.lon + 20 });
+			await watch(visit, seconds);
+			visit.leave();
+			expect(said().includes('quiet_20s')).toBe(quiet);
+			expect(said().includes('quiet_with_action')).toBe(quiet);
+		}
+	});
+
+	it('judges quiet with an action once, when first hidden', async () => {
+		const visit = await start();
+		await watch(visit, 35);
+		lookAway(true);
+		lookAway(false);
+		press();
+		await watch(visit, 35);
+		visit.leave();
+		expect(said()).toContain('quiet_20s');
+		expect(said()).not.toContain('quiet_with_action');
+	});
+
+	it('does not take a held globe for quiet', async () => {
+		const visit = await start();
+		touch('pointerdown');
+		await watch(visit, 60);
+		touch('pointerup');
+		await watch(visit, 29);
+		expect(said()).not.toContain('quiet_20s');
+		await watch(visit, 40);
+		visit.leave();
+		expect(said()).toContain('quiet_20s');
+	});
+
+	it('adds no quiet time while the storm list is open', async () => {
+		const visit = await start();
+		await watch(visit, 25);
+		list.open = true;
+		await watch(visit, 60);
+		list.open = false;
+		await watch(visit, 29);
+		lookAway(true);
+		expect(said()).toContain('foreground_90s');
+		expect(said()).not.toContain('quiet_20s');
+		lookAway(false);
+		await watch(visit, 31);
+		visit.leave();
+		expect(said()).toContain('quiet_20s');
+	});
+
+	it('puts a first action at exactly 30 s after the silence', async () => {
+		const visit = await start();
+		await watch(visit, 29.9);
+		await wait(100);
+		drag({ lon: 60 });
+		await watch(visit, 2);
+		visit.leave();
+		expect(said()).toEqual(expect.arrayContaining(['silent_at_30s', 'first_gesture_30_60s']));
+
+		requests = [];
+		const early = await start();
+		await watch(early, 29.9);
+		await wait(99);
+		drag({ lon: 80 });
+		await watch(early, 2);
+		early.leave();
+		expect(said()).toEqual(expect.arrayContaining(['active_at_30s', 'first_gesture_15_30s']));
+	});
+
+	it('credits nothing over a long gap and says so once', async () => {
+		const visit = await start();
+		await watch(visit, 25);
+		await draw(visit, 20_000, { every: 10_000 });
+		await watch(visit, 4);
+		visit.leave();
+		expect(engagement()).toEqual(counters('foreground_10s', 'observation_cut', 'report_received'));
+	});
+
+	it('ends after 30 min in the foreground, or 2 h after the opening', async () => {
+		const long = await start();
+		await watch(long, 1801);
+		const sent = requests.length;
+		press();
+		await watch(long, 100);
+		long.leave();
+		expect(requests).toHaveLength(sent);
+		expect(said()).toEqual(expect.arrayContaining(['foreground_1800s', 'quiet_120s', 'report_received']));
+		expect(said()).not.toContain('observation_cut');
+
+		requests = [];
+		const aside = await start();
+		focus(false);
+		await draw(aside, 7_200_000, { every: 1000 });
+		expect(said()).toEqual(expect.arrayContaining(['visible_60s', 'observation_cut', 'report_received']));
+		expect(said()).not.toContain('foreground_10s');
+		focused = true;
+		aside.leave();
+	});
+
+	it('compares the pages with a smoothness class that reach 60 s', async () => {
+		for (const [every, expected] of [[1000 / 60, 'fluid_60s'], [100, 'rough_60s']] as const) {
+			requests = [];
+			const visit = await start();
+			await draw(visit, 20_000, { every });
+			lookAway(true);
+			lookAway(false);
+			expect(said()).not.toContain(expected);
+			await draw(visit, 41_000, { every });
+			visit.leave();
+			expect(said()).toContain(expected);
+		}
+		requests = [];
+		const short = await start();
+		await watch(short, 5);
+		lookAway(true);
+		lookAway(false);
+		await watch(short, 60);
+		short.leave();
+		expect(said().filter((fact) => fact === 'fluid_60s' || fact === 'rough_60s')).toEqual([]);
+	});
+});
+
+describe('actions', () => {
+	const after = async (run: (visit: Visit) => unknown) => {
+		requests = [];
+		const visit = await start();
+		await watch(visit, 2);
+		await run(visit);
+		await watch(visit, 29);
+		visit.leave();
+		return said();
+	};
+
+	it('takes commands from the mouse, touch or the keyboard for actions, not for gestures', async () => {
+		for (const command of [
+			press,
+			() => touch('input', { target: control('input') }),
+			() => touch('pointerdown', { target: control('[role=slider]') }),
+			() => touch('keydown', { target: control('button'), handled: true }),
+			() => touch('keydown', { key: 'Escape' }),
+			() => { touch('pointerdown'); touch('pointerup'); },
+		]) {
+			const facts = await after(command);
+			expect(facts).toContain('active_at_30s');
+			expect(facts.filter((fact) => /gesture|^turn|^zoom|^tilt/.test(fact))).toEqual([]);
+		}
+	});
+
+	it('ignores a pointer passing by, a press beside the controls and other keys', async () => {
+		for (const nothing of [
+			() => touch('pointermove', { clientX: 200 }),
+			() => touch('click', { target: control('p') }),
+			() => touch('keydown', { key: 'Tab' }),
+			() => touch('wheel', { target: control('ul') }),
+		]) expect(await after(nothing)).toEqual(expect.arrayContaining(['silent_at_30s', 'quiet_20s']));
+	});
+
+	it('takes a right press for nothing until it moves', async () => {
+		const facts = await after(async (visit) => {
+			touch('pointerdown', { button: 2 });
+			await watch(visit, 0.2);
+			touch('pointerup', { button: 2 });
+		});
+		expect(facts).toEqual(expect.arrayContaining(['silent_at_30s', 'quiet_20s']));
+	});
+
+	it('ignores what happens before the image', async () => {
+		requests = [];
+		const visit = await open();
+		press();
+		wheel({ altitude: 5000 });
+		await show(visit);
+		await watch(visit, 31);
+		visit.leave();
+		expect(said()).toContain('silent_at_30s');
+		expect(said()).not.toContain('zoom');
+	});
+
+	it('says map reached only after a zoom by hand', async () => {
+		const down = { altitude: 450, inMapRange: true };
+		const map = (visit: Visit) => watch(visit, 1, { globe: 0 });
+		const reset = () => Object.assign(camera, { altitude: 9000, inMapRange: false, flying: false });
+
+		expect(await after(async (visit) => { wheel(down); await watch(visit, 3); await map(visit); })).toEqual(expect.arrayContaining(['zoom', 'map_by_zoom']));
+		// A shared link opens close to the ground, then the visitor zooms.
+		expect(await after(async (visit) => { wheel({ altitude: 300 }); await watch(visit, 1); await map(visit); })).not.toContain('map_by_zoom');
+		reset();
+		// A flight takes over from the zoom.
+		expect(await after(async (visit) => {
+			wheel({ altitude: 5000 });
+			await watch(visit, 0.1);
+			press();
+			camera.flying = true;
+			await watch(visit, 1);
+			Object.assign(camera, down);
+			await map(visit);
+			camera.flying = false;
+			await map(visit);
+		})).not.toContain('map_by_zoom');
+		reset();
+		// Zoomed in, then flown away and back before the map came.
+		expect(await after(async (visit) => {
+			wheel(down);
+			await watch(visit, 1);
+			camera.flying = true;
+			await watch(visit, 1);
+			camera.flying = false;
+			await map(visit);
+		})).not.toContain('map_by_zoom');
 	});
 });
 
@@ -275,7 +582,7 @@ describe('sending', () => {
 		answer = async () => ({ status: 204 });
 		lookAway(true);
 		await wait(0);
-		expect(messages()[2]).toEqual([['opened'], ['shown', 'start_high'], ['too_short']]);
+		expect(messages()[2]).toEqual([['opened'], ['shown', 'start_high'], ['too_short', 'report_received']]);
 		expect(JSON.parse(requests[2].body).b.slice(0, 2)).toEqual(JSON.parse(requests[1].body).b);
 		lookAway(false);
 		lookAway(true);
@@ -287,7 +594,7 @@ describe('sending', () => {
 		const visit = await open();
 		await show(visit);
 		visit.leave();
-		expect(messages()[2]).toEqual([['opened'], ['shown', 'start_high'], ['too_short']]);
+		expect(messages()[2]).toEqual([['opened'], ['shown', 'start_high'], ['too_short', 'report_received']]);
 	});
 
 	it('stops for good after 400, 403 or 429', async () => {
