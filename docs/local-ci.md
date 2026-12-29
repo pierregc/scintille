@@ -7,6 +7,7 @@ GitHub Actions runs the checks and deploys ([CI/CD](ci-cd.md)). `make` runs the 
 | `make check` | secrets, data, web, rollback | |
 | `make data` | `data` job | uv |
 | `make web` | `web` job | pnpm |
+| `make flashes` | `flashes` job | Playwright (installed by the target) |
 | `make secrets` | `secrets` workflow | `brew install gitleaks` |
 | `make lake` | `lake` job | Docker |
 | `make smoke` | `images` smoke job | Docker, several GB |

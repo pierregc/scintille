@@ -15,7 +15,7 @@ VPS_KEY ?= $(HOME)/.ssh/scintille_deploy
 # Where the contract check diffs from; CI uses the PR base.
 BASE ?= origin/main
 
-.PHONY: help check data web lake smoke rollback render secrets \
+.PHONY: help check data web flashes lake smoke rollback render secrets \
 	preview preview-delete deploy-web deploy-images deploy-vps deploy guard-main \
 	tf-plan tf-apply
 
@@ -29,6 +29,8 @@ data: ## ruff, format, mypy, contract, pytest
 web: ## astro check, eslint, vitest, build, seo, wrangler dry run
 	cd web && pnpm install --frozen-lockfile && pnpm check && pnpm lint && pnpm test && pnpm build \
 		&& pnpm test:seo && pnpm exec wrangler deploy --dry-run --x-auto-create=false
+flashes: ## recorded flashes must light the globe and the map (Playwright)
+	cd web && pnpm install --frozen-lockfile && pnpm exec playwright install chromium && pnpm build && pnpm test:flashes
 lake: ## local Iceberg catalog (Docker), migrate twice, pytest -m lake
 	docker compose up -d --wait lakekeeper lake-db && docker compose run --rm lake-init
 	cd data && uv sync --frozen && uv run scintille-lake migrate && uv run scintille-lake migrate | tee /tmp/lake-second.log
