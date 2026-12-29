@@ -281,7 +281,8 @@ alone:
 While the cloud layer is hidden or has no frame for the scene, channels in the cloud are veiled as if
 by an opacity of 0.6 and those below it stay crisp. Channels in the cloud meet only 20 % of the opacity
 (`VEIL.crisp`, styled), so they stay sharp; so do all channels over the map, which has no clouds. Over sunlit clouds, which outshine a thin channel
-seen from orbit, channels keep 30 % of their light.
+seen from orbit, channels keep 30 % of their light. The map is dark at any hour: over it channels keep all
+their light, and the round glow of a flickering flash 80 % (`ZOOM.mapGlowLevel`, styled); the afterglow keeps its night level.
 
 **Under clouds in relief.** Where the clouds are drawn in relief (ADR 0028, 0031), channels and the
 round glow stay half a kilometre under the observed top: the part of a channel above the 7 km base is compressed toward that

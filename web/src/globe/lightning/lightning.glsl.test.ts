@@ -17,6 +17,11 @@ describe('glow shader', () => {
 		expect(lightningVertexShader).toContain(`mix(1.0, ${f(CHANNEL.glowDayLevel)}, day * nearFloor(viewKmPerPx))`);
 	});
 
+	it('lights the map in full while a flash flickers, by day too, and keeps the afterglow level', () => {
+		expect(lightningVertexShader).toContain(`mix(cloudLevel, mix(level, ${f(ZOOM.mapGlowLevel)}, flickering), mapShown)`);
+		expect(ribbonVertex).toContain('normalize(sunDirection))) * (1.0 - mapShown))');
+	});
+
 	it('eases the glow level to the named floor level only below the named zoom', () => {
 		expect(zoomGlsl).toContain(`log(kmPerPx / ${f(ZOOM.nearKmPerPx)}) / ${f(Math.log(ZOOM.floorKmPerPx / ZOOM.nearKmPerPx))}`);
 		expect(zoomGlsl).toContain('float glowShare(float kmPerPx, float nearLevel, float rampLevel)');

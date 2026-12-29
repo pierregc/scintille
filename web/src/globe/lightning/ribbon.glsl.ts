@@ -32,6 +32,7 @@ uniform float pixelRatio;
 uniform float halo;
 uniform float haloStrength;
 uniform float veilShown;
+uniform float mapShown;
 uniform vec3 sunDirection;
 
 varying vec2 vLocal;
@@ -134,7 +135,7 @@ void main() {
 	}
 	float light = profile.x * intensityBrightness(flashShape.x) * shown * lit * segB.w;
 	if (halo > 0.5) light *= haloStrength * (1.0 - smoothstep(${f(CHANNEL.haloFadeStartKm)}, ${f(CHANNEL.haloFadeEndKm)}, distance / kmToWorld));
-	light *= mix(1.0, ${f(CHANNEL.dayLevel)}, smoothstep(-0.05, 0.25, dot(normal, normalize(sunDirection))));
+	light *= mix(1.0, ${f(CHANNEL.dayLevel)}, smoothstep(-0.05, 0.25, dot(normal, normalize(sunDirection))) * (1.0 - mapShown));
 	if (light < 0.002) {
 		cull();
 		return;

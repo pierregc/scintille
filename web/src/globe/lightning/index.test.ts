@@ -114,6 +114,10 @@ describe('over the map', () => {
 		lightning.veilShown = VEIL.crisp;
 		expect(channel.material.uniforms.veilShown.value).toBe(VEIL.crisp);
 		expect(halo.material.uniforms.veilShown.value).toBe(VEIL.crisp);
+		expect(channel.material.uniforms.mapShown.value).toBe(0);
+		lightning.mapShown = 1;
+		expect(lightning.mapShown).toBe(1);
+		for (const { material } of [channel, halo, lightning.mesh as typeof channel]) expect(material.uniforms.mapShown.value).toBe(1);
 		expect(channel.material.vertexShader).toContain('opacity *= inCloud ? 0.2 : veilShown;');
 		lightning.dispose();
 	});

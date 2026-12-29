@@ -107,6 +107,8 @@ export interface Lightning {
 	cloudLit: boolean;
 	/** Share of the veil clouds put over channels below them: 1 on the globe, `VEIL.crisp` over the map. */
 	veilShown: number;
+	/** Share of the map shown in place of the globe: flashes keep their full light over it. */
+	mapShown: number;
 	/** Null when disabled. */
 	light: FlashLight | null;
 	/** Redraws the light map around what `camera` looks at; call once per frame before the main render. */
@@ -199,6 +201,8 @@ export function createLightning(
 	};
 	applyCloudLit(true);
 	const screenWeight = new NumberUniform();
+	const mapShown = new NumberUniform();
+	mapShown.value = 0;
 	const cloudDefines = clouds ? { ...clouds.defines, CLOUDS: '' } : {};
 	const material = new ShaderMaterial({
 		vertexShader: lightningVertexShader,
@@ -223,6 +227,7 @@ export function createLightning(
 			haloStrength: { value: 1 },
 			heroShare: sample,
 			lightMapOff,
+			mapShown,
 			pointBudgetFrom,
 			sunDirection: { value: new Vector3(1, 0, 0) },
 			exposure: { value: 1.6 },
@@ -427,6 +432,12 @@ export function createLightning(
 		},
 		set veilShown(share) {
 			veilShown.value = share;
+		},
+		get mapShown() {
+			return mapShown.value;
+		},
+		set mapShown(share) {
+			mapShown.value = share;
 		},
 		get cloudLit() {
 			return cloudLit;
