@@ -18,6 +18,8 @@ const AUTO_ROTATE_SPEED = 0.4;
 const DAMPING = 0.08;
 const ROLL_RECOVERY_MS = 600;
 const EXIT_DURATION_MS = 900;
+/** Wheel pixels for each pixel two fingers spread. */
+const PINCH_PX = 1.5;
 /** Pixels two fingers travel before the gesture is read as a tilt or a pinch. */
 const TOUCH_SLOP = 10;
 
@@ -212,6 +214,8 @@ export function createGlobeControls(
 			y: all.reduce((sum, p) => sum + p.y, 0) / all.length,
 		};
 	};
+	/** As close as the globe view goes: closer is the view of a point on the ground. */
+	const atClosest = () => camera.position.length() <= (limits?.min ?? controls.minDistance) * (1 + 1e-6);
 	const enterSurface = () => {
 		if (surface) return;
 		endFlight(false);
@@ -271,10 +275,18 @@ export function createGlobeControls(
 			}
 			return;
 		}
-		if (!surface || gesture === 'globe') return;
+		if (gesture === 'globe') {
+			const opened = spread() - spreadBefore;
+			if (opened <= 0 || !atClosest()) return;
+			enterSurface();
+			gesture = 'pinch';
+			zoom(-opened * PINCH_PX);
+			return;
+		}
+		if (!surface) return;
 		if (gesture === 'tilt') setSurface(tiltSurface(surface, dx, dy));
 		else if (gesture === 'pan') setSurface(panSurface(surface, dx, dy, radius, camera.fov, element.clientHeight || 1));
-		else if (gesture === 'pinch') zoom(-(spread() - spreadBefore) * 1.5);
+		else if (gesture === 'pinch') zoom(-(spread() - spreadBefore) * PINCH_PX);
 	};
 
 	const onPointerUp = (event: PointerEvent) => {
@@ -304,7 +316,7 @@ export function createGlobeControls(
 		const max = limits?.max ?? controls.maxDistance;
 		const distance = camera.position.length();
 		const next = distance * WHEEL.globeScale ** (-pixels / WHEEL.notchPx);
-		if (pixels < 0 && distance <= min * (1 + 1e-6)) {
+		if (pixels < 0 && atClosest()) {
 			enterSurface();
 			zoom(pixels);
 			return;
