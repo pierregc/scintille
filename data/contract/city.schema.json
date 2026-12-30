@@ -171,6 +171,60 @@
         }
       }
     },
+    "CityStorm": {
+      "description": "A published storm that is over and whose outline came within 25 km of the city.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "name",
+        "flashes",
+        "level",
+        "level_name",
+        "start",
+        "end",
+        "closest",
+        "distance_km"
+      ],
+      "properties": {
+        "slug": {
+          "description": "Storm of storms/<slug>.json, which has the replay.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 200
+        },
+        "name": {
+          "description": "The place it was born near, often far from the city.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "flashes": {
+          "description": "Of the whole storm, not only near the city.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "level": { "type": "integer", "minimum": 1 },
+        "level_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "start": {
+          "description": "First flash of the storm in the first hour within 25 km.",
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "end": {
+          "description": "Last flash of the storm in the last hour within 25 km.",
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "closest": {
+          "description": "Middle of the hour when its outline was the closest.",
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "distance_km": {
+          "description": "Shortest distance from its outline to the centre of the city, 0 when it passed over it.",
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
     "CityDetail": {
       "description": "cities/<slug>.json: lightning around one city, last night, today and on the days before. Rewritten every hour.",
       "type": "object",
@@ -185,7 +239,8 @@
         "today",
         "last_lightning",
         "days",
-        "map"
+        "map",
+        "storms"
       ],
       "properties": {
         "schema_version": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
@@ -217,6 +272,12 @@
         "map": {
           "description": "Flashes of the night when it has some within 25 km, else of last_lightning. Null without either.",
           "anyOf": [{ "$ref": "#/$defs/CityMap" }, { "type": "null" }]
+        },
+        "storms": {
+          "description": "The storms of the last 60 days that passed within 25 km, latest first. Only storms of level 3 and above are published: an empty list does not mean no lightning.",
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/CityStorm" }
         }
       }
     }

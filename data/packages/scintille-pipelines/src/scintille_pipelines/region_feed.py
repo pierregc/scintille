@@ -556,6 +556,7 @@ hourly_regions = define_asset_job(
         source_hourly,
         region_nights_feed,
         AssetKey(["gold", "city_flashes"]),
+        AssetKey(["gold", "storm_passages"]),
         AssetKey(["feeds", "cities"]),
     ),
     config={"execution": {"config": {"multiprocess": {"max_concurrent": 2}}}},

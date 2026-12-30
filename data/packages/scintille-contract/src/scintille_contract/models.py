@@ -13,8 +13,8 @@ class BinaryColumn(NamedTuple):
     scale: float
 
 
-SchemaVersion = Literal["2.14.0"]
-SCHEMA_VERSION: Final = "2.14.0"
+SchemaVersion = Literal["2.15.0"]
+SCHEMA_VERSION: Final = "2.15.0"
 """Contract version (SemVer). Any change that breaks existing readers needs a major bump."""
 
 
@@ -1412,6 +1412,40 @@ class CityMap(BaseModel):
     )
 
 
+class CityStorm(BaseModel):
+    """A published storm that is over and whose outline came within 25 km of the city."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    slug: str = Field(
+        pattern="^[a-z0-9][a-z0-9-]*$",
+        max_length=200,
+        description="Storm of storms/<slug>.json, which has the replay.",
+    )
+    name: str = Field(
+        min_length=1,
+        max_length=256,
+        description="The place it was born near, often far from the city.",
+    )
+    flashes: int = Field(ge=0, description="Of the whole storm, not only near the city.")
+    level: int = Field(ge=1)
+    level_name: str = Field(min_length=1, max_length=80)
+    start: UtcTimestamp = Field(
+        description="First flash of the storm in the first hour within 25 km."
+    )
+    end: UtcTimestamp = Field(description="Last flash of the storm in the last hour within 25 km.")
+    closest: UtcTimestamp = Field(
+        description="Middle of the hour when its outline was the closest."
+    )
+    distance_km: float = Field(
+        ge=0,
+        description=(
+            "Shortest distance from its outline to the centre of the city, 0 when it "
+            "passed over it."
+        ),
+    )
+
+
 class CityDetail(BaseModel):
     """cities/<slug>.json: lightning around one city, last night, today and on the days before.
     Rewritten every hour.
@@ -1450,6 +1484,13 @@ class CityDetail(BaseModel):
         description=(
             "Flashes of the night when it has some within 25 km, else of last_lightning. "
             "Null without either."
+        )
+    )
+    storms: list[CityStorm] = Field(
+        description=(
+            "The storms of the last 60 days that passed within 25 km, latest first. Only "
+            "storms of level 3 and above are published: an empty list does not mean no "
+            "lightning."
         )
     )
 

@@ -31,6 +31,7 @@ from scintille_contract.models import (
     CityList,
     CityPeak,
     CityPeriod,
+    CityStorm,
     NightCity,
     RegionDetail,
     RegionIndex,
@@ -49,8 +50,10 @@ from scintille_pipelines import (
     region_feed,
     region_hourly,
     source_hourly,
+    storm_passages,
 )
 from scintille_pipelines.city_feed import cities_feed
+from scintille_pipelines.clustering import KM_PER_DEGREE
 from scintille_pipelines.geocoding import Borders
 from scintille_pipelines.geodata.country_list import listed
 from scintille_pipelines.gold.models import SOURCE_SLA_DAILY
@@ -66,8 +69,15 @@ from scintille_pipelines.region_feed import (
 )
 from scintille_pipelines.region_hourly import REGION_HOURLY, RegionHourlyConfig, read_progress
 from scintille_pipelines.resources import FeedResource, LakeResource
-from scintille_pipelines.storm_catalog import LATEST_INDEX_PATH, ObjectCatalogStore, index_pages
-from scintille_pipelines.storms import STORMS, _between
+from scintille_pipelines.storm_catalog import (
+    LATEST_INDEX_PATH,
+    PUBLISHED_PATH,
+    ObjectCatalogStore,
+    index_pages,
+)
+from scintille_pipelines.storm_levels import STORM_LEVELS
+from scintille_pipelines.storm_names import STORM_NAMES
+from scintille_pipelines.storms import STORM_TRACKS, STORMS, _between
 
 HOUR = timedelta(hours=1)
 MINUTE = timedelta(minutes=1)
@@ -181,6 +191,12 @@ class Pipeline:
         rows = pl.from_arrow(table.scan().to_arrow())
         assert isinstance(rows, pl.DataFrame)
         return rows.sort("hour", "city_id")
+
+    def passages(self) -> pl.DataFrame:
+        table = self.lake.catalog().load_table(storm_passages.STORM_PASSAGES.identifier)
+        rows = pl.from_arrow(table.scan().to_arrow())
+        assert isinstance(rows, pl.DataFrame)
+        return rows
 
     def files(self, now: datetime, rebuild: bool = False) -> None:
         self.run(now, regions_feed, **{"feeds__regions": RegionsConfig(rebuild=rebuild)})
@@ -560,6 +576,7 @@ def city_details(pipeline: Pipeline, now: datetime) -> dict[str, CityDetail]:
         city_hourly.city_hourly,
         source_hourly.source_hourly,
         city_flashes.city_flashes,
+        storm_passages.storm_passages,
         cities_feed,
     )
     return {
@@ -667,6 +684,150 @@ def test_flashes_to_draw_leave_after_a_month(
     assert rows["event_time"].to_pylist() == [D0 + 33 * DAY]
 
 
+def cell(
+    storm: str, hour: datetime, at: tuple[float, float], half_km: float = 10, flashes: int = 100
+) -> dict[str, object]:
+    """One tracked hour of a square storm."""
+    lat, lon = at
+    dy = half_km / KM_PER_DEGREE
+    dx = dy / np.cos(np.radians(lat))
+    ring = [(lon + x * dx, lat + y * dy) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]
+    return {
+        "storm_id": storm,
+        "storm_start": D0 - 2 * DAY,
+        "window_start": hour,
+        "window_end": hour + HOUR,
+        "cell_id": f"{storm}-{hour:%d%H}",
+        "previous_cell_id": None,
+        "split_from": None,
+        "merged": [],
+        "t_start": hour + 5 * MINUTE,
+        "t_end": hour + 55 * MINUTE,
+        "flash_count": flashes,
+        "hour_flash_count": flashes,
+        "lat": lat,
+        "lon": lon,
+        "west": (lon - dx + 180) % 360 - 180,
+        "south": lat - dy,
+        "east": (lon + dx + 180) % 360 - 180,
+        "north": lat + dy,
+        "area_km2": 4 * half_km**2,
+        "hull": "POLYGON ((" + ", ".join(f"{x} {y}" for x, y in ring) + "))",
+        "sources": ["glm-east"],
+        "params": "test",
+    }
+
+
+def track(pipeline: Pipeline, *cells: dict[str, object]) -> None:
+    """Writes whole hours, as the storm catalog does."""
+    catalog = pipeline.lake.catalog()
+    sync_table(catalog, STORM_TRACKS)
+    table = catalog.load_table(STORM_TRACKS.identifier)
+    hours = {c["window_start"] for c in cells}
+    for hour in hours:
+        assert isinstance(hour, datetime)
+        rows = [c for c in cells if c["window_start"] == hour]
+        table.overwrite(
+            pa.Table.from_pylist(rows, schema=table.schema().as_arrow()),
+            overwrite_filter=_between("window_start", hour, hour + HOUR),
+        )
+
+
+def name_storms(pipeline: Pipeline, published: list[str], **closed: bool) -> None:
+    catalog = pipeline.lake.catalog()
+    for definition in (STORM_NAMES, STORM_LEVELS):
+        sync_table(catalog, definition)
+        table = catalog.load_table(definition.identifier)
+        rows = [
+            {field.name: None for field in table.schema().fields}
+            | {
+                "storm_id": storm,
+                "storm_start": D0 - 2 * DAY,
+                "day": (D0 - 2 * DAY).date(),
+                "slug": f"slug-{storm}",
+                "name": storm.title(),
+                "label": storm.title(),
+                "offshore": False,
+                "lat": 0.0,
+                "lon": 0.0,
+                "geodata": "test",
+                "closed": over,
+                "level_source": "glm-east",
+                "flashes": 1234,
+                "peak_rate": 9,
+                "score": 1.0,
+                "level": 4,
+                "level_name": "Intense",
+                "level_rule": "test",
+            }
+            for storm, over in closed.items()
+        ]
+        columns = table.schema().as_arrow()
+        kept = [{name: row[name] for name in columns.names} for row in rows]
+        table.overwrite(pa.Table.from_pylist(kept, schema=columns))
+    body = json.dumps([f"slug-{storm}" for storm in published]).encode()
+    ObjectCatalogStore(BUCKET[0]).put(PUBLISHED_PATH, body, {})
+
+
+def test_storms_follow_the_cities_they_passed_over(pipeline: Pipeline) -> None:
+    lat, lon = next((c.lat, c.lon) for c in city_list().cities if c.slug == "guayaquil")
+    west = [(lat, lon - km / KM_PER_DEGREE / np.cos(np.radians(lat))) for km in (0, 18, 30, 60)]
+    evening = D0 - DAY
+    track(
+        pipeline,
+        cell("crossing", evening, west[3]),
+        cell("crossing", evening + HOUR, west[2]),
+        cell("crossing", evening + 2 * HOUR, west[0]),
+        cell("crossing", evening + 3 * HOUR, west[2]),
+        cell("single", evening + 9 * HOUR, west[1]),
+        cell("active", evening + 9 * HOUR, west[0]),
+        cell("hidden", evening + 9 * HOUR, west[0]),
+    )
+    over = {"crossing": True, "single": True, "active": False, "hidden": True}
+    name_storms(pipeline, ["crossing", "single", "active"], **over)
+    pipeline.add(*signs_of_life(D0 - DAY, 40))
+    storms = city_details(pipeline, NOW)["guayaquil"].storms
+    assert [(s.slug, s.name, s.distance_km) for s in storms] == [
+        ("slug-single", "Single", 8.0),
+        ("slug-crossing", "Crossing", 0.0),
+    ]
+    single, crossing = storms
+    assert (single.start, single.end) == (
+        evening + 9 * HOUR + 5 * MINUTE,
+        evening + 9 * HOUR + 55 * MINUTE,
+    )
+    assert (crossing.start, crossing.end) == (
+        evening + HOUR + 5 * MINUTE,
+        evening + 3 * HOUR + 55 * MINUTE,
+    )
+    assert crossing.closest == evening + 2 * HOUR + 30 * MINUTE
+    assert (crossing.flashes, crossing.level, crossing.level_name) == (1234, 4, "Intense")
+    rows = pipeline.passages()
+    assert set(rows["storm_id"]) == {"crossing", "single", "active", "hidden"}
+
+    # The hour is tracked again: the storm was further.
+    track(pipeline, cell("single", evening + 9 * HOUR, west[2]))
+    again = storm_passages.update(pipeline.lake.catalog())
+    assert again.metadata is not None and again.metadata["hours"] == 1
+    storms = city_details(pipeline, NOW)["guayaquil"].storms
+    assert [(s.slug, s.distance_km) for s in storms] == [
+        ("slug-single", 20.0),
+        ("slug-crossing", 0.0),
+    ]
+    assert pipeline.passages().filter(pl.col("storm_id") == "active").is_empty()
+
+
+def test_an_outline_across_the_antimeridian_is_measured_from_both_sides() -> None:
+    city = city_list().cities[0]
+    for lon in (179.9, -179.9):
+        suva = city.model_copy(update={"lat": -18.0, "lon": lon})
+        cells = pl.DataFrame([cell("x", D0, (-18.0, 180.0), 5), cell("y", D0, (-18.0, 179.0), 5)])
+        close = cells.filter(storm_passages.near_box(cells, suva))
+        assert close["storm_id"].to_list() == ["x"]
+        distance = storm_passages.outline_km(cells["hull"].to_list(), suva)
+        assert distance[0] == pytest.approx(5.57, abs=0.05) and distance[1] > 80
+
+
 def test_the_busiest_night_fits_in_a_city_file() -> None:
     city = next(c for c in city_list().cities if c.slug == "mar-del-plata")
     n = 40_000
@@ -705,6 +866,20 @@ def test_the_busiest_night_fits_in_a_city_file() -> None:
         last_lightning=busy,
         days=[day] * 30,
         map=drawn,
+        storms=[
+            CityStorm(
+                slug="x" * 60,
+                name="x" * 60,
+                flashes=999_999,
+                level=5,
+                level_name="Exceptional",
+                start=NOW,
+                end=NOW,
+                closest=NOW,
+                distance_km=24.9,
+            )
+        ]
+        * 10,
     )
     assert len(detail.model_dump_json()) < CITY_DETAIL_MAX_BYTES
 

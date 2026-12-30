@@ -378,6 +378,9 @@ page and the satellite that counts there ([ADR 0046](adr/0046-city-pages.md)). `
   evenly spread in time, and `flashes` counts them all.
 - `days` starts with the first day counted, so it has fewer than 30 entries while the history is
   shorter.
+- **`storms`** are those whose outline came within 25 km in the last 60 days, up to ten, latest first.
+  Only storms of level 3 and above that are over, with a public replay. Their `flashes` and `level` are
+  of the whole storm, `start`, `end` and `closest` of its passage.
 
 ```json
 {"start": "2026-12-28T23:00:00Z", "end": "2026-12-29T11:00:00Z", "flashes": 443, "within_50_km": 941,
@@ -616,7 +619,7 @@ server can fetch `http://localhost:8787/live/manifest.json`. To regenerate:
 
 <!-- BEGIN GENERATED REFERENCE -->
 
-Contract version **2.14.0**. This section is generated from the schemas; edit the schemas, then run `uv run scintille-contract generate`.
+Contract version **2.15.0**. This section is generated from the schemas; edit the schemas, then run `uv run scintille-contract generate`.
 
 ### SchemaVersion
 
@@ -624,7 +627,7 @@ Defined in `data/contract/common.schema.json`.
 
 Contract version (SemVer). Any change that breaks existing readers needs a major bump.
 
-Value: `2.14.0`.
+Value: `2.15.0`.
 
 ### UtcTimestamp
 
@@ -1657,6 +1660,24 @@ Flashes within 60 km of the centre, in time order, one per entry of the three li
 | `north` | array of integer | yes | minimum `-610`, maximum `610` | Hundreds of metres north of the centre. |
 | `minute` | array of integer | yes | minimum `0`, maximum `1500` | Whole minutes since start. |
 
+### CityStorm
+
+Defined in `data/contract/city.schema.json`.
+
+A published storm that is over and whose outline came within 25 km of the city.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `slug` | string | yes | pattern `^[a-z0-9][a-z0-9-]*$`, maxLength `200` | Storm of storms/<slug>.json, which has the replay. |
+| `name` | string | yes | minLength `1`, maxLength `256` | The place it was born near, often far from the city. |
+| `flashes` | integer | yes | minimum `0` | Of the whole storm, not only near the city. |
+| `level` | integer | yes | minimum `1` |  |
+| `level_name` | string | yes | minLength `1`, maxLength `80` |  |
+| `start` | [UtcTimestamp](#utctimestamp) | yes |  | First flash of the storm in the first hour within 25 km. |
+| `end` | [UtcTimestamp](#utctimestamp) | yes |  | Last flash of the storm in the last hour within 25 km. |
+| `closest` | [UtcTimestamp](#utctimestamp) | yes |  | Middle of the hour when its outline was the closest. |
+| `distance_km` | number | yes | minimum `0` | Shortest distance from its outline to the centre of the city, 0 when it passed over it. |
+
 ### CityDetail
 
 Defined in `data/contract/city.schema.json`.
@@ -1675,6 +1696,7 @@ cities/<slug>.json: lightning around one city, last night, today and on the days
 | `last_lightning` | [CityPeriod](#cityperiod) or null | yes |  | The latest local day with lightning within 25 km, today included. Null when neither today nor days have any. |
 | `days` | array of [CityDay](#cityday) | yes |  | The closed local days, oldest first, up to 30; a day without lightning has a zero. |
 | `map` | [CityMap](#citymap) or null | yes |  | Flashes of the night when it has some within 25 km, else of last_lightning. Null without either. |
+| `storms` | array of [CityStorm](#citystorm) | yes |  | The storms of the last 60 days that passed within 25 km, latest first. Only storms of level 3 and above are published: an empty list does not mean no lightning. |
 
 ### CityList
 

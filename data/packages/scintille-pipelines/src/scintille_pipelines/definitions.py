@@ -48,6 +48,7 @@ from .source_hourly import source_hourly
 from .storm_cells import storm_cells
 from .storm_levels import storm_levels
 from .storm_names import storm_names
+from .storm_passages import storm_passages
 from .storm_publication import hourly_storm_catalog, storm_catalog, storm_catalog_schedule
 from .storms import storm_tracks, storms
 
@@ -84,6 +85,7 @@ defs = Definitions(
         source_hourly,
         region_nights_feed,
         city_flashes,
+        storm_passages,
         cities_feed,
         regions_feed,
     ],

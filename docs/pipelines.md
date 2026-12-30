@@ -46,6 +46,7 @@ default for `postgresql://`, every event write fails on `NOTIFY` and runs never 
 | Asset check | `valid_cities` | Blocking: one row per key, known city, quarters that add up |
 | Asset | `gold/source_hourly` | Flashes per UTC hour and satellite, by ten minutes: tells an outage from a calm night |
 | Asset | `gold/city_flashes` | Time and place of the flashes within 60 km of the cities with a page, for 32 days |
+| Asset | `gold/storm_passages` | Storms whose outline came within 25 km of a city with a page, per hour |
 | Asset check | `valid_sources` | Blocking: one row per key, known source, slots that add up |
 | Asset | `feeds/region_index` | Publishes `regions/index.json` to R2: last hour, last 24 hours and today per country |
 | Asset | `feeds/region_nights` | Publishes `regions/nights.json` to R2: last night of each country and the cities it touched most |
@@ -391,6 +392,12 @@ time already has its past.
   maps: 45,000 rows a day in December 2026, dropped after 32 days, about 15 MB in all. When the list of
   cities changes, the next run counts every hour silver still has again, so a new city has the map of
   its past nights at once.
+- **Storms over a city.** A storm keeps the name of the place where it was born: the one that passed 8 km
+  from Rosario on 22 December 2026 is called Las Varillas, 252 km away. `gold/storm_passages` measures,
+  for each hour of `gold/storm_tracks`, the distance from the outline of each storm to the cities with a
+  page, and keeps those within 25 km. Each run reads the hours tracked since the last one, a few files,
+  or all of them when the list of cities changes. The city files list the ones that are over and have a
+  public replay.
 
 ## Active storms
 

@@ -1,7 +1,7 @@
 """`cities/<slug>.json`: lightning around each city with a page, on its own clock."""
 
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -9,7 +9,8 @@ from itertools import pairwise
 
 import numpy as np
 import polars as pl
-from dagster import MaterializeResult, asset
+from dagster import AssetKey, MaterializeResult, asset
+from pyiceberg.catalog import Catalog
 from scintille_contract.cities import CITY_DETAIL_MAX_BYTES, CITY_MAP_FLASHES, city_list
 from scintille_contract.models import (
     SCHEMA_VERSION,
@@ -19,20 +20,35 @@ from scintille_contract.models import (
     CityMap,
     CityPeak,
     CityPeriod,
+    CityStorm,
 )
 
 from .city_flashes import CITY_FLASHES, city_flashes
 from .city_hourly import CITY_HOURLY, QUARTER_MS, QUARTERS, city_hourly
 from .geocoding import EARTH_RADIUS_KM
 from .local_time import DAY, day_bounds, last_closed_day, last_night, night_bounds
-from .region_feed import HEADERS, IO_THREADS, UTC_DAYS, Received, _rows, encode, local_days
+from .region_feed import (
+    HEADERS,
+    IO_THREADS,
+    STORM_WINDOW,
+    UTC_DAYS,
+    Received,
+    _rows,
+    encode,
+    load,
+    local_days,
+)
 from .region_hourly import Progress, floor_day, hours_between, read_progress, utc_now
 from .resources import FeedResource, LakeResource
 from .source_hourly import SLOTS, SOURCE_HOURLY, source_hourly
-from .storm_catalog import ObjectCatalogStore
+from .storm_catalog import ObjectCatalogStore, published_slugs
+from .storm_levels import STORM_LEVELS
+from .storm_names import STORM_NAMES
+from .storm_passages import STORM_PASSAGES, storm_passages
 from .storms import _between
 
 QUARTER = timedelta(milliseconds=QUARTER_MS)
+STORMS_SHOWN = 10
 
 
 @dataclass(frozen=True)
@@ -104,10 +120,63 @@ def city_map(city: City, start: datetime, end: datetime, flashes: pl.DataFrame) 
     )
 
 
+def city_storms(
+    passages: pl.DataFrame, names: pl.DataFrame, levels: pl.DataFrame, published: Collection[str]
+) -> Mapping[int, Sequence[CityStorm]]:
+    """The published storms that are over, latest first around each city."""
+    distance = pl.col("distance_km")
+    middle = pl.col("t_start") + (pl.col("t_end") - pl.col("t_start")) / 2
+    rows = (
+        passages.sort("hour")
+        .group_by("storm_id", "city_id")
+        .agg(
+            start=pl.col("t_start").min(),
+            end=pl.col("t_end").max(),
+            closest=middle.get(distance.arg_min()),
+            distance_km=distance.min(),
+        )
+        .join(names.filter(pl.col("slug").is_in(list(published))), on="storm_id")
+        .join(levels.filter("closed"), on="storm_id")
+        .sort("closest", "slug", descending=True)
+    )
+    fields = list(CityStorm.model_fields)
+    return {
+        int(city): [CityStorm(**row) for row in storms.head(STORMS_SHOWN).select(fields).to_dicts()]
+        for (city,), storms in rows.partition_by("city_id", as_dict=True).items()
+    }
+
+
+def read_storms(
+    catalog: Catalog, until: datetime, published: Collection[str]
+) -> Mapping[int, Sequence[CityStorm]]:
+    tables = [load(catalog, t.identifier) for t in (STORM_PASSAGES, STORM_NAMES, STORM_LEVELS)]
+    if any(table is None for table in tables):
+        return {}
+    passages, names, levels = (table for table in tables if table is not None)
+    rows = _rows(
+        passages,
+        f"hour >= '{(until - STORM_WINDOW).isoformat()}'",
+        ("hour", "storm_id", "storm_start", "city_id", "t_start", "t_end", "distance_km"),
+    )
+    if rows.is_empty():
+        return {}
+    first = rows["storm_start"].min()
+    assert isinstance(first, datetime)
+    ids = ", ".join(f"'{i}'" for i in sorted(set(rows["storm_id"])))
+    these = f"storm_start >= '{first.isoformat()}' AND storm_id IN ({ids})"
+    return city_storms(
+        rows,
+        _rows(names, these, ("storm_id", "slug", "name")),
+        _rows(levels, these, ("storm_id", "closed", "flashes", "level", "level_name")),
+        published,
+    )
+
+
 def city_details(
     progress: Progress,
     around: pl.DataFrame,
     sources: pl.DataFrame,
+    storms: Mapping[int, Sequence[CityStorm]],
     read_flashes: Callable[[Mapping[int, CityPeriod]], pl.DataFrame],
     now: datetime,
 ) -> dict[str, CityDetail]:
@@ -147,6 +216,7 @@ def city_details(
                 for day, p in closed.items()
             ],
             map=None,
+            storms=list(storms.get(city.id, [])),
         )
     shown = {
         d.id: p for d in details.values() if (p := d.night if d.night.flashes else d.last_lightning)
@@ -161,11 +231,17 @@ def city_details(
 
 @asset(
     key=["feeds", "cities"],
-    deps=[city_hourly, source_hourly, city_flashes],
+    deps=[
+        city_hourly,
+        source_hourly,
+        city_flashes,
+        storm_passages,
+        AssetKey(["feeds", "storm_catalog"]),
+    ],
     group_name="feeds",
     pool="region-hourly",
     description="Publishes `cities/<slug>.json` to R2 for each city with a page: last night, today "
-    "and 30 local days, with the flashes to draw on its map.",
+    "and 30 local days, the flashes to draw on its map, and the storms that passed over it.",
 )
 def cities_feed(lake: LakeResource, feed_bucket: FeedResource) -> MaterializeResult:  # type: ignore[type-arg]
     catalog = lake.catalog()
@@ -188,10 +264,12 @@ def cities_feed(lake: LakeResource, feed_bucket: FeedResource) -> MaterializeRes
         ]
         return _rows(places, " OR ".join(filters), ("city_id", "event_time", "lat", "lon"))
 
+    store = ObjectCatalogStore(feed_bucket.store())
     details = city_details(
         progress,
         _rows(counts, f"city_id IN ({ids}) AND {window}", tuple(CITY_HOURLY.schema.names())),
         _rows(sources, window, ("hour", "source", *SLOTS)),
+        read_storms(catalog, progress.until, published_slugs(store)),
         read_flashes,
         utc_now(),
     )
@@ -199,7 +277,6 @@ def cities_feed(lake: LakeResource, feed_bucket: FeedResource) -> MaterializeRes
         city_path(slug): encode(city_path(slug), detail, CITY_DETAIL_MAX_BYTES)
         for slug, detail in details.items()
     }
-    store = ObjectCatalogStore(feed_bucket.store())
     with ThreadPoolExecutor(IO_THREADS) as pool:
         list(pool.map(lambda path: store.put(path, bodies[path], HEADERS), bodies))
     return MaterializeResult(
@@ -209,5 +286,6 @@ def cities_feed(lake: LakeResource, feed_bucket: FeedResource) -> MaterializeRes
             "bytes": sum(map(len, bodies.values())),
             "largest": max(map(len, bodies.values())),
             "with_lightning": sum(d.night.flashes > 0 for d in details.values()),
+            "storms": sum(len(d.storms) for d in details.values()),
         }
     )
