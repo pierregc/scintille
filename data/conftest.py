@@ -1,7 +1,11 @@
 import os
 import sys
+import zoneinfo
 
 import pytest
+
+# As in the image: time zones from the locked tzdata package.
+zoneinfo.reset_tzpath(())
 
 STATUS = pytest.StashKey[int]()
 

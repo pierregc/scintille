@@ -25,6 +25,8 @@ def utc(month: int, day: int, hour: int = 0) -> datetime:
     ("zone", "start", "end", "offset"),
     [
         ("America/Guayaquil", utc(12, 28, 5), utc(12, 29, 5), -5),
+        # Kept its summer time in November 2026: fails with time zones older than 2026f.
+        ("America/Havana", utc(12, 28, 4), utc(12, 29, 4), -4),
         ("Africa/Johannesburg", utc(12, 27, 22), utc(12, 28, 22), 2),
         ("Asia/Kolkata", utc(12, 27, 19), utc(12, 28, 19), 5),
         ("Pacific/Tahiti", utc(12, 28, 10), utc(12, 29, 10), -10),
