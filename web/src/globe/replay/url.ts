@@ -21,22 +21,45 @@ function parseView(url: URL): CameraView | undefined {
 	return view;
 }
 
-/** Live view of a link without a storm. Its altitude fits a square screen; a narrower one starts higher to show as much. */
+function parseTime(url: URL): number | undefined {
+	const stamp = url.searchParams.get('time') ?? '';
+	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(stamp)) return undefined;
+	const time = Date.parse(stamp);
+	return Number.isFinite(time) && new Date(time).toISOString().slice(0, 19) === stamp.slice(0, 19) ? time : undefined;
+}
+
+function parsePlayback(url: URL): Pick<ReplayLocation, 'speed' | 'paused'> {
+	const speed = Number(url.searchParams.get('speed') ?? 60);
+	return { speed: Number.isFinite(speed) && speed > 0 && speed <= 3600 ? speed : 60, paused: url.searchParams.get('paused') === '1' };
+}
+
+/** View of a link without a storm. Its altitude fits a square screen; a narrower one starts higher to show as much. */
 export function parseLiveView(url: URL, aspect: number): CameraView | undefined {
 	const view = url.searchParams.has('storm') ? undefined : parseView(url);
 	return view && { ...view, altitude: view.altitude / Math.min(1, aspect) };
+}
+
+export type PastLocation = Required<Pick<ReplayLocation, 'time' | 'speed' | 'paused'>>;
+
+/** Past moment of a link without a storm. */
+export function parsePast(url: URL): PastLocation | null {
+	const time = url.searchParams.has('storm') ? undefined : parseTime(url);
+	return time === undefined ? null : { time, ...parsePlayback(url) };
+}
+
+/** The address once the moment of a link is left: nothing of it stays. */
+export function withoutPast(base: URL): URL {
+	const url = new URL(base);
+	if (url.searchParams.has('storm') || !url.searchParams.has('time')) return url;
+	for (const key of KEYS) url.searchParams.delete(key);
+	return url;
 }
 
 /** Invalid optional values use defaults; an invalid slug falls back to the current/live scene. */
 export function parseReplayLocation(url: URL): ReplayLocation | null {
 	const slug = url.searchParams.get('storm');
 	if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 256) return null;
-	const requestedSpeed = Number(url.searchParams.get('speed') ?? 60);
-	const speed = Number.isFinite(requestedSpeed) && requestedSpeed > 0 && requestedSpeed <= 3600 ? requestedSpeed : 60;
-	const stamp = url.searchParams.get('time') ?? '';
-	let time = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(stamp) ? Date.parse(stamp) : NaN;
-	if (Number.isFinite(time) && new Date(time).toISOString().slice(0, 19) !== stamp.slice(0, 19)) time = NaN;
-	return { slug, time: Number.isFinite(time) ? time : undefined, speed, paused: url.searchParams.get('paused') === '1', view: parseView(url) };
+	return { slug, time: parseTime(url), ...parsePlayback(url), view: parseView(url) };
 }
 
 /** Preserve quality/debug and unrelated query parameters; replay owns only its explicit keys. A live view stays until a storm opens. */

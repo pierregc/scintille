@@ -98,6 +98,16 @@ describe('flash archive day index', () => {
 			.toEqual({ firstDay: Date.parse('2026-10-12T00:00:00Z'), lastHour: Date.parse('2026-10-29T17:00:00Z') });
 		expect(() => parseIndex({ schema_version: 1 })).toThrow();
 	});
+
+	it('reaches from its first day to now, and nothing without an index', async () => {
+		const now = Date.parse('2026-10-29T18:00:00Z');
+		const index = { schema_version: 1, first_day: '2026-10-12', last_hour: '2026-10-29T17:00:00Z' };
+		const days = (body: BodyInit | null, status: number) => new FlashDays({ baseUrl: ROOT, now: () => now, fetch: async () => new Response(body, { status }) });
+		const archive = days(JSON.stringify(index), 200);
+		const reached = await Promise.all(['2026-10-11T23:59:59Z', '2026-10-12T00:00:00Z', '2026-10-29T17:59:59Z', '2026-10-29T18:00:00Z'].map((time) => archive.reaches(Date.parse(time))));
+		expect(reached).toEqual([false, true, true, false]);
+		expect(await days(null, 404).reaches(now - 1)).toBe(false);
+	});
 });
 
 describe('flash archive feed', () => {

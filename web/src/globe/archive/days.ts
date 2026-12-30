@@ -143,6 +143,13 @@ export class FlashDays {
 		return this.#index?.value ?? null;
 	}
 
+	/** Whether the archive holds this moment, once its index is loaded. */
+	async reaches(time: number): Promise<boolean> {
+		if (this.#index === undefined) await this.#loadIndex();
+		const index = this.#index?.value;
+		return Boolean(index && time >= index.firstDay && time < this.#now());
+	}
+
 	async #json(path: string): Promise<unknown> {
 		const response = await this.#fetch(new URL(path, this.#root).href);
 		if (!response.ok) throw new Error(`flash archive: HTTP ${response.status}`);

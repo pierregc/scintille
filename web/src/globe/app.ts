@@ -581,6 +581,7 @@ export function createGlobeApp(
 	const navigation = renderParams ? undefined : new ReplayNavigation(replay, clock, controls, {
 		url: () => new URL(location.href),
 		initialView: (slug) => readFrameCheckpoint(initialFrame, slug, camera.fov, camera.aspect),
+		archived: (time) => flashDays.reaches(time),
 		write: (url, push) => { if (push) history.pushState(null, '', url); else history.replaceState(history.state, '', url); },
 		onPop: (listener) => { window.addEventListener('popstate', listener); return () => window.removeEventListener('popstate', listener); },
 	});
