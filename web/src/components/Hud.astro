@@ -741,6 +741,16 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			display: flex;
 			flex-direction: row-reverse;
 		}
+		.hud[data-mode='replay'] .corner {
+			right: auto;
+			left: var(--gut);
+		}
+		.hud[data-mode='replay'] .languages ul {
+			right: auto;
+			left: 0;
+			justify-items: start;
+			margin: 0 0 4px;
+		}
 	}
 	@media (max-width: 359px) {
 		.clock .t {
