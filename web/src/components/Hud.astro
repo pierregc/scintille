@@ -34,13 +34,13 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 	<Intro {t} />
 
 	<div class="corner">
-		<a class="cap main" href="/methodology/" hreflang={english}>{t.methodology}</a>
-		<a class="cap" href="/status/" hreflang={english}>{t.status}</a>
+		<a class="cap" href="/methodology/" hreflang={english}>{t.methodology}</a>
 		<a class="cap" href={localePath(lang, LIST_PATH)} data-countries>{t.countries}</a>
+		<a class="cap" href="/status/" hreflang={english}>{t.status}</a>
 		<details class="languages" data-languages>
 			<summary class="cap" aria-label={`${t.language}, ${DICTIONARIES[lang].name}`}>
-				{DICTIONARIES[lang].name}
 				<svg width="7" height="5" viewBox="0 0 7 5" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="m.5 4 3-3 3 3"></path></svg>
+				{DICTIONARIES[lang].name}
 			</summary>
 			<ul>
 				{others.map((other) => <li><a class="cap" href={localePath(other, path)} hreflang={other} lang={other}>{DICTIONARIES[other].name}</a></li>)}
@@ -576,19 +576,11 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		bottom: var(--gut);
 		z-index: 3;
 		display: grid;
-		gap: 10px 22px;
+		gap: 6px 22px;
 		justify-items: end;
 	}
-	/* The languages sit beside, so the two other links never move. */
 	.languages {
 		position: relative;
-		grid-area: 1 / 1;
-	}
-	.corner > a {
-		grid-column: 2;
-	}
-	.corner [data-countries] {
-		grid-area: 2 / 1;
 	}
 	.languages summary {
 		gap: 6px;
@@ -618,13 +610,9 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		align-items: center;
 		min-height: 24px;
 		margin-right: -0.24em;
-		color: var(--dim);
+		color: var(--soft);
 		text-decoration: none;
 		cursor: pointer;
-	}
-	.corner .main {
-		color: var(--soft);
-		font-size: 14px;
 	}
 	.corner .cap:hover {
 		color: var(--ink);
@@ -722,14 +710,13 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		.corner .cap {
 			font-size: 11.5px;
 		}
-		.corner .main {
-			font-size: 13px;
+		/* The opening text leaves room for two rows. */
+		.hud:has([data-intro]:not([hidden])) .corner {
+			grid-template-columns: auto auto;
 		}
-		.corner :is(.languages, .main) {
-			grid-row: 2;
-		}
-		.corner [data-countries] {
-			grid-area: 1 / 2;
+		.languages ul {
+			padding-right: 8px;
+			margin-right: -8px;
 		}
 		.hud[data-mode='replay'] .corner {
 			bottom: calc(var(--gut) + 96px);
@@ -746,6 +733,13 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			left: 0;
 			justify-items: start;
 			margin: 0 0 4px;
+		}
+	}
+	/* Too low for a column under the layers. */
+	@media (max-height: 480px) and (min-width: 641px) {
+		.corner {
+			display: flex;
+			flex-direction: row-reverse;
 		}
 	}
 	@media (max-width: 359px) {
@@ -828,7 +822,7 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 	import { trackObservation } from '../globe/scene-time';
 	import { pageText } from '../i18n/text';
 	import { asked } from '../visits/asked';
-	import { flashRate, rateLabel, excludedRate } from './hud/rate';
+	import { flashRate, rateLabel } from './hud/rate';
 	import { endedCaption, formatDate, formatTime, liveCaption, positionCaption, zoneLabel } from './hud/format';
 	import { LEVELS_KEY, levelKey, savedLevels } from './hud/levels';
 
@@ -912,7 +906,7 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		const updateRate = () => {
 			if (!rate) return;
 			const text = app && rateShown()
-				? rateLabel(flashRate(app.debug.ring, app.debug.delays(), app.clock.time()), excludedRate(app.debug.client.manifest), t)
+				? rateLabel(flashRate(app.debug.ring, app.debug.delays(), app.clock.time()), t)
 				: '';
 			if (text === rateText && rate.hidden === !text) return;
 			rateText = text;
@@ -929,7 +923,7 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			}
 			rate.textContent = text;
 		};
-		setInterval(updateRate, 2000);
+		setInterval(updateRate, 3000);
 
 		const tick = () => {
 			const replay = app?.replay.state;

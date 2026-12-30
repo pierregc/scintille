@@ -36,8 +36,7 @@ const pt: Dictionary = {
 		tryAgain: 'Tentar de novo',
 		time: 'Hora',
 		live: 'Ao vivo',
-		rateHelp:
-			'Primeiro número: os raios mostrados no globo, contados uma única vez. Recebidos: com as duplicatas vistas por dois satélites, média de 10 min.',
+		rateHelp: 'Raios mostrados em todo o globo, contados uma única vez, média de 10 s.',
 		backToLive: 'Ver ao vivo',
 		sources: 'Fontes',
 		follow: 'Seguir',
@@ -133,7 +132,6 @@ const pt: Dictionary = {
 		relaySilent: 'Relé de hiperonda em silêncio · em espera',
 		day: 'dias',
 		rate: '{shown} raios/s',
-		rateReceived: '{shown} raios/s · {received} recebidos',
 		windCredit: 'Vento: previsão do modelo GFS, NOAA NCEP',
 		noAfterglow: 'Sem persistência',
 		stormAfterglow: 'Perto de uma tempestade, cada raio aparece separado',

@@ -36,7 +36,7 @@ export default {
 		tryAgain: 'Try again',
 		time: 'Time',
 		live: 'Live',
-		rateHelp: 'Shown: flashes played on the globe, each counted once. Received: plus the copies seen by two satellites, 10 min average.',
+		rateHelp: 'Flashes shown on the whole globe, each counted once, 10 s average.',
 		backToLive: 'Back to live',
 		sources: 'Sources',
 		follow: 'Follow',
@@ -134,8 +134,7 @@ export default {
 		relaySilent: 'Hyperwave relay silent · standing by',
 		/** Symbol of a day, after a number. */
 		day: 'd',
-		rate: '{shown} flashes/s shown',
-		rateReceived: '{shown} flashes/s shown · {received} received',
+		rate: '{shown} flashes/s',
 		windCredit: 'Wind: NOAA NCEP GFS model forecast',
 		noAfterglow: 'No afterglow',
 		stormAfterglow: 'Storm views show each flash alone',
