@@ -2,6 +2,7 @@ import type { City } from '../contract/types';
 import type { Clock } from '../countries/clock';
 import { words } from '../countries/words';
 import { DICTIONARIES } from '../i18n';
+import { placeName } from '../i18n/places';
 import { fill } from '../i18n/text';
 import type { Passage, Stretch } from './figures';
 import { inCity } from './list';
@@ -47,7 +48,7 @@ export function cityWords(city: City, clock: Clock) {
 		},
 		passageFacts: ({ name, flashes, level, distance_km }: Passage) => {
 			const distance = distance_km < 1 ? t.over : fill(t.away, { km: w.number(Math.round(distance_km)) });
-			return fill(t.storm, { name, n: w.number(flashes), level: live.levels[Math.min(Math.max(level, 1), live.levels.length) - 1], distance });
+			return fill(t.storm, { name: placeName(name, city.language), n: w.number(flashes), level: live.levels[Math.min(Math.max(level, 1), live.levels.length) - 1], distance });
 		},
 	};
 }

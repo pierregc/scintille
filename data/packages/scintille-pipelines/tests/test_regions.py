@@ -820,13 +820,19 @@ def test_storms_follow_the_cities_they_passed_over(pipeline: Pipeline) -> None:
         cell("crossing", evening + HOUR, west[2]),
         cell("crossing", evening + 2 * HOUR, west[0]),
         cell("crossing", evening + 3 * HOUR, west[2]),
+        cell("quiet", evening + 6 * HOUR, west[0]),
         cell("single", evening + 9 * HOUR, west[1]),
         cell("active", evening + 9 * HOUR, west[0]),
         cell("hidden", evening + 9 * HOUR, west[0]),
     )
-    over = {"crossing": True, "single": True, "active": False, "hidden": True}
-    name_storms(pipeline, ["crossing", "single", "active"], **over)
-    pipeline.add(*signs_of_life(D0 - DAY, 40))
+    over = {"crossing": True, "quiet": True, "single": True, "active": False, "hidden": True}
+    name_storms(pipeline, ["crossing", "quiet", "single", "active"], **over)
+    # No flash near the city while "quiet" was over it.
+    pipeline.add(
+        *signs_of_life(D0 - DAY, 40),
+        *(("glm-east", evening + h * HOUR + MINUTE, GUAYAQUIL) for h in (2, 9)),
+        ("glm-east", evening + 6 * HOUR + MINUTE, west[3]),
+    )
     storms = city_details(pipeline, NOW)["guayaquil"].storms
     assert [(s.slug, s.name, s.distance_km) for s in storms] == [
         ("slug-single", "Single", 8.0),
@@ -844,7 +850,7 @@ def test_storms_follow_the_cities_they_passed_over(pipeline: Pipeline) -> None:
     assert crossing.closest == evening + 2 * HOUR + 30 * MINUTE
     assert (crossing.flashes, crossing.level, crossing.level_name) == (1234, 4, "Intense")
     rows = pipeline.passages()
-    assert set(rows["storm_id"]) == {"crossing", "single", "active", "hidden"}
+    assert set(rows["storm_id"]) == {"crossing", "quiet", "single", "active", "hidden"}
 
     # The hour is tracked again: the storm was further.
     track(pipeline, cell("single", evening + 9 * HOUR, west[2]))
