@@ -26,11 +26,11 @@ const bars = days.map((day, i) => {
 		x: i * STEP,
 		y: HEIGHT - (day.flashes ? Math.max(height, 1.5) : 0),
 		pale: day.state !== 'complete',
-		text: fill(t.bar, { date: w.day(day.start), n: w.count(day) }),
+		text: fill(t.bar, { date: w.day(day.date), n: w.count(day) }),
 		at: i < days.length / 2 ? { x: i * STEP, 'text-anchor': 'start' as const } : { x: (i + 1) * STEP, 'text-anchor': 'end' as const },
 	};
 });
-const most = peak.flashes ? fill(t.most, { n: w.number(peak.flashes), date: w.day(peak.start) }) : undefined;
+const most = peak.flashes ? fill(t.most, { n: w.number(peak.flashes), date: w.day(peak.date) }) : undefined;
 ---
 
 <figure>

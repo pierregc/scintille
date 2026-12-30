@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import brazil from '../../../fixtures/regions/BR.json';
 import iceland from '../../../fixtures/regions/IS.json';
 import fixture from '../../../fixtures/regions/index.json';
-import type { RegionDay, RegionDetail, RegionIndex, Source } from '../contract/types';
-import { countryFigures } from './figures';
+import nights from '../../../fixtures/regions/nights.json';
+import type { Country, RegionDay, RegionDetail, RegionIndex, RegionNight, Source } from '../contract/types';
+import { clockOf } from './clock';
+import { countryFigures as figuresOf } from './figures';
 import { countryBySlug } from './list';
 
 const HOUR = 3_600_000;
@@ -11,6 +13,8 @@ const DAY = 24 * HOUR;
 const index = fixture as RegionIndex;
 const until = Date.parse(index.until);
 const now = until + HOUR / 2;
+const countryFigures = (of: Country, value: RegionIndex, detail: RegionDetail, time: number, night?: RegionNight & { until: string }) =>
+	figuresOf(of, { index: value, detail, night }, clockOf(of.time_zone), time);
 const country = (slug: string) => countryBySlug(slug) ?? expect.fail(slug);
 
 /** The index with satellites that stopped at a given time, or never sent anything. */
@@ -71,6 +75,36 @@ describe('figures of a country', () => {
 		const figures = countryFigures(country('iceland'), index, iceland as RegionDetail, now + DAY);
 		expect(figures.yesterday).toBe(false);
 		expect(figures.stale).toBe(true);
+	});
+
+	it('calls yesterday the day that ended at local midnight', () => {
+		const detail = { ...brazil, days: [{ day: '2026-07-14', flashes: 5, completeness: null }] } as RegionDetail;
+		const yesterday = (time: string) => countryFigures(country('brazil'), index, detail, Date.parse(time)).yesterday;
+		expect(['2026-07-15T02:59:00Z', '2026-07-15T03:00:00Z', '2026-07-16T02:59:00Z', '2026-07-16T03:00:00Z'].map(yesterday)).toEqual([false, true, true, false]);
+	});
+
+	describe('last night', () => {
+		const night = (code: string, change: Partial<RegionNight> = {}) => ({ ...(nights.nights.find((item) => item.code === code) ?? expect.fail(code)), until: nights.until, ...change }) as RegionNight & { until: string };
+		const figures = (value: ReturnType<typeof night>, time = now) => countryFigures(country('iceland'), index, iceland as RegionDetail, time, value).night;
+
+		it('is over, with the cities it touched most', () => {
+			expect(figures(night('BR'))).toMatchObject({ start: Date.parse('2026-07-14T21:00:00Z'), end: Date.parse('2026-07-15T09:00:00Z'), running: false, flashes: 14486, state: 'complete' });
+			expect(figures(night('BR'))?.cities).toHaveLength(5);
+		});
+
+		it('stops at the last hour counted while it runs', () => {
+			expect(figures(night('IN'))).toMatchObject({ running: true, end: until });
+		});
+
+		it('is a minimum when part of its data is missing', () => {
+			expect([1, 0.9, 0.89, 0].map((completeness) => figures(night('IS', { completeness }))?.state)).toEqual(['complete', 'complete', 'partial', 'missing']);
+		});
+
+		it('is left out once another one should have replaced it', () => {
+			const end = Date.parse(night('IS').end);
+			expect(figures(night('IS'), end + 20 * HOUR)).toBeDefined();
+			expect(figures(night('IS'), end + 21 * HOUR)).toBeUndefined();
+		});
 	});
 
 	it('leaves out the storms too old to replay', () => {

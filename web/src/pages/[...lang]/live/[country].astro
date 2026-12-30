@@ -4,6 +4,7 @@ import Amount from '../../../components/country/Amount.astro';
 import Days from '../../../components/country/Days.astro';
 import Frame from '../../../components/country/Frame.astro';
 import Storms from '../../../components/country/Storms.astro';
+import { clockOf } from '../../../countries/clock';
 import { fixtureBucket, readCountry } from '../../../countries/feed';
 import { countryFigures } from '../../../countries/figures';
 import { countryBySlug, countryName, countryPath, globeQuery, LIST_PATH, mainSatellites, neighboursOf } from '../../../countries/list';
@@ -23,20 +24,22 @@ if (!country || !(lang in DICTIONARIES) || Astro.params.lang === DEFAULT_LANG) r
 const path = countryPath(country);
 if (!Astro.url.pathname.endsWith('/')) return Astro.redirect(localePath(lang, path), 301);
 
+const clock = clockOf(country.time_zone);
 // The fixtures of a Preview and of development keep their own date.
 const fixtures = import.meta.env.DEV || BUILD.pr !== null;
 const figures = await readCountry(BUILD.pr === null ? env.LIVE : fixtureBucket(env.ASSETS), country)
-	.then(({ index, detail }) => countryFigures(country, index, detail, fixtures ? Date.parse(index.published_at) : Date.now()))
+	.then((files) => countryFigures(country, files, clock, fixtures ? Date.parse(files.index.published_at) : Date.now()))
 	.catch((error: unknown) => console.error('country page:', error));
 if (!figures) Astro.response.status = 503;
 
 const t = DICTIONARIES[lang].country;
-const w = words(lang);
+const w = words(lang, clock);
 const name = countryName(country, lang);
-const heading = fill(t.title, { country: name });
-const [label] = fill(t.title, { country: '\n' }).split('\n');
+const [label] = fill(t.heading, { country: '\n' }).split('\n');
 const neighbours = neighboursOf(country, lang);
 const seen = (family: string) => country.satellites.some(({ source, counted }) => counted > 0 && source.startsWith(family));
+const night = figures?.night;
+const calm = night?.flashes === 0 && night.state === 'complete';
 const month = figures?.periods.at(-1);
 const dayBefore = (figures?.until ?? 0) - 86_400_000;
 const lastSeen = figures?.quiet ? figures.days.findLast(({ flashes }) => flashes > 0) : undefined;
@@ -46,7 +49,7 @@ const sameStorms = figures && figures.latest.length === figures.biggest.length &
 <BaseLayout
 	{lang}
 	translated={path}
-	title={`${heading} · Scintille`}
+	title={`${fill(t.title, { country: name })} · Scintille`}
 	description={fill(t.description, { country: name })}
 	jsonLd={[
 		breadcrumbs([
@@ -65,6 +68,22 @@ const sameStorms = figures && figures.latest.length === figures.biggest.length &
 		</a>
 
 		{!figures && <p class="notice">{t.unavailable}</p>}
+		{night && (
+			<section>
+				<h2>{night.running ? t.night.now : t.night.last}</h2>
+				{calm ? <p class="notice">{w.night(t.night.calm, night)}</p> : (
+					<dl>
+						<div><dt>{DICTIONARIES[lang].page.flashes} <small>{w.night(t.night.span, night)}</small></dt><dd><Amount count={night} {t} {w} /></dd></div>
+					</dl>
+				)}
+				{night.cities.length > 0 && (
+					<Fragment>
+						<h3 class="cap">{t.night.cities}</h3>
+						<dl class="cities">{night.cities.map((city) => <div><dt>{city.name}</dt><dd>{w.number(city.flashes)}</dd></div>)}</dl>
+					</Fragment>
+				)}
+			</section>
+		)}
 		{figures && (
 			<section>
 				<h2>{DICTIONARIES[lang].page.flashes}</h2>
@@ -72,12 +91,12 @@ const sameStorms = figures && figures.latest.length === figures.biggest.length &
 				{figures.silent.map(({ source, since }) => (
 					<p class="notice">{since === null ? fill(t.silentLong, { satellites: w.satellites([source]) }) : w.at(t.silent, since, { satellites: w.satellites([source]) })}</p>
 				))}
-				{figures.quiet && <p class="notice">{w.at(t.quiet, figures.until)} {lastSeen && fill(t.lastSeen, { date: w.day(lastSeen.start) })}</p>}
+				{figures.quiet && <p class="notice">{w.at(t.quiet, figures.until)} {lastSeen && fill(t.lastSeen, { date: w.day(lastSeen.date) })}</p>}
 				<dl>
 					<div><dt>{t.lastHour} <small>{w.hour(figures.until)}</small></dt><dd><Amount count={figures.lastHour} {t} {w} /></dd></div>
-					<div><dt>{t.lastDay} <small>{w.at(t.since, dayBefore, { date: w.day(dayBefore) })}</small></dt><dd><Amount count={figures.lastDay} {t} {w} /></dd></div>
+					<div><dt>{t.lastDay} <small>{w.at(t.since, dayBefore, { date: w.dayAt(dayBefore) })}</small></dt><dd><Amount count={figures.lastDay} {t} {w} /></dd></div>
 					{figures.days.slice(-1).map((day) => (
-						<div><dt>{figures.yesterday ? t.yesterday : t.fullDay} <small>{w.day(day.start)}</small></dt><dd><Amount count={day} {t} {w} /></dd></div>
+						<div><dt>{figures.yesterday ? t.yesterday : t.fullDay} <small>{w.day(day.date)}</small></dt><dd><Amount count={day} {t} {w} /></dd></div>
 					))}
 					{figures.periods.map((period) => (
 						<div><dt>{fill(t.days, { n: period.days })} <small>{w.range(period)}</small></dt><dd><Amount count={period} {t} {w} /></dd></div>
@@ -117,7 +136,7 @@ const sameStorms = figures && figures.latest.length === figures.biggest.length &
 		<footer>
 			{seen('glm') && <p>{t.credits.glm}</p>}
 			{seen('mtg') && <p>{fill(t.credits.mtg, { year: new Date(figures?.until ?? Date.now()).getUTCFullYear() })}</p>}
-			{figures && figures.latest.length + figures.biggest.length > 0 && (
+			{figures && figures.latest.length + figures.biggest.length + (night?.cities.length ?? 0) > 0 && (
 				<p>{t.credits.places} <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
 			)}
 		</footer>
@@ -188,6 +207,18 @@ const sameStorms = figures && figures.latest.length === figures.biggest.length &
 		font: 200 26px/1.1 var(--mono);
 		font-variant-numeric: tabular-nums;
 		text-align: right;
+	}
+	h3 {
+		margin: 28px 0 14px;
+	}
+	.cities {
+		row-gap: 8px;
+	}
+	.cities dt {
+		color: var(--ink);
+	}
+	.cities dd {
+		font-size: 17px;
 	}
 	.until {
 		margin-top: 22px;

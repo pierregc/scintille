@@ -20,6 +20,7 @@ const others = LANGS.filter((other) => other !== lang);
 		<nav class="places">{others.map((other) => <a class="cap" href={localePath(other, path)} hreflang={other} lang={other}>{DICTIONARIES[other].name}</a>)}</nav>
 	</header>
 	<main><slot /></main>
+	<a class="cap privacy" href="/privacy/" hreflang="en">{DICTIONARIES[lang].country.privacy}</a>
 </div>
 
 <style>
@@ -53,6 +54,14 @@ const others = LANGS.filter((other) => other !== lang);
 	}
 	main {
 		margin-top: clamp(48px, 9vw, 88px);
+	}
+	.privacy {
+		display: inline-block;
+		padding: 12px 0;
+		margin-top: 28px;
+	}
+	.privacy:hover {
+		color: var(--ink);
 	}
 </style>
 

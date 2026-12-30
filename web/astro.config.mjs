@@ -3,7 +3,7 @@ import { defineConfig } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 import sitemap from '@astrojs/sitemap';
 import { buildInfo } from './scripts/build-info.mjs';
-import { COUNTRY_PATHS, countryRoute } from './scripts/countries.mjs';
+import { COUNTRY_PATHS } from './scripts/countries.mjs';
 import { DEFAULT_LANG, LANGS } from './scripts/languages.mjs';
 import { pageDates } from './scripts/page-dates.mjs';
 import { places } from './scripts/places.mjs';
@@ -29,7 +29,8 @@ export default defineConfig({
 			serialize: (item) => ({
 				...item,
 				links: item.links?.concat(item.links.filter((link) => link.lang === DEFAULT_LANG).map((link) => ({ ...link, lang: 'x-default' }))),
-				lastmod: dates[item.url.slice(SITE.length)] ?? dates[countryRoute(item.url.slice(SITE.length))],
+				// None for a country page: its figures change every hour, not with a deploy.
+				lastmod: dates[item.url.slice(SITE.length)],
 			}),
 		}),
 	],
