@@ -9,7 +9,13 @@ from dagster import (
 )
 
 from .alerts import alert_on_failure
-from .automation import daily_gold, daily_gold_schedule, silver_changed
+from .automation import (
+    daily_gold,
+    daily_gold_schedule,
+    flash_grid,
+    flash_grid_gaps,
+    silver_changed,
+)
 from .backfill import silver_flashes_backfill
 from .checks import DAILY, HOURLY, SILVER
 from .cyclones import cyclones_feed, cyclones_schedule, hourly_cyclones
@@ -74,6 +80,7 @@ defs = Definitions(
     asset_checks=[*HOURLY, *DAILY, *DAILY_MAINTENANCE, *WEEKLY_MAINTENANCE],
     jobs=[
         daily_gold,
+        flash_grid,
         hourly_checks,
         daily_checks,
         weekly_maintenance,
@@ -112,6 +119,6 @@ defs = Definitions(
             default_status=RUNNING,
         ),
     ],
-    sensors=[silver_changed, alert_on_failure, ops_status],
+    sensors=[silver_changed, flash_grid_gaps, alert_on_failure, ops_status],
     resources=resources(),
 )

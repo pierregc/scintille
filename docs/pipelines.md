@@ -24,6 +24,7 @@ default for `postgresql://`, every event write fails on `NOTIFY` and runs never 
 |---|---|---|
 | External asset | `raw/glm_files`, `bronze/ingest_log`, `reference/countries` | Written outside Dagster, declared for lineage |
 | Asset | `gold/flash_stats_hourly` | Flashes per hour, source and 1° cell |
+| Asset | `gold/flash_grid_hourly` | Flashes per hour, source and 0.1° cell, each flash once, kept for good ([below](#local-memory)) |
 | Asset | `gold/source_sla_daily` | Per source and day: files against expected, completeness, latency p50/p95 |
 | Asset | `gold/region_daily` | Flashes per country, source and day (Natural Earth borders) |
 | Asset | `feeds/daily_stats` | Publishes `stats/daily/<day>.json` to R2 from the gold tables |
@@ -52,6 +53,7 @@ default for `postgresql://`, every event write fails on `NOTIFY` and runs never 
 | Asset check | `lake_file_sizes` | Daily, warn: closed day partitions of the last 7 days (ended at least 24 h ago) are one file or average 64 to 512 MB per file; reports file count and average size per table |
 | Asset check | `lake_orphan_inventory` | Weekly (Sunday 03:00 UTC), warn: unreferenced files per table, never deleted ([lakehouse](lakehouse.md#maintenance)) |
 | Sensor | `silver_changed` | Rebuilds the open UTC day at most hourly when `silver.flashes` gets a new snapshot (`daily` has `end_offset=1`) |
+| Sensor | `flash_grid_gaps` | Hourly: requests the closed days `gold/flash_grid_hourly` misses, while silver still has them |
 | Sensor | `alert_on_failure` | Posts each failed run to `SCINTILLE_ALERT_WEBHOOK` when set |
 | Sensor | `ops_status` | Every minute: status for metrics.json and the `pipelines` heartbeat ([operations](operations.md#pipelines)) |
 
@@ -68,6 +70,16 @@ On the pinned versions, DuckDB `INSERT` and `DELETE` work on a partitioned merge
 PyIceberg overwrite per day: a single atomic commit, the same path as silver backfills, and testable
 on the SQLite catalog. `region_daily` downloads Natural Earth admin-0 countries
 once (pinned checksum, cached in `SCINTILLE_CACHE_DIR`, the `cache` volume in compose) and needs DuckDB's `spatial` extension.
+
+### Local memory
+
+`gold/flash_grid_hourly` is what is left of where lightning fell once silver drops a day (21 days): the
+count per UTC hour, source and 0.1° cell, about 11 km. Cell `n` covers `[n / 10, (n + 1) / 10)`
+degrees. A flash another satellite sees better is left out, as in the figures per country. `source`
+stays, so the defect of one satellite can be removed later. On five days of December 2026: 120,000 to
+170,000 rows and 0.3 to 0.4 MB a day, about 0.13 GB a year.
+
+A gold run on a day silver no longer has fails instead of emptying it.
 
 ## Storm cells
 
