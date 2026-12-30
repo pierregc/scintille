@@ -36,8 +36,7 @@ const de: Dictionary = {
 		tryAgain: 'Erneut versuchen',
 		time: 'Uhrzeit',
 		live: 'Live',
-		rateHelp:
-			'Erste Zahl: die auf dem Globus gezeigten Blitze, jeder nur einmal gezählt. Empfangen: einschließlich der von zwei Satelliten doppelt gesehenen, Mittel über 10 min.',
+		rateHelp: 'Auf dem ganzen Globus gezeigte Blitze, jeder nur einmal gezählt, Mittel über 10 s.',
 		backToLive: 'Live ansehen',
 		sources: 'Quellen',
 		follow: 'Folgen',
@@ -133,7 +132,6 @@ const de: Dictionary = {
 		relaySilent: 'Hyperwellen-Relais stumm · in Bereitschaft',
 		day: 'Tage',
 		rate: '{shown} Blitze/s',
-		rateReceived: '{shown} Blitze/s · {received} empfangen',
 		windCredit: 'Wind: Vorhersage des GFS-Modells, NOAA NCEP',
 		noAfterglow: 'Kein Nachleuchten',
 		stormAfterglow: 'Nah an einem Gewitter erscheint jeder Blitz einzeln',

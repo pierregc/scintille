@@ -36,8 +36,7 @@ const fr: Dictionary = {
 		tryAgain: 'Réessayer',
 		time: 'Heure',
 		live: 'En direct',
-		rateHelp:
-			'Premier chiffre\u00a0: les éclairs montrés sur le globe, comptés une seule fois. Reçus\u00a0: avec les doublons vus par deux satellites, moyenne sur 10 min.',
+		rateHelp: 'Éclairs montrés sur tout le globe, comptés une seule fois, moyenne sur 10 s.',
 		backToLive: 'Au direct',
 		sources: 'Sources',
 		follow: 'Suivre',
@@ -133,7 +132,6 @@ const fr: Dictionary = {
 		relaySilent: 'Relais hyperonde muet · en attente',
 		day: 'j',
 		rate: '{shown} éclairs/s',
-		rateReceived: '{shown} éclairs/s · {received} reçus',
 		windCredit: 'Vent\u00a0: prévision du modèle GFS, NOAA NCEP',
 		noAfterglow: 'Sans rémanence',
 		stormAfterglow: 'Près d’un orage, chaque éclair est montré seul',

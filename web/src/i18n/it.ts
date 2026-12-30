@@ -36,8 +36,7 @@ const it: Dictionary = {
 		tryAgain: 'Riprova',
 		time: 'Ora',
 		live: 'Diretta',
-		rateHelp:
-			'Primo numero: i fulmini mostrati sul globo, contati una sola volta. Ricevuti: con i doppioni visti da due satelliti, media su 10 min.',
+		rateHelp: 'Fulmini mostrati su tutto il globo, contati una sola volta, media su 10 s.',
 		backToLive: 'Alla diretta',
 		sources: 'Fonti',
 		follow: 'Segui',
@@ -133,7 +132,6 @@ const it: Dictionary = {
 		relaySilent: 'Relè iperonda muto · in attesa',
 		day: 'giorni',
 		rate: '{shown} fulmini/s',
-		rateReceived: '{shown} fulmini/s · {received} ricevuti',
 		windCredit: 'Vento: previsione del modello GFS, NOAA NCEP',
 		noAfterglow: 'Senza persistenza',
 		stormAfterglow: 'Vicino a un temporale ogni fulmine è mostrato da solo',
