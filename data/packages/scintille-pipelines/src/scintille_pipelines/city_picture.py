@@ -43,6 +43,7 @@ class Words:
     flashes: str
     one: str
     within: str
+    one_within: str
     span: str
     once: str
     dots: str
@@ -60,6 +61,7 @@ WORDS = {
         "lightning flashes",
         "lightning flash",
         "seen by satellite within 25 km",
+        "seen by satellite within 25 km",
         "First at {first}, last at {last}",
         "At {first}",
         "One dot for {n} flashes",
@@ -75,6 +77,7 @@ WORDS = {
         "rayos",
         "rayo",
         "vistos por satélite a menos de 25 km",
+        "visto por satélite a menos de 25 km",
         "El primero a las {first}, el último a las {last}",
         "A las {first}",
         "Un punto por cada {n} rayos",
@@ -90,6 +93,7 @@ WORDS = {
         "raios",
         "raio",
         "vistos por satélite a menos de 25 km",
+        "visto por satélite a menos de 25 km",
         "O primeiro às {first}, o último às {last}",
         "Às {first}",
         "Um ponto a cada {n} raios",
@@ -237,11 +241,12 @@ def night_picture(city: City, night: CityPeriod, flashes: CityMap) -> bytes:
         first=clock(night.first), last=clock(night.last)
     )
     when = dates(night, zone, words)
+    within = words.one_within if single else words.within
     canvas.text(92, city.name, canvas.fitted(city.name, "sans-200", 62), INK)
     canvas.text(132, when, canvas.fitted(when, "sans-300", 23), SOFT)
     canvas.text(330, count, canvas.fitted(count, "sans-200", 176), INK)
     canvas.text(382, words.one if single else words.flashes, font("sans-200", 40), INK)
-    canvas.text(424, words.within, canvas.fitted(words.within, "sans-300", 23), SOFT)
+    canvas.text(424, within, canvas.fitted(within, "sans-300", 23), SOFT)
     canvas.text(456, span, canvas.fitted(span, "sans-300", 23), SOFT)
     canvas.text(530, "scintille.app", font("mono-300", 26), INK)
     credits = [
