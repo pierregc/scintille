@@ -1,11 +1,11 @@
 // Checks every built page has a unique title, description and canonical URL, that its JSON-LD
 // parses, that no placeholder is left, that the versions of a page in each language answer each
-// other and hold no English text, that the list of countries links to every one and the sitemap
-// has them all in every language, without a date, and that robots.txt, llms.txt and the sitemap are built.
+// other and hold no English text, that the list of countries links to every one, a country to its cities, and the sitemap
+// has them all, a country in every language and a city in its own, without a date, and that robots.txt, llms.txt and the sitemap are built.
 import { access, readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import process from 'node:process';
-import { COUNTRIES, COUNTRY_PATHS } from './countries.mjs';
+import { CITY_PATHS, COUNTRIES, COUNTRY_PATHS } from './countries.mjs';
 import { countryWorker, PLACES } from './country-worker.mjs';
 import { DEFAULT_LANG, LANGS } from './languages.mjs';
 
@@ -115,6 +115,15 @@ function checkCountries(pages, sitemap) {
 	}
 }
 
+/** A city has one address, linked from its country and listed alone. */
+function checkCities(pages, sitemap) {
+	const listed = new Map([...sitemap.matchAll(/<url>.*?<\/url>/gs)].map(([entry]) => [entry.match(/<loc>(.*?)<\/loc>/)?.[1], hreflangs(entry)]));
+	for (const path of CITY_PATHS) {
+		if (!pages.get(join(path.slice(1), '..', 'index.html'))?.includes(`href="${path}"`)) errors.push(`${join(path, '..')}/: no link to ${path}`);
+		if (listed.get(SITE + path.slice(1))?.length !== 0) errors.push(`sitemap-0.xml: ${path} is missing or has other languages`);
+	}
+}
+
 /** The versions of a page name each other the same way, in its head and in the sitemap, and speak their own language. */
 function checkLanguages(pages, sitemap) {
 	const listed = new Map([...sitemap.matchAll(/<url>.*?<\/url>/gs)].map(([entry]) => [entry.match(/<loc>(.*?)<\/loc>/)?.[1], hreflangs(entry).join()]));
@@ -152,7 +161,7 @@ function checkPlaceholders(name, text) {
 const pages = new Map();
 for (const file of files) pages.set(relative(DIST, file), await readFile(file, 'utf8'));
 const worker = await countryWorker();
-await Promise.all(COUNTRY_PATHS.map(async (path) => {
+await Promise.all([...COUNTRY_PATHS, ...CITY_PATHS].map(async (path) => {
 	const response = await worker.get(path);
 	const html = await response.text();
 	if (response.status === 200) pages.set(join(path.slice(1), 'index.html'), html);
@@ -188,9 +197,10 @@ if (sitemap === null) errors.push('sitemap-0.xml is missing');
 else {
 	checkLanguages(pages, sitemap);
 	checkCountries(pages, sitemap);
+	checkCities(pages, sitemap);
 }
 if (/\/private\//.test(sitemap ?? '') || files.some((file) => relative(DIST, file).startsWith('private'))) errors.push('a private page is in the sitemap or built as a file');
-const undated = new Set(COUNTRY_PATHS.map((path) => SITE + path.slice(1)));
+const undated = new Set([...COUNTRY_PATHS, ...CITY_PATHS].map((path) => SITE + path.slice(1)));
 for (const [url, loc] of sitemap?.matchAll(/<url><loc>(.*?)<\/loc>.*?<\/url>/gs) ?? []) {
 	if (/<lastmod>\d{4}-\d{2}-\d{2}/.test(url) === undated.has(loc)) errors.push(`sitemap-0.xml: ${undated.has(loc) ? 'a' : 'no'} lastmod in ${url}`);
 }

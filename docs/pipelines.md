@@ -234,6 +234,9 @@ and position; 139 places have none and are left out of [city counts](#lightning-
 Rebuild with `uv run python -m scintille_pipelines.geodata.build` from `data/`. With `--countries` it
 only rebuilds `territories.geojson.gz` and `countries.json`, the list of countries shared with the
 site; do it after a change of `SATELLITES` in the ownership mask. Slugs already published are kept.
+With `--cities` it only rebuilds `city_maps.json`, the still maps of the [city pages](adr/0046-city-pages.md)
+(coast, rivers, borders from Natural Earth 10m, towns from `places.tsv.gz`); do it after a change of
+`cities.json`.
 
 ## Resources
 

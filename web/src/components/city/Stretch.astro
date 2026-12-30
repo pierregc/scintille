@@ -1,0 +1,51 @@
+---
+import { hourColors, type Stretch } from '../../cities/figures';
+import type { CityWords } from '../../cities/words';
+import type { City, CityMap } from '../../contract/types';
+import type { Dictionary } from '../../i18n';
+import Bars from '../country/Bars.astro';
+import FlashMap from './FlashMap.astro';
+
+interface Props {
+	stretch: Stretch;
+	/** The flashes of the stretch, when there are some to show. */
+	map?: CityMap;
+	city: City;
+	t: Dictionary['city'];
+	w: CityWords;
+	label: string;
+}
+const { stretch, map, city, t, w, label } = Astro.props;
+
+const HOUR = 3_600_000;
+const color = map && hourColors(map);
+const bars = stretch.hours.map((flashes, hour) => {
+	const start = stretch.start + hour * HOUR;
+	return { value: flashes, color: color?.(hour), text: `${w.time(start)}–${w.time(start + HOUR)} · ${w.number(flashes)}` };
+});
+const middle = (stretch.start + stretch.close) / 2;
+---
+
+<div class="stretch">
+	{map && <FlashMap {city} {map} {t} {label} />}
+	<div>
+		<Bars
+			{bars}
+			slots={Math.round((stretch.close - stretch.start) / HOUR)}
+			height={220}
+			caption={t.perHour}
+			most={w.most(stretch)}
+			{label}
+			axis={[stretch.start, middle, stretch.close].map(w.time)}
+		/>
+		<slot />
+	</div>
+</div>
+
+<style>
+	.stretch {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+		gap: 36px 40px;
+	}
+</style>

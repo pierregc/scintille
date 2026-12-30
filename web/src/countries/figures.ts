@@ -4,7 +4,7 @@ import type { CountryFiles } from './feed';
 import { mainSatellites } from './list';
 
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
+export const DAY = 24 * HOUR;
 /** The index is written every hour, half an hour after the hour it counts. */
 export const STALE_MS = 3 * HOUR;
 /** A satellite sees a flash somewhere every few seconds; MTG LI sends a file every 10 minutes. */
@@ -12,9 +12,9 @@ export const SILENT_MS = 10 * 60_000;
 /** Below this share of the expected files, a day's count is a minimum. */
 export const COMPLETE = 0.9;
 /** A night gives way to the next at midnight, 18 hours after its end. */
-const NIGHT_MS = 18 * HOUR + STALE_MS;
+export const NIGHT_MS = 18 * HOUR + STALE_MS;
 /** How long a storm can be replayed. */
-const REPLAY_MS = 60 * DAY;
+export const REPLAY_MS = 60 * DAY;
 
 /** `partial`: some data is missing, the count is a minimum; `missing`: there was none to count. */
 export type State = 'complete' | 'partial' | 'missing';
@@ -69,7 +69,7 @@ export interface Figures {
 	biggest: RegionStorm[];
 }
 
-function sum(days: Day[]): Period {
+export function sum(days: Day[]): Period {
 	return {
 		from: days[0].date,
 		to: days[days.length - 1].date,
@@ -79,7 +79,7 @@ function sum(days: Day[]): Period {
 	};
 }
 
-const measured = (share: number): State => (share >= COMPLETE ? 'complete' : share > 0 ? 'partial' : 'missing');
+export const measured = (share: number): State => (share >= COMPLETE ? 'complete' : share > 0 ? 'partial' : 'missing');
 
 function lastNight({ start, end, until, flashes, completeness, cities }: NonNullable<CountryFiles['night']>): Night {
 	const [close, counted] = [Date.parse(end), Date.parse(until)];

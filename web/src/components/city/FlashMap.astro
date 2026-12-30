@@ -1,0 +1,130 @@
+---
+import { hourColors } from '../../cities/figures';
+import { stillMap } from '../../cities/list';
+import type { City, CityMap } from '../../contract/types';
+import type { Dictionary } from '../../i18n';
+import { fill } from '../../i18n/text';
+
+interface Props {
+	city: City;
+	map: CityMap;
+	t: Dictionary['city'];
+	/** What the map covers, for those who do not see it. */
+	label: string;
+}
+const { city, map, t, label } = Astro.props;
+
+/** Half of the square shown, in hundreds of metres. */
+const HALF = 520;
+const ground = stillMap(city);
+const line = (points: number[]) => points.map((value, i) => (i % 2 ? `${-value}` : `${i ? 'L' : 'M'}${value} `)).join('');
+const lines = (paths: number[][]) => paths.map(line).join('');
+const area = (rings: number[][]) => rings.map((ring) => `${line(ring)}Z`).join('');
+
+/** The dots of each hour as one path of points. */
+const color = hourColors(map);
+const hours = new Map<number, string>();
+map.minute.forEach((minute, i) => {
+	const hour = Math.floor(minute / 60);
+	hours.set(hour, `${hours.get(hour) ?? ''}M${map.east[i]} ${-map.north[i]}h0`);
+});
+const names = [{ name: city.name, east: 0, north: 0, left: false }, ...ground.towns];
+---
+
+<figure>
+	<svg viewBox={`${-HALF} ${-HALF} ${2 * HALF} ${2 * HALF}`} role="img" aria-label={`${t.map} · ${city.name} · ${label}`}>
+		<path class="land" d={area(ground.land)} />
+		{ground.lakes.length > 0 && <path class="water" d={area(ground.lakes)} />}
+		{ground.rivers.length > 0 && <path class="river" d={lines(ground.rivers)} />}
+		{ground.regions.length > 0 && <path class="region" d={lines(ground.regions)} />}
+		{ground.borders.length > 0 && <path class="border" d={lines(ground.borders)} />}
+		<circle r="250" /><circle r="500" />
+		{[...hours].map(([hour, points]) => <path class="flashes" stroke={color(hour)} d={points} />)}
+		{names.map(({ name, east, north, left }, i) => (
+			<g class:list={[i === 0 ? 'city' : 'town']} transform={`translate(${east} ${-north})`}>
+				<circle class="dot" r={i === 0 ? 9 : 5} />
+				<text class:list={{ left }} x={left ? -14 : 14}>{name}</text>
+			</g>
+		))}
+	</svg>
+	<figcaption>{map.one_in === 1 ? t.dot : fill(t.dots, { n: map.one_in })}</figcaption>
+</figure>
+
+<style>
+	figure {
+		margin: 0;
+		container-type: inline-size;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		background: #080b11;
+	}
+	path,
+	circle {
+		fill: none;
+	}
+	.land {
+		fill: #171a20;
+		fill-rule: evenodd;
+		stroke: rgb(238 242 247 / 0.3);
+		stroke-width: 1.5;
+	}
+	.water {
+		fill: #080b11;
+	}
+	.river {
+		stroke: #2b3646;
+		stroke-width: 2.5;
+	}
+	.region {
+		stroke: rgb(238 242 247 / 0.13);
+		stroke-width: 1.5;
+	}
+	.border {
+		stroke: rgb(238 242 247 / 0.4);
+		stroke-width: 2;
+		stroke-dasharray: 10 6;
+	}
+	circle {
+		stroke: rgb(238 242 247 / 0.28);
+		stroke-width: 1.5;
+	}
+	.flashes {
+		stroke-width: 10;
+		stroke-linecap: round;
+		opacity: 0.85;
+	}
+	.dot {
+		fill: var(--ink);
+		stroke: #080b11;
+		stroke-width: 3;
+	}
+	text {
+		fill: rgb(238 242 247 / 0.9);
+		stroke: #0c0f15;
+		stroke-width: 9;
+		stroke-linejoin: round;
+		paint-order: stroke;
+		dominant-baseline: central;
+		font: 300 30px/1 var(--sans);
+	}
+	.left {
+		text-anchor: end;
+	}
+	.city text {
+		fill: #fff;
+		font-size: 36px;
+	}
+	figcaption {
+		margin-top: 10px;
+		color: var(--dim);
+		font-size: 13px;
+	}
+	@container (max-width: 380px) {
+		text,
+		.city text {
+			font-size: 36px;
+		}
+	}
+</style>

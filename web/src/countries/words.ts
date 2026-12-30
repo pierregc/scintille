@@ -33,6 +33,7 @@ function build(lang: string) {
 		/** A text with an instant in it, `{time}`, `{zone}` and `{date}`. */
 		at: (template: string, ms: number, values: Record<string, string> = {}) =>
 			fill(template, { time: hour(clock, ms), zone: clock.zone(ms), date: fullDay.format(clock.shown(ms)), ...values }),
+		time: (ms: number) => hour(clock, ms),
 		dayAt: (ms: number) => day.format(clock.shown(ms)),
 		hour: (end: number) => `${hour(clock, end - HOUR)}–${hour(clock, end)} ${clock.zone(end)}`,
 		/** A text about a night, `{from}`, `{to}`, `{zone}` and `{dates}`. */
