@@ -6,6 +6,7 @@ import { FlashKind } from './kind';
 import { intensityGlsl } from './intensity';
 import { playbackGlsl } from './playback';
 import { flashProfileGlsl, glslFloat as f, PROFILE } from './profile';
+import { lightAlphaGlsl } from './lightning.glsl';
 import { overlapToneGlsl, ribbonGlsl } from './ribbon';
 import { SKELETON } from './skeleton';
 import { VEIL, veilGlsl } from './veil';
@@ -248,5 +249,6 @@ void main() {
 		bool screen = linearToOutputTexel(vec4(0.25)).r > 0.4;
 		gl_FragColor.rgb *= fade * (screen ? mix(vec3(vShare.y), vec3(vShare.x), overlapTone(value)) : vec3(vShare.y));
 	}
+	${lightAlphaGlsl}
 }
 `;

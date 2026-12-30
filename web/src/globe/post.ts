@@ -10,12 +10,12 @@ import {
 	Vector2,
 	WebGLRenderTarget,
 	type WebGLRenderer,
-	ZeroFactor,
 } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { lightAlphaGlsl } from './lightning/lightning.glsl';
 
 /** Objects on this layer glow; everything else is drawn as usual. */
 export const BLOOM_LAYER = 1;
@@ -25,7 +25,7 @@ export const BLOOM = { strength: 0.9, radius: 0.55, nearRadius: 0.4, threshold: 
 
 export interface PostProcessing {
 	render(): void;
-	/** Leaves the canvas alpha as the scene wrote it, so what lies under the canvas shows through. */
+	/** Adds only the alpha of the bloom to what the scene wrote, so what lies under the canvas shows through. */
 	keepAlpha: boolean;
 	/** Bloom strength and radius, BLOOM.strength and BLOOM.radius by default. */
 	setBloom(strength: number, radius?: number): void;
@@ -35,7 +35,7 @@ export interface PostProcessing {
 
 /** Adds the bloom over what is already on screen, converted to the screen's colour space. */
 const addBloom = {
-	uniforms: { bloomTexture: { value: null } },
+	uniforms: { bloomTexture: { value: null }, keepAlpha: { value: false } },
 	vertexShader: /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -45,10 +45,12 @@ void main() {
 `,
 	fragmentShader: /* glsl */ `
 uniform sampler2D bloomTexture;
+uniform bool keepAlpha;
 varying vec2 vUv;
 void main() {
 	gl_FragColor = vec4(texture2D(bloomTexture, vUv).rgb, 1.0);
 	#include <colorspace_fragment>
+	if (keepAlpha) ${lightAlphaGlsl}
 }
 `,
 };
@@ -93,11 +95,10 @@ export function createPostProcessing(
 	const material = quad.material as ShaderMaterial;
 	return {
 		get keepAlpha() {
-			return material.blendSrcAlpha === ZeroFactor;
+			return material.uniforms.keepAlpha.value;
 		},
 		set keepAlpha(keep: boolean) {
-			material.blendSrcAlpha = keep ? ZeroFactor : null;
-			material.blendDstAlpha = keep ? OneFactor : null;
+			material.uniforms.keepAlpha.value = keep;
 		},
 		render() {
 			const background = scene.background;

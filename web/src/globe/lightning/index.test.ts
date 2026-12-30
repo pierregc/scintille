@@ -7,6 +7,7 @@ import { NO_DELAY } from '../live/delay';
 import { DENSITY, flashLot, heroShare } from './density';
 import { CHANNEL, flashSeed } from './channel';
 import { aliveCount, aliveLoad, budgetStart, createLightning, LIGHT_WINDOW, lightWindow, sampleCount } from './index';
+import { lightAlphaGlsl } from './lightning.glsl';
 import { FlashPlayback } from './playback';
 import { flickerLength, PROFILE } from './profile';
 import { MAX_SEGMENTS } from './skeleton';
@@ -122,13 +123,15 @@ describe('over the map', () => {
 		lightning.dispose();
 	});
 
-	it('leaves the canvas alpha alone in every blend mode', () => {
+	it('gives its light the alpha a screen needs to show it over the map', () => {
 		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
 		const meshes = [lightning.mesh, ...lightning.mesh.children] as Mesh<InstancedBufferGeometry, ShaderMaterial>[];
 		expect(meshes).toHaveLength(4);
 		for (const { material } of meshes) {
 			expect(material.premultipliedAlpha).toBe(true);
-			expect(material.fragmentShader).toMatch(/gl_FragColor = vec4\(.*, 0\.0\);/);
+			const shader = material.fragmentShader;
+			expect(shader).toContain(lightAlphaGlsl);
+			expect(shader.indexOf(lightAlphaGlsl)).toBeGreaterThan(shader.indexOf('#include <colorspace_fragment>'));
 		}
 		lightning.dispose();
 	});

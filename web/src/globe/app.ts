@@ -468,6 +468,8 @@ export function createGlobeApp(
 			atmosphere.setShown(photo);
 			clouds.setFlatShown(photo);
 			if (post) post.keepAlpha = photo < 1;
+			// Opaque behind the globe too: macOS drops the haze of the limb and the stars where the canvas has no alpha.
+			renderer.setClearAlpha(photo < 1 ? 0 : 1);
 		}
 		if (clock.playing && clock.atPresent()) void replay.live();
 		const now = clock.time();
