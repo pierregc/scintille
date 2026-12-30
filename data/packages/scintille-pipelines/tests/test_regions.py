@@ -3,6 +3,7 @@
 import json
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,6 +13,7 @@ import pyarrow as pa
 import pytest
 from dagster import AssetsDefinition, ExecuteInProcessResult, RunConfig, materialize
 from obstore.store import MemoryStore, ObjectStore
+from PIL import Image
 from pyiceberg.catalog import Catalog
 from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.io import FileIO
@@ -31,6 +33,7 @@ from scintille_contract.models import (
     CityList,
     CityPeak,
     CityPeriod,
+    CityPicture,
     CityStorm,
     NightCity,
     RegionDetail,
@@ -122,7 +125,8 @@ class Pipeline:
         self.ids = 0
         migrate(self.lake.catalog())
         BUCKET[:] = [MemoryStore()]
-        monkeypatch.setattr(region_feed, "ObjectCatalogStore", CountedStore)
+        for module in (region_feed, city_feed):
+            monkeypatch.setattr(module, "ObjectCatalogStore", CountedStore)
 
     def add(self, *flashes: Flash) -> None:
         rows = [
@@ -656,6 +660,43 @@ def test_a_silent_satellite_makes_a_city_count_a_minimum(pipeline: Pipeline) -> 
     assert details["durban"].night.completeness == 1.0
 
 
+def test_a_night_with_lightning_gets_one_picture(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pipeline.add(
+        *signs_of_life(D0 - DAY, 48),
+        *(("glm-east", D0 + 2 * HOUR + m * MINUTE, GUAYAQUIL) for m in range(4)),
+    )
+    # 05:00 in Guayaquil: the night is not over.
+    assert city_details(pipeline, D0 + 10 * HOUR + 31 * MINUTE)["guayaquil"].picture is None
+    drawn = city_details(pipeline, NOW)
+    assert drawn["guayaquil"].picture == CityPicture(
+        path="cities/guayaquil.png", start=D0 - HOUR, flashes=4
+    )
+    assert [path for path in WRITES if path.endswith(".png")] == ["cities/guayaquil.png"]
+    with Image.open(BytesIO(pipeline.read("cities/guayaquil.png"))) as image:
+        assert (image.format, image.size) == ("PNG", (1200, 630))
+    assert [slug for slug, detail in drawn.items() if detail.picture] == ["guayaquil"]
+
+    def broken(*_: object) -> bytes:
+        raise OSError("no font")
+
+    # An hour later the same night is not drawn again.
+    monkeypatch.setattr(city_feed, "night_picture", broken)
+    assert city_details(pipeline, NOW + HOUR)["guayaquil"].picture == drawn["guayaquil"].picture
+    # Another count is, and the file goes out without its picture when it cannot be drawn.
+    pipeline.add(("glm-east", D0 + 9 * HOUR, GUAYAQUIL))
+    monkeypatch.setattr(city_feed, "published_picture", lambda *_: None)
+    assert city_details(pipeline, NOW + 2 * HOUR)["guayaquil"].picture is None
+
+
+def test_a_night_with_missing_data_has_no_picture(pipeline: Pipeline) -> None:
+    down = [("glm-east", h) for h in range(24, 30)]
+    pipeline.add(*signs_of_life(D0 - DAY, 40, *down), ("glm-east", D0 + 7 * HOUR, GUAYAQUIL))
+    detail = city_details(pipeline, NOW)["guayaquil"]
+    assert (detail.night.flashes, detail.picture) == (1, None)
+
+
 def test_a_new_city_gets_the_days_silver_still_has(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -880,6 +921,7 @@ def test_the_busiest_night_fits_in_a_city_file() -> None:
             )
         ]
         * 10,
+        picture=CityPicture(path=f"cities/{'x' * 60}.png", start=start, flashes=99_999),
     )
     assert len(detail.model_dump_json()) < CITY_DETAIL_MAX_BYTES
 

@@ -26,12 +26,16 @@ test('tells a storm of last night in the HTML, with its map, its hours and its r
 	]) assert.match(text, new RegExp(part));
 	assert.match(html, /href="\/es\/\?time=[^"]+Z&(?:amp;|#38;)?view=-2\.196,-79\.886,250,0"/);
 	assert.match(html, /href="\/es\/live\/ecuador\/"/);
+	assert.match(html, /property="og:image" content="https:\/\/data\.scintille\.app\/cities\/guayaquil\.png\?night=\d{4}-\d{2}-\d{2}"/);
+	assert.match(text, /Descargar la imagen Noche del .* en Guayaquil: 443 rayos vistos por el satélite GOES-East .* Fuente: Scintille \(scintille\.app\), datos de NOAA\./);
 	assert.doesNotMatch(html, / style=|hreflang="x-default"/);
 });
 
 test('puts the last lightning in the place of a calm night, or says there was none', async () => {
 	const calm = await page('/pt/live/brazil/sao-paulo/');
 	assert.match(calm.text, /Última noite em São Paulo: nenhum raio visto por satélite a menos de 25 km\. Últimos raios \d+ de \w+ 139 raios vistos/);
+	assert.match(calm.html, /property="og:image" content="https:\/\/scintille\.app\/og-default\.png"/);
+	assert.doesNotMatch(calm.text, /Baixar a imagem/);
 	const never = await page('/pt/live/brazil/fortaleza/');
 	assert.match(never.text, /Nenhum raio a menos de 25 km desde \d+ de \w+\./);
 	assert.doesNotMatch(never.html, /\?time=|<figure/);

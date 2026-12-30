@@ -51,6 +51,30 @@ describe('a storm last night', () => {
 	});
 });
 
+describe('what others can take', () => {
+	it('is a sentence that stands on its own, with its source', () => {
+		const { figures, words } = read('guayaquil');
+		expect(figures.night && words.quote(figures.night)).toBe(
+			'Noche del 28–29 de diciembre de 2026 en Guayaquil: 443 rayos vistos por el satélite GOES-East a menos de 25\u00a0km, el primero a las 20:05, el último a las 03:30. Fuente: Scintille (scintille.app), datos de NOAA.',
+		);
+	});
+
+	it('is nothing while the count can change', () => {
+		for (const change of [night({ completeness: 0.6 }), night({ flashes: 0, first: null, last: null }), { until: files.guayaquil.night.last ?? '' }]) {
+			const { figures, words } = read('guayaquil', change);
+			expect(figures.night && words.quote(figures.night)).toBeUndefined();
+		}
+	});
+
+	it('is the picture of this night, with the same count', () => {
+		const { picture } = files.guayaquil;
+		expect(read('guayaquil').figures.picture).toBe('https://data.scintille.app/cities/guayaquil.png?night=2026-12-28');
+		expect(read('sao-paulo').figures.picture).toBeUndefined();
+		expect(read('guayaquil', { picture: picture && { ...picture, start: '2026-12-27T23:00:00Z' } }).figures.picture).toBeUndefined();
+		expect(read('guayaquil', { picture: picture && { ...picture, flashes: 442 } }).figures.picture).toBeUndefined();
+	});
+});
+
 it('says how far a night still running is counted', () => {
 	const until = Date.parse(files.guayaquil.night.start) + 8 * HOUR;
 	const { figures, words } = read('guayaquil', { until: new Date(until).toISOString() });

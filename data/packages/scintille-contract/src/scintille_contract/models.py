@@ -13,8 +13,8 @@ class BinaryColumn(NamedTuple):
     scale: float
 
 
-SchemaVersion = Literal["2.15.0"]
-SCHEMA_VERSION: Final = "2.15.0"
+SchemaVersion = Literal["2.16.0"]
+SCHEMA_VERSION: Final = "2.16.0"
 """Contract version (SemVer). Any change that breaks existing readers needs a major bump."""
 
 
@@ -1446,6 +1446,19 @@ class CityStorm(BaseModel):
     )
 
 
+class CityPicture(BaseModel):
+    """The picture of a night, 1200 by 630 pixels, ready to share."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    path: str = Field(
+        pattern="^cities/[a-z0-9]+(-[a-z0-9]+)*\\.png$",
+        description="Stable: the picture of a later night replaces it.",
+    )
+    start: UtcTimestamp = Field(description="Start of the night drawn.")
+    flashes: int = Field(ge=1, description="Flashes within 25 km, as written on it.")
+
+
 class CityDetail(BaseModel):
     """cities/<slug>.json: lightning around one city, last night, today and on the days before.
     Rewritten every hour.
@@ -1491,6 +1504,12 @@ class CityDetail(BaseModel):
             "The storms of the last 60 days that passed within 25 km, latest first. Only "
             "storms of level 3 and above are published: an empty list does not mean no "
             "lightning."
+        )
+    )
+    picture: CityPicture | None = Field(
+        description=(
+            "The picture of the night, once it is over, when it had lightning within 25 "
+            "km and no data is missing. Null otherwise."
         )
     )
 

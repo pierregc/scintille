@@ -381,6 +381,10 @@ page and the satellite that counts there ([ADR 0046](adr/0046-city-pages.md)). `
 - **`storms`** are those whose outline came within 25 km in the last 60 days, up to ten, latest first.
   Only storms of level 3 and above that are over, with a public replay. Their `flashes` and `level` are
   of the whole storm, `start`, `end` and `closest` of its passage.
+- **`picture`** is the image of `night`, once it is over, when it had lightning and no data is missing:
+  null the rest of the time. Its address is stable, `Cache-Control: public, max-age=3600`: show it only
+  beside the same `start` and `flashes`, and add the date to the address so that no cache serves an older
+  one.
 
 ```json
 {"start": "2026-12-28T23:00:00Z", "end": "2026-12-29T11:00:00Z", "flashes": 443, "within_50_km": 941,
@@ -619,7 +623,7 @@ server can fetch `http://localhost:8787/live/manifest.json`. To regenerate:
 
 <!-- BEGIN GENERATED REFERENCE -->
 
-Contract version **2.15.0**. This section is generated from the schemas; edit the schemas, then run `uv run scintille-contract generate`.
+Contract version **2.16.0**. This section is generated from the schemas; edit the schemas, then run `uv run scintille-contract generate`.
 
 ### SchemaVersion
 
@@ -627,7 +631,7 @@ Defined in `data/contract/common.schema.json`.
 
 Contract version (SemVer). Any change that breaks existing readers needs a major bump.
 
-Value: `2.15.0`.
+Value: `2.16.0`.
 
 ### UtcTimestamp
 
@@ -1678,6 +1682,18 @@ A published storm that is over and whose outline came within 25 km of the city.
 | `closest` | [UtcTimestamp](#utctimestamp) | yes |  | Middle of the hour when its outline was the closest. |
 | `distance_km` | number | yes | minimum `0` | Shortest distance from its outline to the centre of the city, 0 when it passed over it. |
 
+### CityPicture
+
+Defined in `data/contract/city.schema.json`.
+
+The picture of a night, 1200 by 630 pixels, ready to share.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | pattern `^cities/[a-z0-9]+(-[a-z0-9]+)*\.png$` | Stable: the picture of a later night replaces it. |
+| `start` | [UtcTimestamp](#utctimestamp) | yes |  | Start of the night drawn. |
+| `flashes` | integer | yes | minimum `1` | Flashes within 25 km, as written on it. |
+
 ### CityDetail
 
 Defined in `data/contract/city.schema.json`.
@@ -1697,6 +1713,7 @@ cities/<slug>.json: lightning around one city, last night, today and on the days
 | `days` | array of [CityDay](#cityday) | yes |  | The closed local days, oldest first, up to 30; a day without lightning has a zero. |
 | `map` | [CityMap](#citymap) or null | yes |  | Flashes of the night when it has some within 25 km, else of last_lightning. Null without either. |
 | `storms` | array of [CityStorm](#citystorm) | yes |  | The storms of the last 60 days that passed within 25 km, latest first. Only storms of level 3 and above are published: an empty list does not mean no lightning. |
+| `picture` | [CityPicture](#citypicture) or null | yes |  | The picture of the night, once it is over, when it had lightning within 25 km and no data is missing. Null otherwise. |
 
 ### CityList
 

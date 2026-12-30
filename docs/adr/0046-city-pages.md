@@ -43,6 +43,10 @@ city is lost in the total of its country.
   storms that came within 25 km of them, also for good.
 - **One file per city, every hour**, even when nothing changed: `until` tells the page how fresh its
   figures are. 624 writes a day out of 33,000 free ones.
+- **A picture and a sentence to take away.** The night as an image of 1200 by 630 pixels, and one
+  sentence with its count, its hours and its source, both made to be quoted. The image is drawn by the
+  pipeline, not by the Worker: the free plan gives a page 10 ms of CPU, and the picture takes 200.
+  One stable address per city, replaced by the next night with lightning: nothing piles up.
 
 More cities, or more languages, wait for the results of these: a decision at the end of March 2027.
 

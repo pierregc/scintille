@@ -45,12 +45,22 @@ export interface CityFigures {
 	latest?: Stretch;
 	/** Flashes of the night, or of `latest`. */
 	map?: CityMap;
+	/** Address of the picture of the night, once drawn with the same count. */
+	picture?: string;
 	/** Closed days, oldest first. */
 	days: CityDay[];
 	yesterday?: CityDay;
 	/** Sums over the last days. */
 	periods: CitySum[];
 	storms: Passage[];
+}
+
+const DATA_URL = 'https://data.scintille.app/';
+
+/** The night is in the address, so that a network that keeps pictures asks for the new one. */
+function pictureOf({ night, picture }: CityDetail): string | undefined {
+	if (!picture || picture.start !== night.start || picture.flashes !== night.flashes) return undefined;
+	return `${DATA_URL}${picture.path}?night=${picture.start.slice(0, 10)}`;
 }
 
 const time = (stamp: string | null) => (stamp === null ? null : Date.parse(stamp));
@@ -89,6 +99,7 @@ export function cityFigures(detail: CityDetail, clock: Clock, now: number): City
 		today: clock.shown(Date.parse(detail.today.start)) === today ? stretch(detail.today) : undefined,
 		latest,
 		map: night || latest ? (detail.map ?? undefined) : undefined,
+		picture: night && pictureOf(detail),
 		days,
 		yesterday: days.findLast(({ date }) => date === today - DAY),
 		periods: [7, 30].filter((_, i, all) => days.length > (all[i - 1] ?? 1)).map((length) => {

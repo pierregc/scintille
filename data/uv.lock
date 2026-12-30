@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_machine == 'ARM64' and sys_platform == 'win32'",
@@ -2467,6 +2467,7 @@ dependencies = [
     { name = "dagster-webserver" },
     { name = "duckdb" },
     { name = "obstore" },
+    { name = "pillow" },
     { name = "polars" },
     { name = "psycopg", extra = ["binary"] },
     { name = "scintille-contract" },
@@ -2483,6 +2484,7 @@ requires-dist = [
     { name = "dagster-webserver", specifier = ">=1.13" },
     { name = "duckdb", specifier = ">=1.5" },
     { name = "obstore", specifier = ">=0.11.1" },
+    { name = "pillow", specifier = ">=11" },
     { name = "polars", specifier = ">=2.0.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "scintille-contract", editable = "packages/scintille-contract" },

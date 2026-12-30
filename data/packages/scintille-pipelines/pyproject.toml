@@ -9,6 +9,7 @@ dependencies = [
     "dagster-webserver>=1.13",
     "duckdb>=1.5",
     "obstore>=0.11.1",
+    "pillow>=11",
     "polars>=2.0.0",
     "psycopg[binary]>=3.2",
     "scintille-contract",

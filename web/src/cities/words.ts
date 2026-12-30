@@ -25,6 +25,20 @@ export function cityWords(city: City, clock: Clock) {
 		/** The first sentence of the page. */
 		answer: (night: Stretch) =>
 			fill(night.running ? t.now : t.last, { in: inCity(city), time: w.time(night.end), what: seen(night) }),
+		/** A sentence that stands on its own, to be quoted; none while a night can still change. */
+		quote: (night: Stretch) => {
+			const { flashes, state, running, first, last } = night;
+			if (running || state !== 'complete' || flashes < 2 || first === null || last === null) return undefined;
+			return fill(t.quote, {
+				dates: w.dates(night.start, night.close),
+				in: inCity(city),
+				n: w.number(flashes),
+				satellite: w.satellites([city.source]),
+				first: w.time(first),
+				last: w.time(last),
+				agency: city.source === 'mtg-li' ? 'EUMETSAT' : 'NOAA',
+			});
+		},
 		most: ({ peak }: Stretch) =>
 			peak ? fill(t.most, { n: w.number(peak.flashes), from: w.time(peak.start), to: w.time(peak.start + 30 * 60_000) }) : undefined,
 		passage: ({ start, end }: Passage) => {
