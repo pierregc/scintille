@@ -442,6 +442,7 @@ export function createGlobeApp(
 		camera.updateProjectionMatrix();
 	};
 
+	let closeUp = false;
 	const draw = (time: number) => {
 		if (!renderParams) replay.update();
 		const stormView = (clock.mode === 'replay' && Boolean(replay.state.selected || replay.state.loading)) || focus.selected;
@@ -528,6 +529,8 @@ export function createGlobeApp(
 		windFeed.setTime(now, wallMs);
 		wind.update({ renderer, kmPerPx, wallMs, sun: sunDirection(new Date(now)), steady: reducedMotion.matches, stormView });
 		lightning.stormView = stormView;
+		closeUp = inMapRange(altitudeKm, closeUp);
+		lightning.closeReplay = closeUp && !stormView && clock.mode === 'replay' ? { ...controls.view(), radiusKm: (kmPerPx * viewport.length()) / 2 } : null;
 		lightning.viewKmPerPx = kmPerPx;
 		lightning.veilShown = VEIL.crisp + (1 - VEIL.crisp) * photo;
 		lightning.mapShown = 1 - photo;

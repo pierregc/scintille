@@ -101,6 +101,8 @@ export interface Lightning {
 	setDisplayMinutes(minutes: number): void;
 	/** A storm view shows each flash alone, whatever the afterglow chosen. */
 	stormView: boolean;
+	/** What a replay shows from close, or null: without afterglow its flashes follow the rules of a storm view, sampled on those in view. */
+	closeReplay: ViewArea | null;
 	/** Km per CSS px at the camera height; gates channel builds and, in a storm view, the glow blend (max below `ZOOM.floorKmPerPx`). */
 	viewKmPerPx: number;
 	/** Whether the cloud light shows; without it the glow keeps `ZOOM.glowLevel` near the floor. */
@@ -152,6 +154,9 @@ export function createLightning(
 ): Lightning {
 	let displayMinutes = readDisplayMinutes(storage);
 	let stormView = false;
+	let closeReplay: ViewArea | null = null;
+	/** Whether each flash shows alone, out of a sample when many are lit at once. */
+	const alone = () => stormView || (closeReplay !== null && displayMinutes === 0);
 	const shownMinutes = () => (stormView ? 0 : displayMinutes);
 	const playback = new FlashPlayback();
 	const geometry = new InstancedBufferGeometry();
@@ -353,8 +358,8 @@ export function createLightning(
 	let viewKmPerPx = 0;
 	let blend: 'add' | 'max' | 'screen' = 'add';
 	const applyBlend = () => {
-		const maxShare = stormView ? maxBlendShare(viewKmPerPx * scale.value) : 0;
-		const mode = !stormView ? 'add' : maxShare > 0 ? 'max' : 'screen';
+		const maxShare = alone() ? maxBlendShare(viewKmPerPx * scale.value) : 0;
+		const mode = !alone() ? 'add' : maxShare > 0 ? 'max' : 'screen';
 		if (mode !== blend) {
 			blend = mode;
 			blendFlashes(material, mode);
@@ -384,13 +389,14 @@ export function createLightning(
 			lastWall = now;
 			const step = first ? HALO_FADE : Math.min(dt, HALO_FADE);
 			// At replay speed a storm view would show thousands of flashes at once: a seeded sample of them is drawn in full, every flash lights the cloud.
-			target = stormView ? heroTarget(playback.speed) : Infinity;
-			load = stormView ? aliveLoad(ring, utcMs, playback.span(DENSITY.aliveWindow, utcMs), DENSITY.aliveWindow) : 0;
+			const sampling = alone();
+			target = sampling ? heroTarget(playback.speed) : Infinity;
+			load = sampling ? aliveLoad(ring, utcMs, playback.span(DENSITY.aliveWindow, utcMs), DENSITY.aliveWindow, stormView ? null : closeReplay) : 0;
 			// While the alive window holds flashes from before a speed change, and on the frame it leaves them, the load tracks the flashes alive frame by frame: so does the share.
 			const straddling = playback.straddles(DENSITY.aliveWindow, utcMs);
-			share = followShare(share, heroShare(target, load), dt, playback.jumped || straddling || straddled || stormView !== sampled);
+			share = followShare(share, heroShare(target, load), dt, playback.jumped || straddling || straddled || sampling !== sampled);
 			straddled = straddling;
-			sampled = stormView;
+			sampled = sampling;
 			sample.value = share;
 			// The sample is the budget: the cap on the newest flashes binds every flash while all are drawn, and only the points outside the sample otherwise.
 			const from = stormView ? budgetStart(ring, utcMs, STORM_VIEW_FLASHES) : Number.NEGATIVE_INFINITY;
@@ -452,7 +458,15 @@ export function createLightning(
 			assertDisplayMinutes(minutes);
 			displayMinutes = minutes;
 			applyDisplay();
+			applyBlend();
 			writeDisplayMinutes(storage, minutes);
+		},
+		get closeReplay() {
+			return closeReplay;
+		},
+		set closeReplay(area) {
+			closeReplay = area;
+			applyBlend();
 		},
 		get stormView() {
 			return stormView;
@@ -516,15 +530,35 @@ export function aliveCount(ring: FlashRing, now: number, spanMs: number): number
 	return playedBy(ring, now) - playedBy(ring, now - spanMs);
 }
 
+/** Ground around a point, degrees and km. */
+export interface ViewArea {
+	lat: number;
+	lon: number;
+	radiusKm: number;
+}
+
+const KM_PER_DEG = (Math.PI * EARTH_RADIUS_KM) / 180;
+
+/** Whether a point is in `area`, on a flat ground good enough for the few hundred km of a close view. */
+export function inArea(area: ViewArea, lat: number, lon: number): boolean {
+	const y = lat - area.lat;
+	const x = (((lon - area.lon + 540) % 360) - 180) * Math.cos((area.lat * Math.PI) / 180);
+	return Math.hypot(x, y) * KM_PER_DEG <= area.radiusKm;
+}
+
 /**
  * Flashes within their flicker or fade at once, estimated from those played within the `spanMs` of scene
  * time up to `now`, which cover `seconds` of wall clock time: each counts for its flicker and fade over
  * those seconds, so a storm of long flashes keeps more lit than one of short ones at the same rate.
+ * With an `area`, only the flashes inside it count.
  */
-export function aliveLoad(ring: FlashRing, now: number, spanMs: number, seconds: number): number {
+export function aliveLoad(ring: FlashRing, now: number, spanMs: number, seconds: number, area: ViewArea | null = null): number {
 	const to = playedBy(ring, now);
 	let life = 0;
-	for (let i = playedBy(ring, now - spanMs); i < to; i++) life += flickerLength(ring.durationMs[ring.slot(i)]) + CHANNEL.fade;
+	for (let i = playedBy(ring, now - spanMs); i < to; i++) {
+		const s = ring.slot(i);
+		if (!area || inArea(area, ring.lat[s], ring.lon[s])) life += flickerLength(ring.durationMs[s]) + CHANNEL.fade;
+	}
 	return life / seconds;
 }
 
