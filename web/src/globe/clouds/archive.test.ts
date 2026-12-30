@@ -4,7 +4,7 @@ import fixture from '../../../../fixtures/archive/clouds/manifests/2026-07-15.js
 import contractCases from '../../../../fixtures/archive/clouds/contract-cases.json';
 import { CLOUD_ARCHIVE_RULES } from '../../contract/cloud-archive';
 import { ArchiveCloudFeed, parseArchive } from './archive';
-import type { CloudFrame } from './frame';
+import { type CloudFrame, emptyCloudFrame } from './frame';
 import { createClouds } from './index';
 import { CloudPlayback } from './playback';
 import { boundedBody } from './response';
@@ -71,6 +71,41 @@ function setup(hours = [0, 1, 2], now = () => T0) {
 	const feed = new ArchiveCloudFeed({ baseUrl: BASE, tier: '2k', clouds, fetch: fetchFn, load, now });
 	return { clouds, feed, textures, requests, fetchFn, load };
 }
+
+describe('clouds turned off', () => {
+	it('keeps the times and cold tops without pictures, then loads them once turned on', async () => {
+		const x = setup();
+		x.clouds.setVisible(false);
+		const pictures = vi.fn(x.load);
+		const feed = new ArchiveCloudFeed({
+			baseUrl: BASE, tier: '2k', clouds: x.clouds, fetch: x.fetchFn, now: () => T0,
+			load: async (url, time) => (x.clouds.visible ? pictures(url, time) : emptyCloudFrame(time)),
+		});
+		const live = { start: vi.fn(), stop: vi.fn(), settled: true, attribution: null };
+		const playback = new CloudPlayback(x.clouds, live, feed);
+		playback.update('replay', T0);
+		await feed.idle();
+		x.clouds.setTime(T0);
+		expect(pictures).not.toHaveBeenCalled();
+		expect(x.clouds.frameTimes).toEqual([T0, T0 + HOUR, T0 + 2 * HOUR]);
+		expect(x.clouds.coldTopFrames()).not.toBeNull();
+		expect(x.clouds.unlit).toBe(false);
+
+		x.clouds.setVisible(true);
+		playback.update('replay', T0);
+		await feed.idle();
+		x.clouds.setTime(T0);
+		expect(pictures).toHaveBeenCalledTimes(3);
+		expect(x.clouds.mesh.visible).toBe(true);
+
+		x.clouds.setVisible(false);
+		playback.update('replay', T0);
+		x.clouds.setVisible(true);
+		playback.update('replay', T0);
+		await feed.idle();
+		expect(pictures).toHaveBeenCalledTimes(3);
+	});
+});
 
 describe('archive cloud playback', () => {
 	it('calls the global fetch unbound by default', async () => {

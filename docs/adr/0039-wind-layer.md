@@ -1,6 +1,6 @@
 # 0039 · Wind from the clouds service, two looks
 
-- Status: accepted
+- Status: accepted, hidden on the site since 2026-12-30 (`WIND_ENABLED`); the frames are still published
 - Date: 2026-11-21
 
 ## Context

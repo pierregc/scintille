@@ -9,6 +9,7 @@ import ActiveCyclones from './ActiveCyclones.astro';
 import Hints from './Hints.astro';
 import Intro from './Intro.astro';
 import { LIST_PATH } from '../countries/list';
+import { WIND_ENABLED } from '../globe/wind/preference';
 import { DEFAULT_LANG, DICTIONARIES, LANGS, localePath } from '../i18n';
 
 interface Props {
@@ -75,16 +76,20 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 
 	<div class="layers" data-layers hidden>
 		<div class="group" role="group" aria-label={t.layers}>
-			<button class="sw" type="button" aria-pressed="true" data-clouds><span class="cap">{t.clouds}</span><i aria-hidden="true"></i></button>
-			<div class="wind">
-				<span class="cap" id="wind-label">{t.wind}</span>
-				<div class="choice" role="radiogroup" aria-labelledby="wind-label">
-					<button type="button" role="radio" aria-checked="true" data-wind="off">{t.windOff}</button>
-					<button type="button" role="radio" aria-checked="false" tabindex="-1" data-wind="jet">{t.windJet}</button>
-					<button type="button" role="radio" aria-checked="false" tabindex="-1" data-wind="surface">{t.windSurface}</button>
-				</div>
-			</div>
-			<p class="wind-note" data-wind-note hidden>{t.windNote}</p>
+			<button class="sw" type="button" aria-pressed="false" data-clouds><span class="cap">{t.clouds}</span><i aria-hidden="true"></i></button>
+			{WIND_ENABLED && (
+				<Fragment>
+					<div class="wind">
+						<span class="cap" id="wind-label">{t.wind}</span>
+						<div class="choice" role="radiogroup" aria-labelledby="wind-label">
+							<button type="button" role="radio" aria-checked="true" data-wind="off">{t.windOff}</button>
+							<button type="button" role="radio" aria-checked="false" tabindex="-1" data-wind="jet">{t.windJet}</button>
+							<button type="button" role="radio" aria-checked="false" tabindex="-1" data-wind="surface">{t.windSurface}</button>
+						</div>
+					</div>
+					<p class="wind-note" data-wind-note hidden>{t.windNote}</p>
+				</Fragment>
+			)}
 			<button class="sw" type="button" aria-pressed="false" data-sound hidden><span class="cap">{t.sound}</span><i aria-hidden="true"></i></button>
 			<div class="mix" data-mix hidden>
 				<label class="level"><span class="cap">{t.music}</span><input type="range" min="0" max="100" step="1" value="60" data-level="music" /></label>

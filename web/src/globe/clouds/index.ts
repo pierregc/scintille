@@ -59,6 +59,8 @@ export interface Clouds {
 	setFrame(frame: CloudFrame): void;
 	/** Keep only these observation times, disposing every other texture. */
 	retainFrames(times: readonly number[]): void;
+	/** Drops the frames without pictures; false when there is none. */
+	dropEmpty(): boolean;
 	/** Turns the layer on or off and remembers the choice. */
 	setVisible(visible: boolean): void;
 	/** Points the sun at its position for a UTC instant in milliseconds. */
@@ -196,6 +198,19 @@ export function createClouds(
 		return [frames[a].detail ?? null, frames[b].detail ?? null];
 	};
 
+	const retainFrames = (times: readonly number[]) => {
+		const shown = mesh.visible && frames.length > 0 ? shownTime() : Number.NaN;
+		for (let i = frames.length - 1; i >= 0; i--) {
+			if (!times.includes(frames[i].time)) disposeFrame(frames.splice(i, 1)[0]);
+		}
+		position = Number.isFinite(shown) && frames.length > 0 ? framePosition(frames.map((f) => f.time), shown) : target();
+		if (frames.length === 0) {
+			material.uniforms.cloudMap.value = null;
+			material.uniforms.cloudMapNext.value = null;
+		} else show();
+		syncVisibility();
+	};
+
 	return {
 		mesh,
 		opacity,
@@ -231,17 +246,12 @@ export function createClouds(
 			show();
 			syncVisibility();
 		},
-		retainFrames(times) {
-			const shown = mesh.visible && frames.length > 0 ? shownTime() : Number.NaN;
-			for (let i = frames.length - 1; i >= 0; i--) {
-				if (!times.includes(frames[i].time)) disposeFrame(frames.splice(i, 1)[0]);
-			}
-			position = Number.isFinite(shown) && frames.length > 0 ? framePosition(frames.map((f) => f.time), shown) : target();
-			if (frames.length === 0) {
-				material.uniforms.cloudMap.value = null;
-				material.uniforms.cloudMapNext.value = null;
-			} else show();
-			syncVisibility();
+		retainFrames,
+		dropEmpty() {
+			const full = frames.filter((f) => !f.empty);
+			if (full.length === frames.length) return false;
+			retainFrames(full.map((f) => f.time));
+			return true;
 		},
 		setVisible(next) {
 			visible = next;

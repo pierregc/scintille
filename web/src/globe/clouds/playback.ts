@@ -7,7 +7,7 @@ import type { Clouds } from './index';
 export class CloudPlayback {
 	#archiveMode: boolean | undefined;
 	constructor(
-		readonly clouds: Pick<Clouds, 'visible'>,
+		readonly clouds: Pick<Clouds, 'visible' | 'dropEmpty'>,
 		readonly live: Pick<CloudFeed, 'start' | 'stop' | 'settled' | 'attribution'>,
 		readonly archive: Pick<ArchiveCloudFeed, 'setTime' | 'stop' | 'settled' | 'attribution'>,
 	) {}
@@ -23,7 +23,11 @@ export class CloudPlayback {
 			this.archive.stop();
 			this.#archiveMode = archive;
 		}
-		if (!this.clouds.visible) return;
+		// Turned on: the frames held without pictures load again.
+		if (this.clouds.visible && this.clouds.dropEmpty()) {
+			this.live.stop();
+			this.archive.stop();
+		}
 		if (archive) this.archive.setTime(time);
 		else this.live.start();
 	}
