@@ -7,7 +7,7 @@ import { FlashDays } from './archive/days';
 import { atmosphereParameters, createAtmosphere } from './atmosphere';
 import { SceneClock } from './clock';
 import { cloudShellRadius, type Clouds, createClouds } from './clouds';
-import { disposeFrame } from './clouds/frame';
+import { disposeFrame, emptyCloudFrame, loadCloudFrame } from './clouds/frame';
 import { ArchiveCloudFeed } from './clouds/archive';
 import { createColdTops } from './clouds/cold-tops';
 import { createCloudDetail } from './clouds/detail';
@@ -57,6 +57,7 @@ import { budgetPixelRatio } from './viewport';
 import { CONTEXT_ATTRIBUTES } from './webgl';
 import { WindFeed } from './wind/feed';
 import { createWindLayer } from './wind/layer';
+import { WIND_ENABLED } from './wind/preference';
 import { CLOUD_ARCHIVE_RULES } from '../contract/cloud-archive';
 
 function deviceHints(context: WebGL2RenderingContext) {
@@ -246,6 +247,10 @@ export function createGlobeApp(
 		detail: cloudDetail,
 		bakedRelief,
 	});
+	if (renderParams) clouds.setVisible(true);
+	// Off, the frames still give the storms of Asia (ADR 0038): their pictures wait.
+	const loadClouds = async (url: string, time: number, relief: string | null, signal?: AbortSignal) =>
+		clouds.visible ? loadCloudFrame(url, time, undefined, signal, relief) : emptyCloudFrame(time);
 	const cloudInverse = new Matrix4();
 	earth.mesh.add(clouds.mesh);
 	// Frames older than the baked relief keep the volume near the ground (ADR 0028), never on phones.
@@ -283,6 +288,7 @@ export function createGlobeApp(
 		baseUrl: liveBaseUrl(),
 		tier: preset.clouds,
 		relief: bakedRelief,
+		load: loadClouds,
 		onFrame: (frame) => {
 			if (clock.mode !== 'replay' || renderParams) clouds.setFrame(frame);
 			else disposeFrame(frame);
@@ -299,6 +305,7 @@ export function createGlobeApp(
 		tier: preset.clouds,
 		clouds,
 		relief: bakedRelief,
+		load: (url, time, signal, relief) => loadClouds(url, time, relief, signal),
 	});
 	const cloudPlayback = new CloudPlayback(clouds, cloudFeed, cloudArchive);
 	const detachCloudMode = clock.on('mode', () => {
@@ -374,7 +381,7 @@ export function createGlobeApp(
 	if (cyclones) scene.add(cyclones.group);
 	const wind = createWindLayer({ radius: RADIUS, cloudOpacity: clouds.opacity, bakeScale: () => PRESETS[tier].windBake });
 	scene.add(wind.object);
-	const windFeed = new WindFeed({ baseUrl: liveBaseUrl(), layer: wind, now: () => clock.wallTime(), onError: (error) => console.warn('wind:', error) });
+	const windFeed = new WindFeed({ baseUrl: liveBaseUrl(), layer: wind, storage: WIND_ENABLED ? undefined : null, now: () => clock.wallTime(), onError: (error) => console.warn('wind:', error) });
 	const sound = createSound(live.ring, camera, RADIUS);
 	let post: PostProcessing | undefined = preset.postProcessing
 		? createPostProcessing(renderer, scene, camera, [lightning.mesh])

@@ -25,6 +25,7 @@ function setup() {
 		return { texture, time };
 	};
 	const clouds = createClouds(16, { storage: null });
+	clouds.setVisible(true);
 	const archived = new Set<number>();
 	const live = { start: vi.fn(() => clouds.setFrame(frame(WALL - HOUR))), stop: vi.fn(), settled: true, attribution: null };
 	const archive = {
@@ -81,7 +82,7 @@ describe('live, replay, live round trip', () => {
 		x.clouds.setVisible(false);
 		x.draw();
 		const stormUrl = x.url().href;
-		expect(x.clouds.frameTime).toBeNull();
+		expect(x.clouds.mesh.visible).toBe(false);
 		expect(x.track.group.visible).toBe(true);
 		x.clouds.setVisible(true);
 		x.draw();

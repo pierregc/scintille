@@ -1,4 +1,4 @@
-import { NoColorSpace, RedFormat, RepeatWrapping, type Texture, TextureLoader } from 'three';
+import { DataTexture, NoColorSpace, RedFormat, RepeatWrapping, type Texture, TextureLoader } from 'three';
 import type { DetailSource } from './detail';
 import { boundedBody } from './response';
 import { CLOUD_ARCHIVE_RULES } from '../../contract/cloud-archive';
@@ -14,6 +14,14 @@ export interface CloudFrame {
 	coldTops?: string | null;
 	/** Relief light of the same observation, same mapping (ADR 0044), if asked for and published. */
 	relief?: Texture | null;
+	/** Stands in for a frame whose pictures were not downloaded. */
+	empty?: boolean;
+}
+
+/** A frame without its pictures: enough for its time and cold tops while the layer is off. */
+export function emptyCloudFrame(time: number): CloudFrame {
+	const blank = () => new DataTexture(new Uint8Array(1), 1, 1, RedFormat);
+	return { texture: blank(), relief: blank(), time, empty: true };
 }
 
 export function disposeFrame(frame: CloudFrame): void {

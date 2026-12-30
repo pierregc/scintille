@@ -1,6 +1,9 @@
 import type { PreferenceStorage } from '../clouds/preference';
 import type { WindLook } from './types';
 
+/** Whether the site offers the wind; off, a saved look is ignored (ADR 0039). */
+export const WIND_ENABLED: boolean = false;
+
 export const WIND_LOOK_KEY = 'scintille.wind.look';
 
 /** Saved wind look; null (off) unless the viewer picked one. */

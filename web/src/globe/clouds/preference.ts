@@ -11,12 +11,12 @@ export function browserStorage(): PreferenceStorage | null {
 	}
 }
 
-/** Saved cloud visibility; clouds are on unless turned off. */
+/** Saved cloud visibility; clouds are off unless turned on. */
 export function readCloudsVisible(storage: PreferenceStorage | null): boolean {
 	try {
-		return storage?.getItem(CLOUDS_VISIBLE_KEY) !== '0';
+		return storage?.getItem(CLOUDS_VISIBLE_KEY) === '1';
 	} catch {
-		return true;
+		return false;
 	}
 }
 

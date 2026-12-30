@@ -64,6 +64,7 @@ describe('cloud shell', () => {
 describe('createClouds', () => {
 	it('stays hidden until a frame arrives', () => {
 		const clouds = createClouds(16, { storage: memoryStorage() });
+		clouds.setVisible(true);
 		expect(clouds.mesh.visible).toBe(false);
 		expect(clouds.frameTime).toBeNull();
 		clouds.setFrame(frame().frame);
@@ -108,6 +109,7 @@ describe('createClouds', () => {
 
 	it('shares its opacity inputs with other materials', () => {
 		const clouds = createClouds(16, { storage: null });
+		clouds.setVisible(true);
 		const { uniforms: shared, defines } = clouds.opacity;
 		expect(shared.cloudMap).toBe(uniforms(clouds).cloudMap);
 		expect(shared.cloudShown.value).toBe(0);
@@ -182,6 +184,7 @@ describe('createClouds', () => {
 
 	it('fades a new live frame in over scene time instead of popping', () => {
 		const clouds = createClouds(16, { storage: null });
+		clouds.setVisible(true);
 		let live = T0 + 2 * HOUR;
 		clouds.setFrame(frame().frame);
 		clouds.setTime(live);
@@ -212,6 +215,7 @@ describe('createClouds', () => {
 
 	it('hides when the scene time is far from every frame', () => {
 		const clouds = createClouds(16, { storage: null });
+		clouds.setVisible(true);
 		clouds.setFrame(frame().frame);
 		clouds.setTime(T0 + CLOUD_MAX_GAP_MS);
 		expect(clouds.mesh.visible).toBe(true);
@@ -232,14 +236,15 @@ describe('createClouds', () => {
 });
 
 describe('cloud visibility preference', () => {
-	it('defaults to visible and reads a saved choice', () => {
-		expect(readCloudsVisible(null)).toBe(true);
-		expect(readCloudsVisible(memoryStorage())).toBe(true);
+	it('defaults to off and reads a saved choice', () => {
+		expect(readCloudsVisible(null)).toBe(false);
+		expect(readCloudsVisible(memoryStorage())).toBe(false);
+		expect(readCloudsVisible(memoryStorage({ [CLOUDS_VISIBLE_KEY]: '1' }))).toBe(true);
 		expect(readCloudsVisible(memoryStorage({ [CLOUDS_VISIBLE_KEY]: '0' }))).toBe(false);
 	});
 
 	it('survives a storage that throws', () => {
-		expect(readCloudsVisible(throwing)).toBe(true);
+		expect(readCloudsVisible(throwing)).toBe(false);
 		expect(() => writeCloudsVisible(throwing, false)).not.toThrow();
 	});
 });
