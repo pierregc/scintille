@@ -14,7 +14,7 @@ export const DENSITY = {
 	/** Flashes within their flicker at once, by replay speed; between the keys the target follows a power law of the speed. */
 	targets: { 1: Infinity, 60: 30, 600: 15, 3600: 8 } as Record<number, number>,
 	/** The same for a free replay of the whole globe, at any speed above 1: about what 60× shows. */
-	globeTarget: 1500,
+	globeTarget: 800,
 	/** Bands the targets were tuned in, for the same speeds. */
 	band: { 60: [30, 100], 600: [12, 30], 3600: [5, 12] } as Record<number, readonly [number, number]>,
 	/** Wall clock seconds of flashes counted as alive when sizing the sample: about a flicker and its fade. */

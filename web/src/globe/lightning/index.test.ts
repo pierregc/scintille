@@ -335,6 +335,24 @@ describe('freeReplay', () => {
 		lightning.dispose();
 	});
 
+	it('shrinks the sample at once when flashes load after a seek', () => {
+		const { ring, lightning } = setup();
+		vi.spyOn(performance, 'now').mockReturnValue(0);
+		const loaded = new FlashRing(1 << 12);
+		const late = createLightning(loaded, { storage: null, lightMapWidth: 0 });
+		for (const l of [lightning, late]) l.freeReplay = true;
+		late.viewKmPerPx = 0.3;
+		late.setTime(200_000, undefined, 60);
+		expect(late.heroShare).toBe(1);
+		loaded.replace(ring, 0, ring.size);
+		late.setTime(200_000, undefined, 60);
+		lightning.setTime(200_000, undefined, 60);
+		expect(late.heroShare).toBeLessThan(0.5);
+		expect(late.heroShare).toBe(lightning.heroShare);
+		lightning.dispose();
+		late.dispose();
+	});
+
 	it('builds channels on screen only', () => {
 		const { lightning } = setup();
 		lightning.setTime(200_000);

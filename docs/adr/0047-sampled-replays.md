@@ -25,7 +25,7 @@ speed, live too.
 ## Decision
 
 At replay speed without afterglow, only a seeded sample is drawn wherever no lit cloud carries the others:
-about 30, 15 and 8 flashes at once at 60×, 600× and 3600× from close, up to 1,500 over the whole globe.
+about 30, 15 and 8 flashes at once at 60×, 600× and 3600× from close, up to 800 over the whole globe.
 Real time, live and the afterglows draw every flash. Only the flashes that can be lit now reach the GPU.
 
 ## Consequences

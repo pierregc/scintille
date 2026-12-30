@@ -140,8 +140,8 @@ lightning look rework, #398):
   the target on R1, whose flashes last longer). On a quiet storm the share is 1 and every flash is drawn.
 - The applied share follows the wanted one with a 0.5 s time constant (2 s lagged a storm's rate
   by ten minutes at 600×, halving the drawn count between frames), and jumps to it at once on a
-  seek, a speed change or a new storm view. After a speed change during play, it is set to the
-  wanted share on every frame until the last 0.4 s hold only flashes played at the new speed: the
+  seek, a speed change, a new storm view or a load that more than doubles, as when flashes arrive
+  after a seek. After a speed change during play, it is set to the wanted share on every frame until the last 0.4 s hold only flashes played at the new speed: the
   load then tracks the flashes alive frame by frame, while following it over 0.5 s drew up to 4
   times the target for about a second after a speed-up, and a sixth of it after a slow-down.
 - Outside the sample, a flash of a storm view keeps its sprite from afar only, rising from nothing at
@@ -166,7 +166,7 @@ channels for the sample only, and the sound voices it only. The HUD rate stays t
 
 A replay outside a storm view, with the afterglow at 0, is sampled too ([ADR 0047](adr/0047-sampled-replays.md)),
 with the same lots, on the flashes in view only, as it holds the whole world. The target goes from that of a
-storm view near the floor to 1,500 flashes over the whole globe at every speed, about what 60× shows
+storm view near the floor to 800 flashes over the whole globe at every speed, about what 60× shows
 (`replayTarget`, a power law along the farness). Outside the sample nothing is drawn. Below the height where
 the map shows (500 km), glows keep the brightest at each pixel, as in a storm view; above, they add up. With an
 afterglow of 1 or 30 minutes, every flash is drawn.

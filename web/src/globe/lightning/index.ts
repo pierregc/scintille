@@ -412,7 +412,9 @@ export function createLightning(
 			load = sampling ? aliveLoad(ring, utcMs, playback.span(DENSITY.aliveWindow, utcMs), DENSITY.aliveWindow, stormView ? null : view) : 0;
 			// While the alive window holds flashes from before a speed change, and on the frame it leaves them, the load tracks the flashes alive frame by frame: so does the share.
 			const straddling = playback.straddles(DENSITY.aliveWindow, utcMs);
-			share = followShare(share, heroShare(target, load), dt, playback.jumped || straddling || straddled || sampling !== sampled);
+			const wanted = heroShare(target, load);
+			// Flashes loaded after a seek come all at once: the sample shrinks without waiting.
+			share = followShare(share, wanted, dt, playback.jumped || straddling || straddled || sampling !== sampled || wanted < share / 2);
 			straddled = straddling;
 			sampled = sampling;
 			sample.value = share;
