@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseLiveView, parseReplayLocation, replayUrl } from './url';
+import { parseLiveView, parsePast, parseReplayLocation, replayUrl, withoutPast } from './url';
 
 it('round trips a heading and leaves north out of the link', () => {
 	const view = { lat: 28.5, lon: -81.3, altitude: 740, tilt: 60, heading: 97.5 };
@@ -45,6 +45,18 @@ it('keeps a live view in the address until a storm opens', () => {
 	const storm = replayUrl(url, { slug: 'storm-one', speed: 60, paused: false });
 	expect(storm.search).toBe('?debug=1&storm=storm-one&speed=60');
 	expect(replayUrl(storm, null).search).toBe('?debug=1');
+});
+
+it('reads a past moment without a storm, and leaves nothing of it behind', () => {
+	const url = new URL('https://scintille.app/es/?time=2026-12-29T01:05:00Z&view=-2.196,-79.886,400,0&speed=600&paused=1&debug=1');
+	expect(parsePast(url)).toEqual({ time: Date.UTC(2026, 11, 29, 1, 5), speed: 600, paused: true });
+	expect(withoutPast(url).search).toBe('?debug=1');
+	expect(parsePast(new URL('https://scintille.app/?time=2026-12-29T01:05:00Z'))).toMatchObject({ speed: 60, paused: false });
+	for (const search of ['', '?view=1,2,400,0', '?time=yesterday', '?time=2026-02-30T00:00:00Z', '?time=2026-12-29T01:05:00Z&storm=one']) {
+		const other = new URL(`https://scintille.app/${search}`);
+		expect(parsePast(other)).toBeNull();
+		if (!search.startsWith('?time=y') && !search.startsWith('?time=2026-02')) expect(withoutPast(other).href).toBe(other.href);
+	}
 });
 
 describe('URL validation', () => {

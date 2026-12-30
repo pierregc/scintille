@@ -5,6 +5,10 @@
 - Amended 2026-12-25 (#90): `view` without `storm` opens the live globe on that view, as the country
   pages do. Its range fits a screen as wide as tall, a narrower one starts higher. It stays in the
   address until a storm opens.
+- Amended 2026-12-30 (#597): `time` without `storm` plays the flash archive from that instant, over
+  `view`, with `speed` and `paused` as for a storm. City pages open their last night this way. An
+  instant outside the archive (21 days) opens the live globe. The keys stay in the address while the
+  past plays, whatever the visitor seeks, and leave it on the return to live or when a storm opens.
 
 ## Context
 
