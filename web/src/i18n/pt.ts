@@ -149,7 +149,6 @@ const pt: Dictionary = {
 		today: 'Hoje',
 		until: 'até {time}',
 		storms: 'Tempestades que passaram',
-		noStorm: 'Nenhuma tempestade acompanhada sobre a cidade em 60 dias.',
 		storm: '{name} · {n} raios no total · atividade {level} · {distance}',
 		over: 'sobre a cidade',
 		away: 'a {km}\u00a0km',

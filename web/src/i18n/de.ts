@@ -149,7 +149,6 @@ const de: Dictionary = {
 		today: 'Heute',
 		until: 'bis {time}',
 		storms: 'Gewitter über der Stadt',
-		noStorm: 'Kein verfolgtes Gewitter über der Stadt in 60 Tagen.',
 		storm: '{name} · insgesamt {n} Blitze · {level} Aktivität · {distance}',
 		over: 'über der Stadt',
 		away: '{km}\u00a0km entfernt',

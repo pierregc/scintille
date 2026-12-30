@@ -151,7 +151,6 @@ export default {
 		today: 'Today',
 		until: 'until {time}',
 		storms: 'Storms that passed',
-		noStorm: 'No storm followed over the city in 60 days.',
 		storm: '{name} · {n} flashes in all · {level} activity · {distance}',
 		over: 'over the city',
 		away: '{km}\u00a0km away',

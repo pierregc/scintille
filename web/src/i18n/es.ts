@@ -148,7 +148,6 @@ const es: Dictionary = {
 		today: 'Hoy',
 		until: 'hasta las {time}',
 		storms: 'Tormentas que pasaron',
-		noStorm: 'Ninguna tormenta seguida sobre la ciudad en 60 días.',
 		storm: '{name} · {n} rayos en total · actividad {level} · {distance}',
 		over: 'sobre la ciudad',
 		away: 'a {km}\u00a0km',

@@ -126,7 +126,7 @@ const rows: { name: string; when?: string; count: Around }[] = !figures ? [] : [
 				note={tc.named}
 			/>
 		)}
-		{figures && figures.storms.length === 0 && <section><h2>{tc.storms}</h2><p class="none">{tc.noStorm}</p></section>}
+		{figures && figures.storms.length === 0 && <section><h2>{tc.storms}</h2><p class="none">{t.noStorm}</p></section>}
 
 		<nav class="around" aria-label={page.countries}>
 			{others.length > 0 && (
