@@ -74,6 +74,11 @@ await page.addInitScript((now) => {
 	const real = Date.now.bind(Date);
 	Date.now = () => real() + shift;
 	window.addEventListener('globe:ready', (event) => { window.__app = event.detail; });
+	// Keeps the last frame, to read what the canvas hands to the screen.
+	const getContext = window.HTMLCanvasElement.prototype.getContext;
+	window.HTMLCanvasElement.prototype.getContext = function (type, attributes) {
+		return getContext.call(this, type, { ...attributes, preserveDrawingBuffer: true });
+	};
 }, NOW);
 await page.goto(`${SITE}/?quality=low`);
 await page.waitForFunction(() => window.__app?.debug.ring.size > 0 && document.querySelector('[data-intro]').hidden, null, { timeout: 20000 });
@@ -91,6 +96,17 @@ async function shootAt(time) {
 	await frames(4);
 	return page.screenshot();
 }
+
+/** Pixels of the canvas with more light than alpha. macOS drops that light on Retina screens, Chromium here shows it. */
+const lostPixels = () => page.evaluate(() => {
+	const gl = document.querySelector('canvas[data-globe-canvas], [data-globe-canvas] canvas').getContext('webgl2');
+	const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+	gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+	gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+	let lost = 0;
+	for (let i = 0; i < pixels.length; i += 4) if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > pixels[i + 3] + 2) lost++;
+	return lost;
+});
 
 /** The same view just before the flash and while it flickers. */
 async function shoot({ time, lat, lon }, { altitude, tilt }) {
@@ -112,7 +128,7 @@ async function shoot({ time, lat, lon }, { altitude, tilt }) {
 		if (tries > 15) throw new Error(`${time} at ${altitude} km never settles`);
 		dark = again;
 	}
-	return { dark, lit: await shootAt(start + AGE_MS) };
+	return { dark, lit: await shootAt(start + AGE_MS), lost: await lostPixels() };
 }
 
 const linear = Float64Array.from({ length: 256 }, (_, v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
@@ -135,12 +151,12 @@ async function addedLight(lit, dark) {
 let failed = false;
 for (const view of VIEWS) {
 	for (const flash of FLASHES) {
-		const { lit, dark } = await shoot(flash, view);
+		const { lit, dark, lost } = await shoot(flash, view);
 		const light = await addedLight(lit, dark);
 		const least = flash.light[view.name] * MIN_SHARE;
-		const seen = light >= least;
+		const seen = light >= least && lost === 0;
 		failed ||= !seen;
-		console.log(`${seen ? 'ok  ' : 'FAIL'} ${view.name.padEnd(8)} ${flash.time} light ${light.toFixed(2)}, at least ${least.toFixed(2)}`);
+		console.log(`${seen ? 'ok  ' : 'FAIL'} ${view.name.padEnd(8)} ${flash.time} light ${light.toFixed(2)}, at least ${least.toFixed(2)}, ${lost} pixels lost on macOS`);
 		if (o.out) {
 			await mkdir(o.out, { recursive: true });
 			const name = join(o.out, `${view.name}-${flash.time.replace(/\D/g, '')}`);
@@ -151,6 +167,6 @@ for (const view of VIEWS) {
 }
 await browser.close();
 if (failed) {
-	console.error('Flashes are too faint to be seen. If the new look is wanted, update FLASHES in web/scripts/flash-check.mjs.');
+	console.error('Flashes are too faint to be seen, or brighter than their alpha. If the new look is wanted, update FLASHES in web/scripts/flash-check.mjs.');
 	process.exitCode = 1;
 }

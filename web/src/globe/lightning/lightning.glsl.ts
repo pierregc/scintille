@@ -8,6 +8,12 @@ import { flashProfileGlsl, glslFloat as f, PROFILE } from './profile';
 import { VEIL, veilGlsl } from './veil';
 import { ZOOM, zoomGlsl } from './zoom';
 
+/**
+ * Light takes its brightest channel as alpha, so it shows over the map under the canvas and hides only as much of it.
+ * With less alpha than light, macOS drops it on Retina screens in every browser (WebKit bug 278926); alpha 1 would draw black discs.
+ */
+export const lightAlphaGlsl = 'gl_FragColor.a = max(max(gl_FragColor.r, gl_FragColor.g), gl_FragColor.b);';
+
 export const lightningVertexShader = /* glsl */ `
 attribute vec4 flash;
 attribute vec4 flashShape;
@@ -130,9 +136,9 @@ void main() {
 	float glow = r2 < 1.0 ? (exp(-r2 * 12.0) + 0.25 * exp(-r2 * 3.0)) * (1.0 - r2) : 0.0;
 	float light = vBrightness * glow * (1.0 - vDip);
 	if (light <= 0.0) discard;
-	// Alpha 0: light adds over the map under the canvas without hiding it.
 	gl_FragColor = vec4(color * exposure * light, 0.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
+	${lightAlphaGlsl}
 }
 `;
