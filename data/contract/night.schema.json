@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scintille:contract:night",
+  "title": "RegionNights",
+  "description": "regions/nights.json: lightning of the last night over every listed country, and the cities it touched most. Rewritten every hour.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "published_at", "until", "nights"],
+  "properties": {
+    "schema_version": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
+    "published_at": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+    "until": {
+      "description": "End of the last complete UTC hour: a night that ends later is still running.",
+      "$ref": "common.schema.json#/$defs/UtcTimestamp"
+    },
+    "nights": {
+      "description": "One entry per country, by code. New Zealand is absent: evening reflections of the sun are counted as flashes there.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/RegionNight" }
+    }
+  },
+  "$defs": {
+    "NightCity": {
+      "description": "Flashes around one city during the night.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "flashes"],
+      "properties": {
+        "id": { "description": "GeoNames id.", "type": "integer", "minimum": 1 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "flashes": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "RegionNight": {
+      "description": "One country from 18:00 to 06:00 on the clock of its time_zone: the night under way from midnight on, the one before until then.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "start", "end", "utc_offset", "flashes", "completeness", "cities"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z]{2}$" },
+        "start": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "end": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "utc_offset": {
+          "description": "Whole hours between UTC and the clock, at the end of the night.",
+          "type": "integer",
+          "minimum": -12,
+          "maximum": 14
+        },
+        "flashes": {
+          "description": "Over the country's land, from start to the earlier of end and until.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "completeness": {
+          "description": "Share of the ten-minute slots of the night, up to until, with flashes from the satellites that count the country, each weighted by its part of it. None is ever quiet that long: well under 1, one was down, the count is a minimum and the night was not calm.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "cities": {
+          "description": "The cities of 50,000 people or more with the most flashes within 25 km, most first, each over the night of its own time zone. A city within 25 km of a larger one of its country is left out.",
+          "type": "array",
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/NightCity" }
+        }
+      }
+    }
+  }
+}

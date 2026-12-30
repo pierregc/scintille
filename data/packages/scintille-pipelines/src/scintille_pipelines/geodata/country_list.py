@@ -189,6 +189,7 @@ def country_list(
     borders: Mapping[str, BaseGeometry],
     properties: Mapping[str, Properties],
     slugs: Mapping[str, str],
+    zones: Mapping[str, str],
 ) -> CountryList:
     """`slugs` are the ones already published: they win over the name."""
     everything = shapely.union_all(list(footprints().values()))
@@ -210,6 +211,7 @@ def country_list(
                 continent=CONTINENTS[
                     p["CONTINENT"] if p["CONTINENT"] in CONTINENTS else p["REGION_UN"]
                 ],
+                time_zone=zones[code],
                 view=view(shapely.intersection(geometry, everything)),
                 coverage=covered[code],
                 best_source=seen_by[0].source,

@@ -22,6 +22,7 @@ SCHEMA_FILES = (
     "cyclone.schema.json",
     "country.schema.json",
     "region.schema.json",
+    "night.schema.json",
 )
 VERSION_DEF = "SchemaVersion"
 

@@ -6,6 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -27,24 +28,39 @@ from pyiceberg.table import Table
 from scintille_contract.countries import (
     REGION_DETAIL_MAX_BYTES,
     REGION_INDEX_MAX_BYTES,
+    REGION_NIGHTS_MAX_BYTES,
     country_list,
 )
 from scintille_contract.models import (
     SCHEMA_VERSION,
     SOURCE_VALUES,
     Country,
+    NightCity,
     RegionCounts,
     RegionDay,
     RegionDetail,
     RegionIndex,
+    RegionNight,
+    RegionNights,
     RegionSource,
     RegionStorm,
     StormIndexPage,
     StormSummary,
 )
 
+from .cities import Cities
+from .city_hourly import CITY_HOURLY, city_hourly
 from .geocoding import Borders
 from .gold.models import SOURCE_SLA_DAILY
+from .local_time import (
+    DAY,
+    day_bounds,
+    last_closed_day,
+    last_night,
+    night_bounds,
+    offset_hours,
+    share_received,
+)
 from .region_hourly import (
     REGION_HOURLY,
     SCHEMA,
@@ -56,18 +72,23 @@ from .region_hourly import (
     utc_now,
 )
 from .resources import FeedResource, LakeResource
+from .source_hourly import SLOTS, SOURCE_HOURLY, source_hourly
 from .storm_catalog import LATEST_INDEX_PATH, CatalogStore, ObjectCatalogStore
 from .storm_search import _current
 from .storms import STORMS, _between
 from .tracking import HOUR
 
 INDEX_PATH = "regions/index.json"
+NIGHTS_PATH = "regions/nights.json"
 STATE_PATH = "_pipeline/regions/state.json"
 HEADERS = {"Content-Type": "application/json", "Cache-Control": "public, max-age=300"}
-DAY = timedelta(days=1)
 DAYS = 30
+# 30 local days, wherever they start and end, lie within these UTC days and the one under way.
+UTC_DAYS = DAYS + 2
 STORM_WINDOW = timedelta(days=60)
 TOP = 5
+# Evening reflections of the sun are counted as flashes there.
+NO_NIGHT = frozenset({"NZ"})
 # Days whose completeness may still be corrected.
 REMEASURED = 2
 # The catalog publishes a storm some time after gold.storms closes it.
@@ -150,11 +171,39 @@ def completeness(country: Country, received: Mapping[str, float]) -> float | Non
     return round(sum(w * v for w, v in known) / sum(w for w, _ in known), 3)
 
 
-def closed_days(progress: Progress) -> list[date]:
-    """The closed UTC days counted, the last DAYS of them, oldest first."""
+def utc_days(progress: Progress) -> list[date]:
+    """The closed UTC days counted, the last UTC_DAYS of them, oldest first."""
     end = floor_day(progress.until)
-    start = max(floor_day(progress.since), end - DAYS * DAY)
+    start = max(floor_day(progress.since), end - UTC_DAYS * DAY)
     return [(start + i * DAY).date() for i in range((end - start) // DAY)]
+
+
+def local_days(progress: Progress, zone: str) -> list[date]:
+    """The closed local days counted, the last DAYS of them, oldest first."""
+    last = last_closed_day(progress.until, zone)
+    days = [last - i * DAY for i in reversed(range(DAYS))]
+    return [day for day in days if day_bounds(day, zone)[0] >= progress.since]
+
+
+class HourlySums:
+    """Flashes of each key between any two UTC hours."""
+
+    def __init__(self, counts: pl.DataFrame, key: str, value: str) -> None:
+        hours = counts.group_by(key, "hour").agg(pl.col(value).sum()).sort("hour")
+        self.series: dict[Any, tuple[np.ndarray, np.ndarray]] = {
+            name: (
+                rows["hour"].dt.epoch("s").to_numpy(),
+                np.concatenate([[0], rows[value].to_numpy().cumsum()]),
+            )
+            for (name,), rows in hours.partition_by(key, as_dict=True).items()
+        }
+
+    def between(self, key: Any, start: datetime, end: datetime) -> int:
+        if key not in self.series:
+            return 0
+        hours, sums = self.series[key]
+        first, last = np.searchsorted(hours, [start.timestamp(), end.timestamp()])
+        return int(sums[last] - sums[first])
 
 
 def region_details(
@@ -164,34 +213,91 @@ def region_details(
     storms: Mapping[str, Sequence[RegionStorm]],
     now: datetime,
 ) -> list[RegionDetail]:
-    days = closed_days(progress)
-    totals = {
-        (code, day): flashes
-        for code, day, flashes in counts.group_by("country_code", pl.col("hour").dt.date())
-        .agg(pl.col("flashes").sum())
-        .iter_rows()
-    }
-    return [
-        RegionDetail(
+    flashes = HourlySums(counts, "country_code", "flashes")
+
+    def detail(country: Country) -> RegionDetail:
+        zone = country.time_zone
+        days = local_days(progress, zone)
+        measured = {day: completeness(country, values) for day, values in received.items()}
+        latest = list(storms.get(country.code, []))
+        closed = day_bounds(last_closed_day(progress.until, zone), zone)[1]
+        return RegionDetail(
             schema_version=SCHEMA_VERSION,
             published_at=now,
             code=country.code,
+            utc_offset=offset_hours(closed - HOUR, zone),
             first_day=(days[0] if days else floor_day(progress.since).date()).isoformat(),
             days=[
                 RegionDay(
                     day=day.isoformat(),
-                    flashes=totals.get((country.code, day), 0),
-                    completeness=completeness(country, received.get(day, {})),
+                    flashes=flashes.between(country.code, *day_bounds(day, zone)),
+                    completeness=share_received(measured, *day_bounds(day, zone)),
                 )
                 for day in days
             ],
-            latest_storms=list(storms.get(country.code, []))[:TOP],
-            biggest_storms=sorted(
-                storms.get(country.code, []), key=lambda s: (-s.flashes, -s.t_start.timestamp())
-            )[:TOP],
+            latest_storms=latest[:TOP],
+            biggest_storms=sorted(latest, key=lambda s: (-s.flashes, -s.t_start.timestamp()))[:TOP],
         )
-        for country in country_list().countries
-    ]
+
+    return [detail(country) for country in country_list().countries]
+
+
+class Received:
+    """Share of the ten-minute slots of a period with flashes from the satellites of a country."""
+
+    def __init__(self, sources: pl.DataFrame) -> None:
+        slots = pl.sum_horizontal(pl.col(slot) > 0 for slot in SLOTS).cast(pl.Int64)
+        self.slots = HourlySums(sources.with_columns(slots=slots), "source", "slots")
+
+    def between(self, country: Country, start: datetime, end: datetime) -> float:
+        expected = (end - start) / HOUR * len(SLOTS)
+        parts = [
+            (s.counted, self.slots.between(s.source, start, end) / expected)
+            for s in country.satellites
+            if s.counted
+        ]
+        return round(sum(w * v for w, v in parts) / sum(w for w, _ in parts), 3)
+
+
+def region_nights(
+    until: datetime,
+    counts: pl.DataFrame,
+    around: pl.DataFrame,
+    sources: pl.DataFrame,
+    now: datetime,
+) -> RegionNights:
+    """The last night of each country and of its main cities, over or under way."""
+    flashes = HourlySums(counts, "country_code", "flashes")
+    near = HourlySums(around, "city_id", "near")
+    received = Received(sources)
+    cities = Cities.load()
+    touched: dict[str, list[NightCity]] = defaultdict(list)
+    for i in cities.main():
+        zone = str(cities.zones[i])
+        n = near.between(int(cities.ids[i]), *night_bounds(last_night(until, zone), zone))
+        if n > 0 and cities.codes[i] is not None:
+            city = NightCity(id=int(cities.ids[i]), name=str(cities.names[i]), flashes=n)
+            touched[cities.codes[i]].append(city)
+
+    def night(country: Country) -> RegionNight:
+        zone = country.time_zone
+        start, end = night_bounds(last_night(until, zone), zone)
+        return RegionNight(
+            code=country.code,
+            start=start,
+            end=end,
+            utc_offset=offset_hours(end - HOUR, zone),
+            flashes=flashes.between(country.code, start, end),
+            completeness=received.between(country, start, min(end, until)),
+            cities=sorted(touched[country.code], key=lambda c: (-c.flashes, c.id))[:TOP],
+        )
+
+    return RegionNights(
+        schema_version=SCHEMA_VERSION,
+        published_at=now,
+        until=until,
+        nights=[night(c) for c in country_list().countries if c.code not in NO_NIGHT],
+    )
 
 
 def published_storms(store: CatalogStore, since: datetime) -> Iterator[list[StormSummary]]:
@@ -333,6 +439,47 @@ def region_index_feed(lake: LakeResource, feed_bucket: FeedResource) -> Material
     )
 
 
+@asset(
+    key=["feeds", "region_nights"],
+    deps=[region_hourly, city_hourly, source_hourly],
+    group_name="feeds",
+    pool="region-hourly",
+    description="Publishes `regions/nights.json` to R2: the last night of each country, from 18:00 "
+    "to 06:00 on its clock, and the cities it touched most.",
+)
+def region_nights_feed(lake: LakeResource, feed_bucket: FeedResource) -> MaterializeResult:  # type: ignore[type-arg]
+    catalog = lake.catalog()
+    regions, cities, sources = (
+        catalog.load_table(table.identifier)
+        for table in (REGION_HOURLY, CITY_HOURLY.table, SOURCE_HOURLY.table)
+    )
+    progress = [p for t in (regions, cities, sources) if (p := read_progress(t)) is not None]
+    if len(progress) < 3:
+        return MaterializeResult(metadata={"written": False})
+    until = min(p.until for p in progress)
+    # The oldest night shown started less than two days before, in the west of the Pacific.
+    start = floor_day(until) - 2 * DAY
+    window = _between("hour", start, until)
+    nights = region_nights(
+        until,
+        read_counts(regions, start, until),
+        _rows(cities, window, ("hour", "city_id", "near")),
+        _rows(sources, window, ("hour", "source", *SLOTS)),
+        utc_now(),
+    )
+    body = encode(NIGHTS_PATH, nights, REGION_NIGHTS_MAX_BYTES)
+    ObjectCatalogStore(feed_bucket.store()).put(NIGHTS_PATH, body, HEADERS)
+    return MaterializeResult(
+        metadata={
+            "written": True,
+            "until": until.isoformat(),
+            "bytes": len(body),
+            "with_lightning": sum(n.flashes > 0 for n in nights.nights),
+            "cities": sum(len(n.cities) for n in nights.nights),
+        }
+    )
+
+
 class RegionsConfig(Config):
     """`rebuild` reads the storms and the completeness of the whole window again."""
 
@@ -349,8 +496,8 @@ class RegionsConfig(Config):
     ],
     group_name="feeds",
     pool="region-files",
-    description="Publishes the `regions/<CC>.json` that changed to R2: 30 closed days and the "
-    "latest and biggest storms of each country.",
+    description="Publishes the `regions/<CC>.json` that changed to R2: 30 closed local days, and "
+    "the latest and biggest storms of each country.",
 )
 def regions_feed(
     config: RegionsConfig,
@@ -374,14 +521,13 @@ def regions_feed(
         for batch in published_storms(store, since):
             storms = with_new_storms(storms, batch, centres, oldest)
         since = max(since, unsettled_since(rows, since))
-    days = closed_days(progress)
+    days = utc_days(progress)
     received = read_completeness(
         load(catalog, SOURCE_SLA_DAILY.table.identifier),
         days,
         {} if state is None or config.rebuild else state.completeness,
     )
-    end = floor_day(progress.until)
-    counts = read_counts(table, end - DAYS * DAY, end)
+    counts = read_counts(table, floor_day(progress.until) - UTC_DAYS * DAY, progress.until)
     details = region_details(progress, counts, received, storms, utc_now())
     published = {} if state is None else state.files
     files = publish_details(store, details, published)
@@ -391,7 +537,7 @@ def regions_feed(
     return MaterializeResult(
         metadata={
             "written": sum(published.get(code) != value for code, value in files.items()),
-            "days": len(days),
+            "utc_days": len(days),
             "storms": sum(map(len, storms.values())),
             "storms_since": since.isoformat(),
         }
@@ -403,7 +549,8 @@ RUN_TAGS = {"dagster/max_runtime": "3600"}
 
 hourly_regions = define_asset_job(
     "hourly_regions",
-    selection=[region_hourly, region_index_feed],
+    selection=[region_hourly, region_index_feed, city_hourly, source_hourly, region_nights_feed],
+    config={"execution": {"config": {"multiprocess": {"max_concurrent": 2}}}},
     op_retry_policy=RETRY,
     run_tags=RUN_TAGS,
 )
@@ -418,11 +565,11 @@ hourly_regions_schedule = ScheduleDefinition(
 region_files = define_asset_job(
     "region_files", selection=[regions_feed], op_retry_policy=RETRY, run_tags=RUN_TAGS
 )
-# 8 times a day, so 160 files stay under 1,300 writes. After the storm catalog (:35), and the first
-# run of a day after daily_gold (01:30), which measures the day before.
+# A day closes every hour somewhere: only the files that change are written, about 1,000 a day.
+# After the storm catalog (:35), and daily_gold (01:30), which measures the day before.
 region_files_schedule = ScheduleDefinition(
     job=region_files,
-    cron_schedule="52 1-22/3 * * *",
+    cron_schedule="52 * * * *",
     execution_timezone="UTC",
     default_status=DefaultScheduleStatus.RUNNING,
 )

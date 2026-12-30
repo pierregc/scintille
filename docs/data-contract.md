@@ -317,29 +317,40 @@ every hour and rewritten only when it changes; `source_cycle` is the latest advi
 ## Lightning per country
 
 `countries.json` (`CountryList`) is the list of countries with figures, one file for the pipeline
-and the site: ISO code, permanent `slug`, names in six languages, continent, camera, satellites and
-neighbours. A country is listed when it has at least 1,000 km² and when the satellites see at least a
+and the site: ISO code, permanent `slug`, names in six languages, continent, time zone of the largest
+city, camera, satellites and neighbours. A country is listed when it has at least 1,000 km² and when the satellites see at least a
 tenth of it; Antarctica, South Georgia and the French Southern Territories, with no inhabitants, are
 left out. French Guiana, Guadeloupe, Martinique and Réunion are listed apart from France. Mayotte is
 too small to be listed, and does not count for France either.
 
-A page reads two files, both `Cache-Control: public, max-age=300`:
+A page reads three files, all `Cache-Control: public, max-age=300`:
 
 | Path | Content | Written | Size limit |
 |---|---|---|---|
 | `regions/index.json` | `RegionIndex`: last complete hour, last 24 hours and today so far, for every listed country | every hour | 32 KiB |
-| `regions/<CC>.json` | `RegionDetail`: last 30 closed days, five latest and five biggest storms of the last 60 days | when it changes, checked every 3 hours | 16 KiB |
+| `regions/nights.json` | `RegionNights`: last night of every listed country and the cities it touched most | every hour | 64 KiB |
+| `regions/<CC>.json` | `RegionDetail`: last 30 closed local days, five latest and five biggest storms of the last 60 days | when it changes, checked every hour | 16 KiB |
 
-- **Days are UTC days**, from 00:00 to 24:00 UTC, not local ones. `today` starts at 00:00 UTC of
-  `day`, the day of the last complete hour: until 01:00 UTC it is still the day before.
+- **Days and nights are local.** `days` go from midnight to midnight on the clock of the country's
+  `time_zone`, and a night from 18:00 to 06:00. Counts are kept per UTC hour, so where the clock has a
+  half hour (India, Iran, Afghanistan) they start at the next whole UTC hour. `utc_offset` gives the
+  whole hours used. Only `today` in `regions/index.json` is a UTC day: it starts at 00:00 UTC of `day`,
+  the day of the last complete hour.
+- **The night shown** is the one under way from local midnight on, and the one before until then. It is
+  still running while `end` is after `until`.
+- **A city counts what falls within 25 km of its centre**, over the night of its own time zone, and only
+  cities of 50,000 people or more without a larger one of the same country within 25 km. Two cities can
+  count the same flash, so they do not add up to the country.
+- **New Zealand has no night.** Evening reflections of the sun are counted as flashes there.
 - **A flash counts once**, for the satellite with the best view of the place, and only over land. It
   is located within about 10 km, so a flash near a border may count for the neighbour.
 - **An empty list of storms does not mean no lightning.** Only storms of level 3 and above are
   published, and a storm belongs to the country under its centre, or to none at sea. Only storms that
   are over are listed; those in progress are in `storms/active.json`.
 - **A day with a satellite down is not a quiet day.** `completeness` is the share of the expected
-  files received, weighted by what each satellite counts of the country. Under about 0.9, show the
-  count as a minimum. For the last hours, compare `sources[].last_observation_time` with `until`.
+  files received, weighted by what each satellite counts of the country. A local day takes the share of
+  the UTC days it covers. For a night, known at once, it is the share of its ten-minute slots in which
+  the satellites sent flashes. Under about 0.9, show the count as a minimum. For the last hours, compare `sources[].last_observation_time` with `until`.
 - **A partly covered country** (`coverage` under 1) has figures for the covered part only.
 - A country without lightning has zeros in the index and in its file, never a missing entry.
 - `published_at` in a country file is when its content last changed. The index tells how fresh the
@@ -563,7 +574,7 @@ marked `delayed`, so clients can exercise the degraded state.
 the chunks) and feeds `/status` in development.
 `fixtures/live/clouds/` holds a cloud manifest with one real frame at 18:00 UTC.
 
-`fixtures/regions/` holds the country index and seven synthetic countries: `BR` (busy), `IS` (quiet,
+`fixtures/regions/` holds the country index, the last nights and seven synthetic countries: `BR` (busy), `IS` (quiet,
 no storm), `CA` and `IN` (partly covered), `NG` (MTG LI down on 2026-07-10), `FR`, and `US`, whose
 Orlando storm has its replay in `fixtures/storms/`.
 
@@ -579,7 +590,7 @@ server can fetch `http://localhost:8787/live/manifest.json`. To regenerate:
 
 <!-- BEGIN GENERATED REFERENCE -->
 
-Contract version **2.12.0**. This section is generated from the schemas; edit the schemas, then run `uv run scintille-contract generate`.
+Contract version **2.13.0**. This section is generated from the schemas; edit the schemas, then run `uv run scintille-contract generate`.
 
 ### SchemaVersion
 
@@ -587,7 +598,7 @@ Defined in `data/contract/common.schema.json`.
 
 Contract version (SemVer). Any change that breaks existing readers needs a major bump.
 
-Value: `2.12.0`.
+Value: `2.13.0`.
 
 ### UtcTimestamp
 
@@ -1404,6 +1415,7 @@ One country, or one territory with its own ISO code.
 | `best_source` | [Source](#source) | yes |  | Satellite with the best view of the largest part of the country. |
 | `satellites` | array of [CountrySatellite](#countrysatellite) | yes |  | Satellites that see at least 1 % of the country, most counted first. |
 | `neighbours` | array of string | yes | pattern `^[A-Z]{2}$` | Codes of the listed countries it shares a land border with. |
+| `time_zone` | string | yes | pattern `^[A-Za-z_]+(/[A-Za-z_-]+)+$` | IANA time zone of its largest city: the days and nights of the country follow it. |
 
 ### CountryList
 
@@ -1445,13 +1457,13 @@ Flashes over one country.
 
 Defined in `data/contract/region.schema.json`.
 
-Flashes over the country during one closed UTC day.
+Flashes over the country during one closed day of its clock.
 
 | Field | Type | Required | Constraints | Description |
 |---|---|---|---|---|
-| `day` | string | yes | pattern `^\d{4}-\d{2}-\d{2}$` | UTC day, YYYY-MM-DD. |
+| `day` | string | yes | pattern `^\d{4}-\d{2}-\d{2}$` | Local day, YYYY-MM-DD. |
 | `flashes` | integer | yes | minimum `0` |  |
-| `completeness` | number or null | yes |  | Share of the expected satellite files received that day, each satellite weighted by the part of the country it counts. Well under 1, a satellite was down: the count is a minimum and the day was not quiet. Null while it is not measured, a few hours after the day ends. |
+| `completeness` | number or null | yes |  | Share of the expected satellite files received that day, each satellite weighted by the part of the country it counts. Files are counted per UTC day: a local day takes the share of the UTC days it covers. Well under 1, a satellite was down: the count is a minimum and the day was not quiet. Null until more than half of the day is measured. |
 
 ### RegionStorm
 
@@ -1474,17 +1486,18 @@ A published storm that is over, so its figures are final.
 
 Defined in `data/contract/region.schema.json`.
 
-regions/<CC>.json: the last 30 closed UTC days and the storms of the last 60 days over one country. Rewritten only when one of them changes, so an old published_at is not stale data: freshness is in regions/index.json.
+regions/<CC>.json: the last 30 closed local days and the storms of the last 60 days over one country. Rewritten only when one of them changes, so an old published_at is not stale data: freshness is in regions/index.json.
 
 | Field | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `schema_version` | [SchemaVersion](#schemaversion) | yes |  |  |
 | `published_at` | [UtcTimestamp](#utctimestamp) | yes |  |  |
 | `code` | string | yes | pattern `^[A-Z]{2}$` |  |
-| `first_day` | string | yes | pattern `^\d{4}-\d{2}-\d{2}$` | First UTC day counted: fewer than 30 days before the last one while the history is shorter. |
-| `days` | array of [RegionDay](#regionday) | yes |  | Every closed UTC day since first_day, oldest first; a day without lightning has a zero. |
+| `first_day` | string | yes | pattern `^\d{4}-\d{2}-\d{2}$` | First local day counted: fewer than 30 days before the last one while the history is shorter. |
+| `days` | array of [RegionDay](#regionday) | yes |  | Every closed local day since first_day, oldest first; a day without lightning has a zero. |
 | `latest_storms` | array of [RegionStorm](#regionstorm) | yes |  | The five latest storms centred over the country, latest start first. Only storms of level 3 and above are published: an empty list does not mean no lightning. |
 | `biggest_storms` | array of [RegionStorm](#regionstorm) | yes |  | The five storms of the last 60 days with the most flashes, most first. |
+| `utc_offset` | integer | yes | minimum `-12`, maximum `14` | Whole hours between UTC and the clock of the days, at the end of the last one. Flashes are counted by UTC hour, so a time zone with a half hour uses the hour below. |
 
 ### RegionIndex
 
@@ -1500,6 +1513,47 @@ regions/index.json: hourly flash counts of every listed country, rewritten every
 | `day` | string | yes | pattern `^\d{4}-\d{2}-\d{2}$` | UTC day of the last complete hour, YYYY-MM-DD. |
 | `sources` | array of [RegionSource](#regionsource) | yes |  | One entry per source, in Source order. |
 | `regions` | array of [RegionCounts](#regioncounts) | yes |  | Every country of countries.json, by code; one without lightning has zeros. |
+
+### NightCity
+
+Defined in `data/contract/night.schema.json`.
+
+Flashes around one city during the night.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `id` | integer | yes | minimum `1` | GeoNames id. |
+| `name` | string | yes | minLength `1`, maxLength `200` |  |
+| `flashes` | integer | yes | minimum `1` |  |
+
+### RegionNight
+
+Defined in `data/contract/night.schema.json`.
+
+One country from 18:00 to 06:00 on the clock of its time_zone: the night under way from midnight on, the one before until then.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `code` | string | yes | pattern `^[A-Z]{2}$` |  |
+| `start` | [UtcTimestamp](#utctimestamp) | yes |  |  |
+| `end` | [UtcTimestamp](#utctimestamp) | yes |  |  |
+| `utc_offset` | integer | yes | minimum `-12`, maximum `14` | Whole hours between UTC and the clock, at the end of the night. |
+| `flashes` | integer | yes | minimum `0` | Over the country's land, from start to the earlier of end and until. |
+| `completeness` | number | yes | minimum `0`, maximum `1` | Share of the ten-minute slots of the night, up to until, with flashes from the satellites that count the country, each weighted by its part of it. None is ever quiet that long: well under 1, one was down, the count is a minimum and the night was not calm. |
+| `cities` | array of [NightCity](#nightcity) | yes |  | The cities of 50,000 people or more with the most flashes within 25 km, most first, each over the night of its own time zone. A city within 25 km of a larger one of its country is left out. |
+
+### RegionNights
+
+Defined in `data/contract/night.schema.json`.
+
+regions/nights.json: lightning of the last night over every listed country, and the cities it touched most. Rewritten every hour.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `schema_version` | [SchemaVersion](#schemaversion) | yes |  |  |
+| `published_at` | [UtcTimestamp](#utctimestamp) | yes |  |  |
+| `until` | [UtcTimestamp](#utctimestamp) | yes |  | End of the last complete UTC hour: a night that ends later is still running. |
+| `nights` | array of [RegionNight](#regionnight) | yes |  | One entry per country, by code. New Zealand is absent: evening reflections of the sun are counted as flashes there. |
 
 <!-- END GENERATED REFERENCE -->
 

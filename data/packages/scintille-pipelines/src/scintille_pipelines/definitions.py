@@ -18,6 +18,7 @@ from .automation import (
 )
 from .backfill import silver_flashes_backfill
 from .checks import DAILY, HOURLY, SILVER
+from .city_hourly import city_hourly
 from .cyclones import cyclones_feed, cyclones_schedule, hourly_cyclones
 from .flash_archive import (
     flash_archive,
@@ -35,11 +36,13 @@ from .region_feed import (
     region_files,
     region_files_schedule,
     region_index_feed,
+    region_nights_feed,
     regions_feed,
 )
 from .region_hourly import region_hourly
 from .resources import resources
 from .silver_retention import silver_retention, silver_retention_schedule
+from .source_hourly import source_hourly
 from .storm_cells import storm_cells
 from .storm_levels import storm_levels
 from .storm_names import storm_names
@@ -75,6 +78,9 @@ defs = Definitions(
         daily_stats_feed,
         region_hourly,
         region_index_feed,
+        city_hourly,
+        source_hourly,
+        region_nights_feed,
         regions_feed,
     ],
     asset_checks=[*HOURLY, *DAILY, *DAILY_MAINTENANCE, *WEEKLY_MAINTENANCE],

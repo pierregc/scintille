@@ -91,7 +91,8 @@
         "coverage",
         "best_source",
         "satellites",
-        "neighbours"
+        "neighbours",
+        "time_zone"
       ],
       "properties": {
         "code": {
@@ -126,6 +127,11 @@
           "description": "Codes of the listed countries it shares a land border with.",
           "type": "array",
           "items": { "type": "string", "pattern": "^[A-Z]{2}$" }
+        },
+        "time_zone": {
+          "description": "IANA time zone of its largest city: the days and nights of the country follow it.",
+          "type": "string",
+          "pattern": "^[A-Za-z_]+(/[A-Za-z_-]+)+$"
         }
       }
     }

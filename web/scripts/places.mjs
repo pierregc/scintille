@@ -10,7 +10,7 @@ const SOURCE = new URL('../../data/packages/scintille-pipelines/src/scintille_pi
 /** Static place files keyed by word prefix, from the GeoNames places of the storm names. */
 export async function placeFiles() {
 	const [header, ...lines] = gunzipSync(await readFile(SOURCE)).toString('utf8').trim().split('\n');
-	if (header !== 'name\tlat\tlon\tcountry\tregion\tpopulation') throw new Error(`unexpected places header: ${header}`);
+	if (header !== 'name\tlat\tlon\tcountry\tregion\tpopulation\tid\ttimezone') throw new Error(`unexpected places header: ${header}`);
 	/** @type {Map<string, import('../src/search/places.ts').Place[]>} */
 	const files = new Map();
 	for (const line of lines) {

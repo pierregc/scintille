@@ -7,6 +7,7 @@ from scintille_contract.models import CountryList
 
 REGION_INDEX_MAX_BYTES = 32 * 1024
 REGION_DETAIL_MAX_BYTES = 16 * 1024
+REGION_NIGHTS_MAX_BYTES = 64 * 1024
 
 
 @cache
