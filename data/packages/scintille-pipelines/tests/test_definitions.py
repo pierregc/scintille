@@ -94,6 +94,7 @@ def test_code_location_loads() -> None:
     }
     assert {s.name for s in repo.sensor_defs} == {
         "silver_changed",
+        "flash_grid_gaps",
         "alert_on_failure",
         "ops_status",
     }
@@ -138,6 +139,23 @@ def test_sensor_waits_while_a_gold_run_is_queued(
     context = build_sensor_context(instance=instance, resources={"lake": lake})
     assert isinstance(automation.silver_changed(context), SkipReason)
     assert context.cursor is None
+
+
+def test_grid_fills_the_closed_days_silver_still_has(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(automation, "utc_now", lambda: MIDDAY)
+    instance = DagsterInstance.ephemeral()
+    monkeypatch.setattr(instance, "get_materialized_partitions", lambda key: {"2026-07-10"})
+    requests = automation.flash_grid_gaps(build_sensor_context(instance=instance))
+    assert isinstance(requests, list)
+    days = [r.partition_key for r in requests]
+    assert (days[0], days[-1], len(days)) == ("2026-06-25", "2026-07-14", 19)
+    assert "2026-07-10" not in days
+    monkeypatch.setattr(
+        instance, "get_materialized_partitions", lambda key: set(days) | {"2026-07-10"}
+    )
+    assert isinstance(
+        automation.flash_grid_gaps(build_sensor_context(instance=instance)), SkipReason
+    )
 
 
 def test_schedule_requests_the_last_closed_day() -> None:

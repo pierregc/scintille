@@ -1,7 +1,7 @@
 """Dagster assets for the gold models, their checks, and the daily JSON feed built on them."""
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import duckdb
@@ -14,9 +14,11 @@ from dagster import (
     AssetKey,
     AssetsDefinition,
     DailyPartitionsDefinition,
+    Failure,
     MaterializeResult,
     asset,
 )
+from scintille_lake.maintenance import MaintenancePolicy
 
 from ..resources import FeedResource, LakeResource
 from .checks import failures
@@ -46,6 +48,11 @@ def model_key(model: Model) -> AssetKey:
     return AssetKey(list(model.table.identifier))
 
 
+def expired(day: date) -> bool:
+    kept = MaintenancePolicy.from_env().silver_retention_days
+    return day < datetime.now(UTC).date() - timedelta(days=kept)
+
+
 def gold_asset(model: Model) -> AssetsDefinition:
     """One partitioned asset per model: compute on DuckDB, check, replace the day."""
     key = model_key(model)
@@ -67,6 +74,8 @@ def gold_asset(model: Model) -> AssetsDefinition:
         start, end = day_bounds(day)
         with lake.duckdb() as con:
             rows = compute(con, model, day)
+            if rows.num_rows == 0 and expired(day):
+                raise Failure(f"silver no longer has {day}: the rows of that day are kept")
             failed = {c.name: failures(con, c, rows, RELATIONS, start, end) for c in model.checks}
         committed = not any(failed.values())
         if committed:
