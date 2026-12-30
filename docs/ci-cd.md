@@ -60,8 +60,8 @@ a PR is opened, pushed or reopened while not a draft, and when a draft is marked
    rewriting the check, rotate the secret ([secrets](secrets.md#rotation)).
 2. **`changes`**: compares the PR with its base. Data checks run when `data/`, `fixtures/`,
    `web/src/contract/` or `docs/data-contract.md` change, web checks when `web/`, `fixtures/live/`,
-   `fixtures/regions/` or `countries.json` change, both when `ci.yml` changes. An area that did not
-   change shows as skipped.
+   `fixtures/regions/`, `fixtures/cities/`, `countries.json` or `cities.json` change, both when
+   `ci.yml` changes. An area that did not change shows as skipped.
 3. **`data`**, from `data/`: `uv sync --frozen`, `ruff check`, `ruff format --check`, `mypy`
    (strict), the contract check, then `pytest` (unit tests; `network` and `lake` tests are excluded
    by default).

@@ -45,9 +45,11 @@ default for `postgresql://`, every event write fails on `NOTIFY` and runs never 
 | Asset | `gold/city_hourly` | Flashes within 25 and 50 km of every city of 15,000 people or more, per UTC hour ([below](#lightning-around-cities)) |
 | Asset check | `valid_cities` | Blocking: one row per key, known city, quarters that add up |
 | Asset | `gold/source_hourly` | Flashes per UTC hour and satellite, by ten minutes: tells an outage from a calm night |
+| Asset | `gold/city_flashes` | Time and place of the flashes within 60 km of the cities with a page, for 32 days |
 | Asset check | `valid_sources` | Blocking: one row per key, known source, slots that add up |
 | Asset | `feeds/region_index` | Publishes `regions/index.json` to R2: last hour, last 24 hours and today per country |
 | Asset | `feeds/region_nights` | Publishes `regions/nights.json` to R2: last night of each country and the cities it touched most |
+| Asset | `feeds/cities` | Publishes `cities/<slug>.json` to R2: last night, today and 30 local days around each city with a page |
 | Asset | `feeds/regions` | Publishes the `regions/<CC>.json` that changed to R2: 30 closed local days, latest and biggest storms |
 | Schedule | `hourly_regions_schedule` | Minute 30 UTC: counts the finished hour and the ones that received late flashes, then the index and the nights |
 | Schedule | `region_files_schedule` | Minute 52 UTC: the country files, a local day closing every hour somewhere |
@@ -360,7 +362,8 @@ December 2026 storms end in 260 pairs of country and hour a day.
 | `region_files`, every 3 hours until December 2026 | 8 | 1,252 | 837 |
 | `region_files`, every hour | 24 | 3,800 | 800 |
 | `city_hourly`, `source_hourly` and the nights | 24 | 8,700 | 750 |
-| Total | 48 | 16,800 | 1,900 |
+| `city_flashes` and the city files | 24 | 5,900 | 1,000 |
+| Total | 48 | 22,700 | 2,900 |
 | Free tier, per day | | 330,000 | 33,000 |
 
 The first run of a table, which counts the 21 days of silver, reads about 2,800 objects once.
@@ -383,6 +386,11 @@ time already has its past.
   within the hour, while `gold/source_sla_daily` waits for the end of the UTC day.
 - **Shared code.** `hourly_table.py` counts again only the hours that changed, like `region_hourly`, for
   any table with one row per hour and key.
+- **Cities with a page.** `feeds/cities` reads the last 32 days of `gold/city_hourly` for the cities of
+  `cities.json` and writes one file each. `gold/city_flashes` keeps the flashes themselves for their
+  maps: 45,000 rows a day in December 2026, dropped after 32 days, about 15 MB in all. When the list of
+  cities changes, the next run counts every hour silver still has again, so a new city has the map of
+  its past nights at once.
 
 ## Active storms
 

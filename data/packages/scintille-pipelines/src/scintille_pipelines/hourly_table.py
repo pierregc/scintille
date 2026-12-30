@@ -15,6 +15,7 @@ from scintille_lake.tables import FLASHES, TableDef
 from .active_lake import read_files
 from .region_hourly import (
     FIELDS,
+    Progress,
     floor_day,
     live_files,
     next_month,
@@ -26,6 +27,7 @@ from .storms import _between, _scan
 
 # Hours counted together: the first run reads three weeks of flashes, too many to hold at once.
 AT_ONCE = 48
+VERSION = "scintille.version"
 
 
 def day_of(t: datetime) -> tuple[datetime, datetime]:
@@ -51,6 +53,10 @@ class HourlyTable:
     check: AssetCheckSpec
     failing: Callable[[pl.DataFrame], dict[str, int]]
     """Rows that break the check, per reason."""
+    version: str = ""
+    """Counts every hour silver has again when it changes."""
+    kept: timedelta | None = None
+    """How long rows stay, for good without it."""
 
     def merged(self, parts: Sequence[pl.DataFrame]) -> pl.DataFrame:
         rows = self.merge(pl.concat([pl.DataFrame(schema=self.schema), *parts]))
@@ -63,23 +69,27 @@ class HourlyTable:
         return [part for _, part in parts], len(files)
 
     def _replace(
-        self,
-        table: Table,
-        hours: Sequence[datetime],
-        rows: pl.DataFrame,
-        properties: dict[str, str],
+        self, table: Table, hours: Sequence[datetime], rows: pl.DataFrame, progress: Progress
     ) -> None:
-        """Rewrites the partitions of these hours in one snapshot."""
+        """Rewrites the partitions of these hours in one snapshot, and drops those too old."""
         parts = " OR ".join(
             f"({_between('hour', *part)})" for part in sorted({self.partition(h) for h in hours})
         )
         old = _scan(table, parts).select(pl.col(c).cast(t) for c, t in self.schema.items())
         kept = old.filter(~pl.col("hour").is_in(list(hours)))
+        if self.kept is not None:
+            oldest = floor_day(progress.until) - self.kept
+            parts += f" OR hour < '{oldest.isoformat()}'"
         table.overwrite(
             pl.concat([kept, rows]).sort(self.key).to_arrow().cast(table.schema().as_arrow()),
             overwrite_filter=parts,
-            snapshot_properties=properties,
+            snapshot_properties=progress.properties() | {VERSION: self.version},
         )
+
+    def _outdated(self, table: Table) -> bool:
+        snapshot = table.current_snapshot()
+        values = snapshot.summary.additional_properties if snapshot and snapshot.summary else {}
+        return values.get(VERSION, "") != self.version
 
     def _checked(self, rows: pl.DataFrame) -> AssetCheckResult:
         failing = {
@@ -98,7 +108,8 @@ class HourlyTable:
         table = catalog.load_table(self.table.identifier)
         silver = catalog.load_table(FLASHES.identifier)
         retention_days = MaintenancePolicy.from_env().silver_retention_days
-        planned = plan(silver, read_progress(table), now, retention_days, rebuild)
+        again = rebuild or self._outdated(table)
+        planned = plan(silver, read_progress(table), now, retention_days, again)
         if planned is None or not planned.hours:
             empty = self._checked(pl.DataFrame(schema=self.schema))
             return MaterializeResult(metadata={"hours": 0}, check_results=[empty])
@@ -112,7 +123,7 @@ class HourlyTable:
         rows = self.merged(parts)
         check = self._checked(rows)
         if check.passed:
-            self._replace(table, hours, rows, planned.progress.properties())
+            self._replace(table, hours, rows, planned.progress)
         return MaterializeResult(
             metadata={
                 "hours": len(hours),

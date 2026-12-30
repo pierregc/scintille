@@ -12,6 +12,7 @@ import numpy as np
 import polars as pl
 from dagster import (
     AssetKey,
+    AssetSelection,
     Backoff,
     Config,
     DefaultScheduleStatus,
@@ -243,19 +244,18 @@ def region_details(
 
 
 class Received:
-    """Share of the ten-minute slots of a period with flashes from the satellites of a country."""
+    """Share of the ten-minute slots of a period with flashes from a satellite."""
 
     def __init__(self, sources: pl.DataFrame) -> None:
         slots = pl.sum_horizontal(pl.col(slot) > 0 for slot in SLOTS).cast(pl.Int64)
         self.slots = HourlySums(sources.with_columns(slots=slots), "source", "slots")
 
+    def by(self, source: str, start: datetime, end: datetime) -> float:
+        return self.slots.between(source, start, end) / ((end - start) / HOUR * len(SLOTS))
+
     def between(self, country: Country, start: datetime, end: datetime) -> float:
-        expected = (end - start) / HOUR * len(SLOTS)
-        parts = [
-            (s.counted, self.slots.between(s.source, start, end) / expected)
-            for s in country.satellites
-            if s.counted
-        ]
+        """The satellites of the country, each weighted by the part of it that it counts."""
+        parts = [(s.counted, self.by(s.source, start, end)) for s in country.satellites]
         return round(sum(w * v for w, v in parts) / sum(w for w, _ in parts), 3)
 
 
@@ -549,7 +549,15 @@ RUN_TAGS = {"dagster/max_runtime": "3600"}
 
 hourly_regions = define_asset_job(
     "hourly_regions",
-    selection=[region_hourly, region_index_feed, city_hourly, source_hourly, region_nights_feed],
+    selection=AssetSelection.assets(
+        region_hourly,
+        region_index_feed,
+        city_hourly,
+        source_hourly,
+        region_nights_feed,
+        AssetKey(["gold", "city_flashes"]),
+        AssetKey(["feeds", "cities"]),
+    ),
     config={"execution": {"config": {"multiprocess": {"max_concurrent": 2}}}},
     op_retry_policy=RETRY,
     run_tags=RUN_TAGS,
