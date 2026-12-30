@@ -1,11 +1,13 @@
 """`cities/<slug>.json`: lightning around each city with a page, on its own clock."""
 
+import logging
 from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from itertools import pairwise
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import polars as pl
@@ -20,11 +22,13 @@ from scintille_contract.models import (
     CityMap,
     CityPeak,
     CityPeriod,
+    CityPicture,
     CityStorm,
 )
 
 from .city_flashes import CITY_FLASHES, city_flashes
 from .city_hourly import CITY_HOURLY, QUARTER_MS, QUARTERS, city_hourly
+from .city_picture import night_picture
 from .geocoding import EARTH_RADIUS_KM
 from .local_time import DAY, day_bounds, last_closed_day, last_night, night_bounds
 from .region_feed import (
@@ -41,7 +45,7 @@ from .region_feed import (
 from .region_hourly import Progress, floor_day, hours_between, read_progress, utc_now
 from .resources import FeedResource, LakeResource
 from .source_hourly import SLOTS, SOURCE_HOURLY, source_hourly
-from .storm_catalog import ObjectCatalogStore, published_slugs
+from .storm_catalog import CatalogStore, ObjectCatalogStore, published_slugs
 from .storm_levels import STORM_LEVELS
 from .storm_names import STORM_NAMES
 from .storm_passages import STORM_PASSAGES, storm_passages
@@ -49,6 +53,9 @@ from .storms import _between
 
 QUARTER = timedelta(milliseconds=QUARTER_MS)
 STORMS_SHOWN = 10
+#: Under this share of the expected data, a night has no picture: its count is a minimum.
+COMPLETE = 0.9
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -59,6 +66,9 @@ class Hour:
     first: datetime | None = None
     last: datetime | None = None
 
+
+#: Pages name the night in the address, so a new picture shows at once.
+PICTURE_HEADERS = {"Content-Type": "image/png", "Cache-Control": "public, max-age=3600"}
 
 type Hours = Mapping[datetime, Hour]
 
@@ -217,6 +227,7 @@ def city_details(
             ],
             map=None,
             storms=list(storms.get(city.id, [])),
+            picture=None,
         )
     shown = {
         d.id: p for d in details.values() if (p := d.night if d.night.flashes else d.last_lightning)
@@ -227,6 +238,35 @@ def city_details(
             drawn = city_map(city, p.start, p.end, flashes.filter(pl.col("city_id") == city.id))
             details[city.slug] = details[city.slug].model_copy(update={"map": drawn})
     return details
+
+
+def published_picture(store: CatalogStore, slug: str) -> CityPicture | None:
+    body = store.get(city_path(slug))
+    try:
+        return CityDetail.model_validate_json(body).picture if body else None
+    except ValueError:
+        # Written with another version of the contract.
+        return None
+
+
+def with_picture(store: CatalogStore, city: City, detail: CityDetail) -> CityDetail:
+    """The file with the picture of its night, drawn once it is over. Never fails the feed."""
+    night = detail.night
+    over = night.end <= detail.until and (night.completeness or 0) >= COMPLETE
+    if not (over and night.flashes and detail.map):
+        return detail
+    picture = CityPicture(path=f"cities/{city.slug}.png", start=night.start, flashes=night.flashes)
+    try:
+        # Drawn again only when late data changed the count.
+        if published_picture(store, city.slug) != picture:
+            day = night.start.astimezone(ZoneInfo(city.time_zone)).date()
+            name = f"scintille-{city.slug}-{day}.png"
+            headers = PICTURE_HEADERS | {"Content-Disposition": f'attachment; filename="{name}"'}
+            store.put(picture.path, night_picture(city, night, detail.map), headers)
+    except Exception:
+        log.exception("no picture of %s", city.slug)
+        return detail
+    return detail.model_copy(update={"picture": picture})
 
 
 @asset(
@@ -273,6 +313,11 @@ def cities_feed(lake: LakeResource, feed_bucket: FeedResource) -> MaterializeRes
         read_flashes,
         utc_now(),
     )
+    with ThreadPoolExecutor(IO_THREADS) as pool:
+        drawn = list(
+            pool.map(lambda c: with_picture(store, c, details[c.slug]), city_list().cities)
+        )
+    details = {city.slug: d for city, d in zip(city_list().cities, drawn, strict=True)}
     bodies = {
         city_path(slug): encode(city_path(slug), detail, CITY_DETAIL_MAX_BYTES)
         for slug, detail in details.items()
@@ -287,5 +332,6 @@ def cities_feed(lake: LakeResource, feed_bucket: FeedResource) -> MaterializeRes
             "largest": max(map(len, bodies.values())),
             "with_lightning": sum(d.night.flashes > 0 for d in details.values()),
             "storms": sum(len(d.storms) for d in details.values()),
+            "pictures": sum(d.picture is not None for d in details.values()),
         }
     )

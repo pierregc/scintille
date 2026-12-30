@@ -39,6 +39,8 @@ function build(lang: string) {
 		/** A text about a night, `{from}`, `{to}`, `{zone}` and `{dates}`. */
 		night: (template: string, { start, end }: Pick<Night, 'start' | 'end'>) =>
 			fill(template, { from: hour(clock, start), to: hour(clock, end), zone: clock.zone(end), dates: day.formatRange(clock.shown(start), clock.shown(end)) }),
+		/** The dates of a night, with their year. */
+		dates: (start: number, end: number) => fullDay.formatRange(clock.shown(start), clock.shown(end)),
 		range: ({ from, to }: Pick<Period, 'from' | 'to'>) => day.formatRange(from, to),
 		/** A count, as a minimum when some of its data is missing. */
 		count: ({ flashes, state }: Count) => {

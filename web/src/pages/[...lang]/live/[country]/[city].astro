@@ -54,6 +54,8 @@ const replay = query && globe + query;
 const live = globe + liveQuery(city);
 const links = { replay: tc.replay, live: t.open };
 const month = figures?.periods.at(-1);
+const quote = night && w.quote(night);
+const picture = figures?.picture;
 const rows: { name: string; when?: string; count: Around }[] = !figures ? [] : [
 	...(night ? [{ name: night.running ? t.night.now : t.night.last, count: night }] : []),
 	...(figures.before ? [{ name: tc.before, count: figures.before }] : []),
@@ -67,6 +69,8 @@ const rows: { name: string; when?: string; count: Around }[] = !figures ? [] : [
 	{lang}
 	title={`${fill(tc.title, names)} · Scintille`}
 	description={fill(tc.description, names)}
+	image={picture}
+	imageAlt={picture && quote}
 	jsonLd={[
 		breadcrumbs([
 			{ name: 'Scintille', path: localePath(lang, '/') },
@@ -127,6 +131,16 @@ const rows: { name: string; when?: string; count: Around }[] = !figures ? [] : [
 			/>
 		)}
 		{figures && figures.storms.length === 0 && <section><h2>{tc.storms}</h2><p class="none">{t.noStorm}</p></section>}
+
+		{quote && (
+			<section>
+				<h2>{tc.share}</h2>
+				<div class="share">
+					{picture && <a href={picture}><img src={picture} width="1200" height="630" loading="lazy" alt={quote} /><span class="cap">{tc.download}</span></a>}
+					<blockquote>{quote}</blockquote>
+				</div>
+			</section>
+		)}
 
 		<nav class="around" aria-label={page.countries}>
 			{others.length > 0 && (
@@ -215,6 +229,32 @@ const rows: { name: string; when?: string; count: Around }[] = !figures ? [] : [
 	}
 	.none {
 		color: var(--soft);
+	}
+	.share {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+		gap: 24px 40px;
+		align-items: center;
+	}
+	.share img {
+		display: block;
+		width: 100%;
+		height: auto;
+		background: #080b11;
+	}
+	.share .cap {
+		display: inline-block;
+		padding: 12px 0;
+		color: var(--soft);
+	}
+	.share a:hover .cap {
+		color: var(--ink);
+	}
+	/* One click selects it whole. */
+	blockquote {
+		max-width: 40rem;
+		margin: 0;
+		user-select: all;
 	}
 	.around {
 		margin-top: 64px;

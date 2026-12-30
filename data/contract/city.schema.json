@@ -225,6 +225,28 @@
         }
       }
     },
+    "CityPicture": {
+      "description": "The picture of a night, 1200 by 630 pixels, ready to share.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "start", "flashes"],
+      "properties": {
+        "path": {
+          "description": "Stable: the picture of a later night replaces it.",
+          "type": "string",
+          "pattern": "^cities/[a-z0-9]+(-[a-z0-9]+)*\\.png$"
+        },
+        "start": {
+          "description": "Start of the night drawn.",
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "flashes": {
+          "description": "Flashes within 25 km, as written on it.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
     "CityDetail": {
       "description": "cities/<slug>.json: lightning around one city, last night, today and on the days before. Rewritten every hour.",
       "type": "object",
@@ -240,7 +262,8 @@
         "last_lightning",
         "days",
         "map",
-        "storms"
+        "storms",
+        "picture"
       ],
       "properties": {
         "schema_version": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
@@ -278,6 +301,10 @@
           "type": "array",
           "maxItems": 10,
           "items": { "$ref": "#/$defs/CityStorm" }
+        },
+        "picture": {
+          "description": "The picture of the night, once it is over, when it had lightning within 25 km and no data is missing. Null otherwise.",
+          "anyOf": [{ "$ref": "#/$defs/CityPicture" }, { "type": "null" }]
         }
       }
     }

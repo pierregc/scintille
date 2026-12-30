@@ -366,8 +366,8 @@ December 2026 storms end in 260 pairs of country and hour a day.
 | `region_files`, every 3 hours until December 2026 | 8 | 1,252 | 837 |
 | `region_files`, every hour | 24 | 3,800 | 800 |
 | `city_hourly`, `source_hourly` and the nights | 24 | 8,700 | 750 |
-| `city_flashes` and the city files | 24 | 5,900 | 1,000 |
-| Total | 48 | 22,700 | 2,900 |
+| `city_flashes`, the city files and their pictures | 24 | 6,500 | 1,030 |
+| Total | 48 | 23,300 | 2,900 |
 | Free tier, per day | | 330,000 | 33,000 |
 
 The first run of a table, which counts the 21 days of silver, reads about 2,800 objects once.
@@ -401,6 +401,11 @@ time already has its past.
   page, and keeps those within 25 km. Each run reads the hours tracked since the last one, a few files,
   or all of them when the list of cities changes. The city files list the ones that are over and have a
   public replay.
+- **Picture of a night.** Once a night with lightning is over, and complete, `city_picture.py` draws it
+  with Pillow: 1200 by 630 pixels, about 90 kB, at `cities/<slug>.png` ([ADR 0046](adr/0046-city-pages.md)).
+  It is drawn again only if late data changes its count, so a city takes about one write a day, and one
+  read an hour to know what is there. A picture that fails is logged and left out: the figures go out without it.
+  The typefaces are those of the site, in `fonts/` with their license.
 
 ## Active storms
 
