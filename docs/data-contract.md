@@ -360,6 +360,32 @@ A page reads three files, all `Cache-Control: public, max-age=300`:
 {"code": "GF", "last_hour": 12, "last_24_hours": 318, "today": 204}
 ```
 
+## Lightning per city
+
+`cities.json` (`CityList`) is the list of the cities with a page of their own, one file for the pipeline
+and the site: GeoNames id, permanent `slug`, country, name, position, time zone, the one language of the
+page and the satellite that counts there ([ADR 0046](adr/0046-city-pages.md)). `cities/<slug>.json`
+(`CityDetail`) is rewritten every hour, 32 KiB at most, `Cache-Control: public, max-age=300`.
+
+- **Around a city** means within 25 km of its centre, `flashes`, or 50 km, `within_50_km`. A flash
+  counts once, for the satellite with the best view, and is located within about 10 km.
+- **Days and nights are local**, as for the countries: `night` is under way from midnight on, the one
+  before until then. A period whose `end` is after `until` is still running.
+- **A satellite down** shows in `completeness`, the share of the ten-minute slots with flashes from it,
+  anywhere on Earth. Under about 0.9, show the count as a minimum.
+- **The map** holds the flashes within 60 km during the night when it has some within 25 km, else during
+  `last_lightning`. A storm can bring 40,000 in a night: above 1,500, one flash in `one_in` is listed,
+  evenly spread in time, and `flashes` counts them all.
+- `days` starts with the first day counted, so it has fewer than 30 entries while the history is
+  shorter.
+
+```json
+{"start": "2026-12-28T23:00:00Z", "end": "2026-12-29T11:00:00Z", "flashes": 443, "within_50_km": 941,
+ "completeness": 1.0, "first": "2026-12-29T01:05:53Z", "last": "2026-12-29T08:30:40Z",
+ "peak": {"start": "2026-12-29T01:15:00Z", "flashes": 144},
+ "hours": [0, 0, 193, 74, 5, 0, 0, 50, 99, 22, 0, 0]}
+```
+
 ## Historical cloud discovery
 
 `archive/clouds/manifests/YYYY-MM-DD.json` is the version 1 daily archive index
@@ -590,7 +616,7 @@ server can fetch `http://localhost:8787/live/manifest.json`. To regenerate:
 
 <!-- BEGIN GENERATED REFERENCE -->
 
-Contract version **2.13.0**. This section is generated from the schemas; edit the schemas, then run `uv run scintille-contract generate`.
+Contract version **2.14.0**. This section is generated from the schemas; edit the schemas, then run `uv run scintille-contract generate`.
 
 ### SchemaVersion
 
@@ -598,7 +624,7 @@ Defined in `data/contract/common.schema.json`.
 
 Contract version (SemVer). Any change that breaks existing readers needs a major bump.
 
-Value: `2.13.0`.
+Value: `2.14.0`.
 
 ### UtcTimestamp
 
@@ -1554,6 +1580,111 @@ regions/nights.json: lightning of the last night over every listed country, and 
 | `published_at` | [UtcTimestamp](#utctimestamp) | yes |  |  |
 | `until` | [UtcTimestamp](#utctimestamp) | yes |  | End of the last complete UTC hour: a night that ends later is still running. |
 | `nights` | array of [RegionNight](#regionnight) | yes |  | One entry per country, by code. New Zealand is absent: evening reflections of the sun are counted as flashes there. |
+
+### City
+
+Defined in `data/contract/city.schema.json`.
+
+One city, with a page in one language.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `id` | integer | yes | minimum `1` | GeoNames id. |
+| `slug` | string | yes | pattern `^[a-z0-9]+(-[a-z0-9]+)*$` | Name of its file and last part of its address. Unique, and never changes. |
+| `country` | string | yes | pattern `^[A-Z]{2}$` | Code of its country in countries.json. |
+| `name` | string | yes | minLength `1`, maxLength `200` | Name people there use. |
+| `lat` | number | yes | minimum `-90`, maximum `90` |  |
+| `lon` | number | yes | minimum `-180`, maximum `180` |  |
+| `time_zone` | string | yes | minLength `1` | IANA name. For the clock only, shown as UTC±N, never as a city. |
+| `language` | string | yes |  | The one language of its page. |
+| `source` | [Source](#source) | yes |  | The satellite that counts its flashes: the one with the best view. |
+
+### CityPeak
+
+Defined in `data/contract/city.schema.json`.
+
+The half hour with the most flashes within 25 km, starting at a quarter hour.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `start` | [UtcTimestamp](#utctimestamp) | yes |  |  |
+| `flashes` | integer | yes | minimum `1` |  |
+
+### CityPeriod
+
+Defined in `data/contract/city.schema.json`.
+
+Lightning around the city from start to the earlier of end and until.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `start` | [UtcTimestamp](#utctimestamp) | yes |  |  |
+| `end` | [UtcTimestamp](#utctimestamp) | yes |  |  |
+| `flashes` | integer | yes | minimum `0` | Within 25 km of the centre. |
+| `within_50_km` | integer | yes | minimum `0` |  |
+| `completeness` | number or null | yes |  | Share of the ten-minute slots of the period, up to until, with flashes from the satellite, anywhere on Earth. It is never quiet that long: well under 1, it was down, the count is a minimum and the period was not calm. Null when no hour of the period is over. |
+| `first` | [UtcTimestamp](#utctimestamp) or null | yes |  | First flash within 25 km. |
+| `last` | [UtcTimestamp](#utctimestamp) or null | yes |  | Last flash within 25 km. |
+| `peak` | [CityPeak](#citypeak) or null | yes |  |  |
+| `hours` | array of integer | yes | minimum `0` | Flashes within 25 km in each hour from start, up to until. They add up to flashes. |
+
+### CityDay
+
+Defined in `data/contract/city.schema.json`.
+
+One closed day of the clock of the city.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `day` | string | yes | pattern `^\d{4}-\d{2}-\d{2}$` | Local day, YYYY-MM-DD. |
+| `flashes` | integer | yes | minimum `0` | Within 25 km of the centre. |
+| `within_50_km` | integer | yes | minimum `0` |  |
+| `completeness` | number | yes | minimum `0`, maximum `1` | As in CityPeriod. |
+
+### CityMap
+
+Defined in `data/contract/city.schema.json`.
+
+Flashes within 60 km of the centre, in time order, one per entry of the three lists.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `start` | [UtcTimestamp](#utctimestamp) | yes |  |  |
+| `end` | [UtcTimestamp](#utctimestamp) | yes |  |  |
+| `flashes` | integer | yes | minimum `1` | All of them, listed or not. |
+| `one_in` | integer | yes | minimum `1` | 1 when every flash is listed, else only one flash in this many. |
+| `east` | array of integer | yes | minimum `-610`, maximum `610` | Hundreds of metres east of the centre. |
+| `north` | array of integer | yes | minimum `-610`, maximum `610` | Hundreds of metres north of the centre. |
+| `minute` | array of integer | yes | minimum `0`, maximum `1500` | Whole minutes since start. |
+
+### CityDetail
+
+Defined in `data/contract/city.schema.json`.
+
+cities/<slug>.json: lightning around one city, last night, today and on the days before. Rewritten every hour.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `schema_version` | [SchemaVersion](#schemaversion) | yes |  |  |
+| `published_at` | [UtcTimestamp](#utctimestamp) | yes |  |  |
+| `until` | [UtcTimestamp](#utctimestamp) | yes |  | End of the last complete UTC hour: a period that ends later is still running. |
+| `id` | integer | yes | minimum `1` | GeoNames id of the city. |
+| `night` | [CityPeriod](#cityperiod) | yes |  | From 18:00 to 06:00 on the clock of the city: the night under way from midnight on, the one before until then. |
+| `night_before` | [CityPeriod](#cityperiod) | yes |  |  |
+| `today` | [CityPeriod](#cityperiod) | yes |  | The local day under way. |
+| `last_lightning` | [CityPeriod](#cityperiod) or null | yes |  | The latest local day with lightning within 25 km, today included. Null when neither today nor days have any. |
+| `days` | array of [CityDay](#cityday) | yes |  | The closed local days, oldest first, up to 30; a day without lightning has a zero. |
+| `map` | [CityMap](#citymap) or null | yes |  | Flashes of the night when it has some within 25 km, else of last_lightning. Null without either. |
+
+### CityList
+
+Defined in `data/contract/city.schema.json`.
+
+scintille_contract/cities.json: the cities with a page of their own, shared by the pipeline and the site.
+
+| Field | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `cities` | array of [City](#city) | yes |  | By country code, then slug. |
 
 <!-- END GENERATED REFERENCE -->
 

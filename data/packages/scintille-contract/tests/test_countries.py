@@ -1,15 +1,18 @@
 from pathlib import Path
 
+import numpy as np
+from scintille_contract.cities import CITY_DETAIL_MAX_BYTES, city_list
 from scintille_contract.countries import (
     REGION_DETAIL_MAX_BYTES,
     REGION_INDEX_MAX_BYTES,
     REGION_NIGHTS_MAX_BYTES,
     country_list,
 )
-from scintille_contract.models import RegionDetail, RegionIndex, RegionNights
-from scintille_contract.ownership import MASK_VERSION
+from scintille_contract.models import CityDetail, RegionDetail, RegionIndex, RegionNights
+from scintille_contract.ownership import MASK_VERSION, SATELLITES, owner_index
 
 FIXTURES = Path(__file__).parents[4] / "fixtures" / "regions"
+CITIES = FIXTURES.parent / "cities"
 COUNTRIES = {c.code: c for c in country_list().countries}
 
 
@@ -69,3 +72,27 @@ def test_the_night_fixture_covers_calm_and_partial_nights() -> None:
     assert len(nights["BR"].cities) == 5
     assert nights["IS"].flashes == 0 and not nights["IS"].cities
     assert nights["NG"].completeness < 0.9
+
+
+def test_cities_have_one_address_and_the_satellite_that_sees_them_best() -> None:
+    cities = city_list().cities
+    assert len(cities) == len({c.slug for c in cities}) == len({c.id for c in cities}) == 26
+    assert [(c.country, c.slug) for c in cities] == sorted((c.country, c.slug) for c in cities)
+    owners = owner_index(np.array([c.lat for c in cities]), np.array([c.lon for c in cities]))
+    assert [c.source for c in cities] == [SATELLITES[i].source for i in owners]
+    for c in cities:
+        assert c.source in {s.source for s in COUNTRIES[c.country].satellites if s.counted}
+
+
+def test_city_fixtures_cover_a_storm_a_calm_night_and_no_lightning() -> None:
+    ids = {c.slug: c.id for c in city_list().cities}
+    details = {}
+    for path in CITIES.glob("*.json"):
+        assert path.stat().st_size < CITY_DETAIL_MAX_BYTES
+        details[path.stem] = CityDetail.model_validate_json(path.read_bytes())
+        assert details[path.stem].id == ids[path.stem]
+    assert details.keys() == {"guayaquil", "sao-paulo", "fortaleza", "johannesburg"}
+    storm = details["guayaquil"].night
+    assert (storm.flashes, sum(storm.hours)) == (443, 443)
+    assert details["sao-paulo"].night.flashes == 0 and details["sao-paulo"].map
+    assert not details["fortaleza"].last_lightning and not details["fortaleza"].map

@@ -18,6 +18,8 @@ from .automation import (
 )
 from .backfill import silver_flashes_backfill
 from .checks import DAILY, HOURLY, SILVER
+from .city_feed import cities_feed
+from .city_flashes import city_flashes
 from .city_hourly import city_hourly
 from .cyclones import cyclones_feed, cyclones_schedule, hourly_cyclones
 from .flash_archive import (
@@ -81,6 +83,8 @@ defs = Definitions(
         city_hourly,
         source_hourly,
         region_nights_feed,
+        city_flashes,
+        cities_feed,
         regions_feed,
     ],
     asset_checks=[*HOURLY, *DAILY, *DAILY_MAINTENANCE, *WEEKLY_MAINTENANCE],
