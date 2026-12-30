@@ -1,4 +1,4 @@
-import { type Country, type RegionDetail, type RegionIndex, SCHEMA_VERSION } from '../contract/types';
+import { type Country, type RegionDetail, type RegionIndex, type RegionNight, type RegionNights, SCHEMA_VERSION } from '../contract/types';
 
 /** The part of an R2 bucket the pages read. */
 export interface Bucket {
@@ -15,14 +15,23 @@ async function read<T extends { schema_version: string }>(bucket: Bucket, key: s
 	return body;
 }
 
-/** The two files a country page needs; throws when one is missing or unreadable. */
-export async function readCountry(bucket: Bucket, { code }: Country): Promise<{ index: RegionIndex; detail: RegionDetail }> {
-	const [index, detail] = await Promise.all([
+export interface CountryFiles {
+	index: RegionIndex;
+	detail: RegionDetail;
+	/** Its last night, counted to `until`; New Zealand has none. */
+	night?: RegionNight & { until: string };
+}
+
+/** The files a country page needs; throws when one is missing or unreadable, except the nights. */
+export async function readCountry(bucket: Bucket, { code }: Country): Promise<CountryFiles> {
+	const [index, detail, nights] = await Promise.all([
 		read<RegionIndex>(bucket, 'regions/index.json'),
 		read<RegionDetail>(bucket, `regions/${code}.json`),
+		read<RegionNights>(bucket, 'regions/nights.json').catch((error: unknown) => console.error('nights:', error)),
 	]);
 	if (!Number.isFinite(Date.parse(index.until)) || detail.code !== code) throw new Error(`regions/${code}.json is unreadable`);
-	return { index, detail };
+	const night = nights?.nights.find((item) => item.code === code);
+	return { index, detail, night: nights && night ? { ...night, until: nights.until } : undefined };
 }
 
 /** The repository fixtures a Preview is built with. */

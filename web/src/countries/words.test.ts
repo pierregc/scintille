@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RegionStorm } from '../contract/types';
+import { clockOf } from './clock';
 import { countryBySlug } from './list';
 import { words } from './words';
 
@@ -40,10 +41,22 @@ describe('texts of the country pages', () => {
 		expect(plain(fr.share(0.57))).toBe('57 %');
 	});
 
-	it('writes hours and days in UTC', () => {
+	it('writes hours and days on the clock of the country, with its distance from UTC', () => {
 		const until = Date.parse('2026-07-15T00:00:00Z');
-		expect(en.hour(until)).toBe('23:00–00:00 UTC');
-		expect(en.at('{time} UTC, {date}', until)).toBe('00:00 UTC, 15 July 2026');
+		const text = (zone: string) => {
+			const w = words('en', clockOf(zone));
+			return [w.hour(until), w.at('{time} {zone}, {date}', until), w.dayAt(until)];
+		};
+		expect(text('Africa/Accra')).toEqual(['23:00–00:00 UTC', '00:00 UTC, 15 July 2026', '15 July']);
+		expect(text('America/Guayaquil')).toEqual(['18:00–19:00 UTC−5', '19:00 UTC−5, 14 July 2026', '14 July']);
+		expect(text('Asia/Kolkata')).toEqual(['04:30–05:30 UTC+5:30', '05:30 UTC+5:30, 15 July 2026', '15 July']);
 		expect(plain(fr.range({ from: Date.parse('2026-06-15'), to: Date.parse('2026-07-14') }))).toBe('15 juin – 14 juillet');
+	});
+
+	it('writes the hours and dates of a night', () => {
+		const night = { start: Date.parse('2026-12-31T23:00:00Z'), end: Date.parse('2027-01-01T11:00:00Z') };
+		const august = { start: Date.parse('2026-08-31T23:00:00Z'), end: Date.parse('2026-09-01T02:00:00Z') };
+		expect(plain(words('es', clockOf('America/Guayaquil')).night('{dates}, de {from} a {to} {zone}', night))).toBe('31 de diciembre de 2026 – 1 de enero de 2027, de 18:00 a 06:00 UTC−5');
+		expect(plain(words('en', clockOf('America/Guayaquil')).night('{dates}, {from} to {to}', august))).toBe('31 August, 18:00 to 21:00');
 	});
 });

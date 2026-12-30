@@ -96,7 +96,8 @@ variable `DEPLOY_ENABLED` is `true`:
   `wrangler deploy --message <sha>`, then polls `https://scintille.app/version.json` until it reports the
   commit just deployed (up to 5 minutes) and notes the deploy next to the counters.
   It checks out the full history: each page's `lastmod` in the sitemap is the day the markup of the
-  page or its components last changed on `main` (`web/scripts/page-dates.mjs`). Last, it sends the
+  page or its components last changed on `main` (`web/scripts/page-dates.mjs`). Country pages have none:
+  their figures change every hour, not with a deploy. Last, it sends the
   pages whose `lastmod` moved to [IndexNow](https://www.indexnow.org/documentation)
   (`web/scripts/indexnow.mjs`); a failed call shows in the log and never fails the deploy. The key in
   `web/public/indexnow.txt` is public by design.
