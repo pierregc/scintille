@@ -75,3 +75,4 @@ What becomes easier, what becomes harder, what we must watch.
 | [0044](0044-baked-cloud-relief.md) | Cloud relief rendered with the frame | accepted |
 | [0045](0045-visit-counters.md) | Visit counters: daily totals instead of visits, in D1 | accepted |
 | [0046](0046-city-pages.md) | City pages: a few cities, one language each, one address for good | accepted |
+| [0047](0047-sampled-replays.md) | Fast replays draw a sample of the flashes | accepted |

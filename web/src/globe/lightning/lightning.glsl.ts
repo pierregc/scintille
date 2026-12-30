@@ -53,6 +53,15 @@ ${volumeFieldGlsl}
 #endif
 ${densityGlsl}
 void main() {
+	int kind = int(flashLook.x + 0.5);
+	bool ground = isGround(kind);
+	float hero = heroWeight(heroLot(flashShape.w, flashShape.x, ground), heroShare);
+	float point = pointBudget(flash.w);
+	// Most flashes of a fast replay stop here.
+	if (hero <= 0.0 && point <= 0.0) {
+		gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+		return;
+	}
 	vec3 normal = normalize(mat3(modelMatrix) * flash.xyz);
 	float glowLift = lift;
 #ifdef VOLUME
@@ -63,16 +72,13 @@ void main() {
 	vec3 center = (modelMatrix * vec4(flash.xyz * radius * (1.0 + glowLift), 1.0)).xyz;
 	float facing = dot(normal, normalize(cameraPosition - center));
 	// Near the floor only the sample drawn in full keeps its sprite: the cloud light carries the rest, the newest of which stay points from afar.
-	float hero = heroWeight(heroLot(flashShape.w, flashShape.x, isGround(int(flashLook.x + 0.5))), heroShare);
 	float pointKm = 2.0 * length(cameraPosition - center) / (projectionMatrix[1][1] * viewportHeight) / kmToWorld * viewScale;
-	float keep = max(hero, pointWeight(farness(pointKm), lightMapOff) * pointBudget(flash.w));
+	float keep = max(hero, pointWeight(farness(pointKm)) * point);
 	if (keep <= 0.0) {
 		gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 		return;
 	}
 	float seed = flashShape.w;
-	int kind = int(flashLook.x + 0.5);
-	bool ground = isGround(kind);
 	float age = wallAge(time, flash.w);
 	// Flashes facing away or past the storm view's budget skip the profile.
 	float shown = smoothstep(0.0, 0.1, facing) * onScreen(flash.w);

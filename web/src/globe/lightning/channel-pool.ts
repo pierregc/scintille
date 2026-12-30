@@ -3,6 +3,7 @@ import { CHANNEL, flashLook, flashSeed } from './channel';
 import { DENSITY, flashLot } from './density';
 import { FlashPlayback } from './playback';
 import { flickerLength, PROFILE } from './profile';
+import { inArea, type ViewArea } from './view-area';
 import { channelSkeleton, MAX_SEGMENTS, SEGMENT_FLOATS } from './skeleton';
 
 /** Floats per drawn segment: its skeleton segment, then its flash (direction, time, intensity, radius, duration, seed) and look (kind, leader, spread). */
@@ -17,6 +18,18 @@ const REBASE_MS = 6 * 3_600_000;
 /** Detections of two instruments this close in time (ms) and space (degrees) are one flash: it gets one channel. */
 const TWIN_MS = 400;
 const TWIN_DEG = 0.15;
+
+/** Ring index (oldest = 0) of the first flash at or after `time`. */
+function firstAt(ring: FlashRing, time: number): number {
+	let lo = 0;
+	let hi = ring.size;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if (ring.time[ring.slot(mid)] < time) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+}
 
 /** Called with a range of segments, in instances, whose data changed. */
 export type SegmentRangeListener = (start: number, count: number) => void;
@@ -48,8 +61,9 @@ export class ChannelPool {
 	/**
 	 * Keeps a slot for each flash of the sample still in its flicker phase at `sceneTime`: those whose lot is
 	 * under `share`, or fading out past it (1 keeps every flash); `enabled` false empties the pool.
+	 * With an `area`, only the flashes inside it.
 	 */
-	sync(sceneTime: number, playback = new FlashPlayback(), delays: SourceDelays = NO_DELAY, enabled = true, share = 1): void {
+	sync(sceneTime: number, playback = new FlashPlayback(), delays: SourceDelays = NO_DELAY, enabled = true, share = 1, area: ViewArea | null = null): void {
 		const ring = this.ring;
 		if (ring.generation !== this.#generation || delays !== this.#delays || !(Math.abs(sceneTime - this.origin) < REBASE_MS)) {
 			this.#generation = ring.generation;
@@ -59,21 +73,15 @@ export class ChannelPool {
 		const wanted: number[] = [];
 		if (enabled) {
 			const cutoff = sceneTime - playback.span(PROFILE.maxFlicker + CHANNEL.fade, sceneTime) - delays.max;
-			let lo = 0;
-			let hi = ring.size;
-			while (lo < hi) {
-				const mid = (lo + hi) >> 1;
-				if (ring.time[ring.slot(mid)] < cutoff) lo = mid + 1;
-				else hi = mid;
-			}
+			const lo = firstAt(ring, cutoff);
 			// Newest first, so a full pool keeps the latest channels.
-			for (let i = ring.size - 1; i >= lo && wanted.length < this.capacity; i--) {
+			for (let i = firstAt(ring, sceneTime - delays.min + 1) - 1; i >= lo && wanted.length < this.capacity; i--) {
 				const s = ring.slot(i);
-				if (ring.time[s] > sceneTime - delays.min) continue;
 				const playsAt = ring.time[s] + delays.ms[ring.source[s]];
 				if (playsAt > sceneTime) continue;
 				if (share < 1 && this.#lotOf(s) >= share * DENSITY.edge) continue;
 				if (playback.age(playsAt, sceneTime) >= flickerLength(ring.durationMs[s]) + CHANNEL.fade) continue;
+				if (area && !inArea(area, ring.lat[s], ring.lon[s])) continue;
 				if (this.#twin(wanted, s)) continue;
 				wanted.push(i);
 			}

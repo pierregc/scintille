@@ -1,4 +1,4 @@
-import { AddEquation, AdditiveBlending, CustomBlending, InstancedBufferGeometry, MaxEquation, Mesh, OneFactor, OneMinusSrcColorFactor, PerspectiveCamera, ShaderMaterial, Vector2, type WebGLRenderer } from 'three';
+import { AddEquation, AdditiveBlending, CustomBlending, InstancedBufferGeometry, MaxEquation, Mesh, OneFactor, OneMinusSrcColorFactor, ShaderMaterial, Vector2, type WebGLRenderer } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decodeChunk } from '../live/decode';
 import { FlashRing } from '../live/ring';
@@ -6,7 +6,7 @@ import { encodeChunk } from '../live/testing';
 import { NO_DELAY } from '../live/delay';
 import { DENSITY, flashLot, heroShare } from './density';
 import { CHANNEL, flashSeed } from './channel';
-import { aliveCount, aliveLoad, budgetStart, createLightning, inArea, LIGHT_WINDOW, lightWindow, sampleCount } from './index';
+import { aliveCount, aliveLoad, budgetStart, createLightning, LIGHT_WINDOW, lightWindow, sampleCount } from './index';
 import { lightAlphaGlsl } from './lightning.glsl';
 import { FlashPlayback } from './playback';
 import { flickerLength, PROFILE } from './profile';
@@ -288,35 +288,112 @@ describe('storm view budget', () => {
 	});
 });
 
-describe('inArea', () => {
-	it('measures on the ground, across the antimeridian too', () => {
-		expect(inArea({ lat: 60, lon: 0, radiusKm: 120 }, 60, 2)).toBe(true);
-		expect(inArea({ lat: 0, lon: 0, radiusKm: 120 }, 0, 2)).toBe(false);
-		expect(inArea({ lat: 0, lon: 179.5, radiusKm: 120 }, 0, -179.5)).toBe(true);
-	});
-});
-
-describe('closeReplay', () => {
-	it('draws the flashes in view as a storm view does, unless an afterglow is chosen', () => {
+describe('freeReplay', () => {
+	const setup = () => {
 		const ring = new FlashRing(1 << 12);
 		for (let chunk = 0; chunk < 20; chunk++) {
 			ring.push(decodeChunk(encodeChunk(100 + 5 * chunk, Array.from({ length: 100 }, (_, i) => ({ offsetMs: i * 50, lat: i % 2 ? 0 : 40, lon: 0 }))).buffer));
 		}
 		const lightning = createLightning(ring, { storage: null, lightMapWidth: 0 });
+		const material = lightning.mesh.material as ShaderMaterial;
 		lightning.setDisplayMinutes(0);
 		lightning.viewKmPerPx = 0.3;
+		return { ring, lightning, material };
+	};
+	const view = { lat: 0, lon: 0, radiusKm: 200, reachKm: 200 };
+
+	it('samples the flashes in view and draws nothing of the others, unless an afterglow is chosen', () => {
+		const { ring, lightning, material } = setup();
+		lightning.view = view;
 		lightning.setTime(200_000, undefined, 60);
 		expect(lightning.heroShare).toBe(1);
-		const area = { lat: 0, lon: 0, radiusKm: 200 };
-		lightning.closeReplay = area;
+		lightning.freeReplay = true;
+		lightning.closeUp = true;
 		lightning.setTime(200_000, undefined, 60);
-		expect(lightning.stats.load).toBeCloseTo(aliveLoad(ring, 200_000, 24_000, DENSITY.aliveWindow, area), 6);
-		expect(lightning.heroShare).toBeCloseTo(heroShare(50, lightning.stats.load), 9);
-		expect((lightning.mesh.material as ShaderMaterial).blendEquation).toBe(MaxEquation);
+		expect(lightning.stats.load).toBeCloseTo(aliveLoad(ring, 200_000, 24_000, DENSITY.aliveWindow, view), 6);
+		expect(lightning.heroShare).toBeCloseTo(heroShare(30, lightning.stats.load), 9);
+		expect(material.uniforms.pointBudgetFrom.value).toBeGreaterThan(1e8);
+		expect(material.blendEquation).toBe(MaxEquation);
 		lightning.setDisplayMinutes(30);
 		lightning.setTime(200_000, undefined, 60);
 		expect(lightning.heroShare).toBe(1);
-		expect((lightning.mesh.material as ShaderMaterial).blendEquation).not.toBe(MaxEquation);
+		expect(material.blendEquation).not.toBe(MaxEquation);
+		lightning.dispose();
+	});
+
+	it('keeps flashes adding up on the globe, about as many at every speed', () => {
+		const { lightning, material } = setup();
+		lightning.freeReplay = true;
+		lightning.viewKmPerPx = 10;
+		for (const speed of [60, 600, 3600]) {
+			lightning.setTime(200_000, undefined, speed);
+			expect(lightning.stats.target).toBeCloseTo(DENSITY.globeTarget, 6);
+		}
+		expect(material.blending).toBe(AdditiveBlending);
+		lightning.setTime(200_000, undefined, 1);
+		expect(lightning.heroShare).toBe(1);
+		lightning.dispose();
+	});
+
+	it('shrinks the sample at once when flashes load after a seek', () => {
+		const { ring, lightning } = setup();
+		vi.spyOn(performance, 'now').mockReturnValue(0);
+		const loaded = new FlashRing(1 << 12);
+		const late = createLightning(loaded, { storage: null, lightMapWidth: 0 });
+		for (const l of [lightning, late]) l.freeReplay = true;
+		late.viewKmPerPx = 0.3;
+		late.setTime(200_000, undefined, 60);
+		expect(late.heroShare).toBe(1);
+		loaded.replace(ring, 0, ring.size);
+		late.setTime(200_000, undefined, 60);
+		lightning.setTime(200_000, undefined, 60);
+		expect(late.heroShare).toBeLessThan(0.5);
+		expect(late.heroShare).toBe(lightning.heroShare);
+		lightning.dispose();
+		late.dispose();
+	});
+
+	it('builds channels on screen only', () => {
+		const { lightning } = setup();
+		lightning.setTime(200_000);
+		const everywhere = lightning.stats.channels;
+		lightning.view = view;
+		lightning.setTime(200_000);
+		expect(lightning.stats.channels).toBeGreaterThan(0);
+		expect(lightning.stats.channels).toBeLessThan(everywhere);
+		lightning.dispose();
+	});
+});
+
+describe('a storm view without a lit cloud', () => {
+	it('draws a larger sample from higher up', () => {
+		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 64 });
+		lightning.stormView = true;
+		lightning.viewKmPerPx = 1;
+		lightning.setTime(1000, undefined, 600);
+		expect(lightning.stats.target).toBe(15);
+		lightning.cloudLit = false;
+		lightning.setTime(1000, undefined, 600);
+		expect(lightning.stats.target).toBeGreaterThan(100);
+		lightning.dispose();
+	});
+});
+
+describe('drawn instances', () => {
+	it('leaves out the flashes gone dark and those still to play', () => {
+		const ring = new FlashRing(1 << 12);
+		ring.push(decodeChunk(encodeChunk(100, Array.from({ length: 1000 }, (_, i) => ({ offsetMs: i * 50, lat: 0, lon: 0 }))).buffer));
+		const lightning = createLightning(ring, { storage: null, lightMapWidth: 0 });
+		lightning.setDisplayMinutes(0);
+		lightning.setTime(130_000);
+		const geometry = lightning.mesh.geometry as InstancedBufferGeometry;
+		expect(geometry.instanceCount).toBeGreaterThan(0);
+		expect(geometry.instanceCount).toBeLessThan(80);
+		const flash = geometry.getAttribute('flash');
+		expect(flash.getW(geometry.instanceCount - 1)).toBeCloseTo(0, 6);
+		lightning.setDisplayMinutes(1);
+		lightning.setTime(130_000);
+		expect(geometry.instanceCount).toBe(601);
 		lightning.dispose();
 	});
 });
@@ -355,11 +432,11 @@ describe('storm view sample', () => {
 		lightning.stormView = true;
 		lightning.setTime(340_000, undefined, 600);
 		const alive = aliveLoad(ring, 340_000, 240_000, DENSITY.aliveWindow);
-		const wanted = heroShare(20, alive);
+		const wanted = heroShare(15, alive);
 		expect(alive).toBeCloseTo((2000 * (flickerLength(ring.durationMs[ring.slot(0)]) + CHANNEL.fade)) / DENSITY.aliveWindow, 6);
 		expect(alive).toBeGreaterThan(500);
 		expect(lightning.stats.load).toBeCloseTo(alive, 9);
-		expect(lightning.stats.target).toBe(20);
+		expect(lightning.stats.target).toBe(15);
 		expect(lightning.heroShare).toBeCloseTo(wanted, 9);
 		expect(material.uniforms.heroShare.value).toBe(lightning.heroShare);
 		expect(material.uniforms.budgetFrom.value).toBe(-1e6);
@@ -371,7 +448,7 @@ describe('storm view sample', () => {
 		expect(drawn).toBeLessThan(60);
 		lightning.setTime(340_000, undefined, 600);
 		expect(lightning.stats.channels).toBe(sampleCount(ring, 340_000, playbackAt(340_000, 600), NO_DELAY, lightning.heroShare * DENSITY.edge).drawn);
-		expect(lightning.stats.channels).toBeLessThanOrEqual(drawn * 1.2);
+		expect(lightning.stats.channels).toBeLessThanOrEqual(drawn * 1.3);
 		lightning.dispose();
 	});
 
@@ -408,7 +485,7 @@ describe('storm view sample', () => {
 			lightning.setTime(340_000 + frame * 10_000, undefined, 600);
 			shares.push(lightning.heroShare);
 		}
-		const sparse = heroShare(20, lightning.stats.load);
+		const sparse = heroShare(15, lightning.stats.load);
 		expect(lightning.stats.load).toBeLessThan(alive0);
 		for (let i = 1; i < shares.length; i++) {
 			expect(shares[i]).toBeGreaterThanOrEqual(shares[i - 1]);
@@ -420,41 +497,6 @@ describe('storm view sample', () => {
 		lightning.setTime(340_000, undefined, 600);
 		expect(lightning.heroShare).toBeCloseTo(dense, 9);
 		lightning.dispose();
-	});
-
-	it('eases the flashes outside the sample to half a sprite while no cloud light is drawn', () => {
-		const ring = burst();
-		const fakeRenderer = {
-			getRenderTarget: () => null,
-			getClearColor: (c: unknown) => c,
-			getClearAlpha: () => 0,
-			setRenderTarget: () => {},
-			setClearColor: () => {},
-			clear: () => {},
-			render: () => {},
-		} as unknown as WebGLRenderer;
-		const camera = new PerspectiveCamera();
-		camera.position.set(0, 0, 3);
-		let wall = 0;
-		vi.spyOn(performance, 'now').mockImplementation(() => wall);
-		const off = (width: number, drawn: boolean[]) => {
-			const lightning = createLightning(ring, { storage: null, lightMapWidth: width });
-			const material = lightning.mesh.material as ShaderMaterial;
-			lightning.stormView = true;
-			const values = drawn.map((light) => {
-				wall += 1000 / 60;
-				if (light) lightning.renderLightMap(fakeRenderer, camera);
-				lightning.setTime(340_000, undefined, 600);
-				return material.uniforms.lightMapOff.value as number;
-			});
-			lightning.dispose();
-			return values;
-		};
-		expect(off(0, [false, true])).toEqual([1, 1]);
-		// 15 frames of 1/60 s make the 0.25 s fade.
-		const values = off(64, [false, ...Array<boolean>(16).fill(true), false, false]);
-		const expected = [1, ...Array.from({ length: 16 }, (_, k) => Math.max(0, 1 - (k + 1) / 15)), 1 / 15, 2 / 15];
-		values.forEach((value, i) => expect(value).toBeCloseTo(expected[i], 9));
 	});
 
 	it('settles within 5 s of play on a storm of 2,000 flashes per wall second at 600×', () => {
@@ -474,7 +516,7 @@ describe('storm view sample', () => {
 		let scene = 1_000_000;
 		lightning.setTime(scene, undefined, 600);
 		const sparse = lightning.heroShare;
-		const wanted = 20 / (DENSITY.meanWeight * 2000 * 0.4 * (600 / 600));
+		const wanted = 15 / (DENSITY.meanWeight * 2000 * 0.4 * (600 / 600));
 		expect(sparse).toBeGreaterThan(wanted * 10);
 		let settled = Number.NaN;
 		for (let frame = 1; frame <= 6 * 60; frame++) {

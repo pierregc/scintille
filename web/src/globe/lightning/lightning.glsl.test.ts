@@ -29,10 +29,10 @@ describe('glow shader', () => {
 		expect(lightningVertexShader).toContain('glowShare(viewKmPerPx, nearGlowLevel, glowLevel)');
 	});
 
-	it('keeps a sprite near the floor for the sample only, and from afar or without a cloud light for the newest flashes', () => {
+	it('keeps a sprite near the floor for the sample only, and from afar for the newest flashes of a storm view', () => {
 		expect(lightningVertexShader).toContain(densityGlsl);
-		expect(lightningVertexShader).toContain('float hero = heroWeight(heroLot(flashShape.w, flashShape.x, isGround(int(flashLook.x + 0.5))), heroShare);');
-		expect(lightningVertexShader).toContain('float keep = max(hero, pointWeight(farness(pointKm), lightMapOff) * pointBudget(flash.w));');
+		expect(lightningVertexShader).toContain('float hero = heroWeight(heroLot(flashShape.w, flashShape.x, ground), heroShare);');
+		expect(lightningVertexShader).toContain('float keep = max(hero, pointWeight(farness(pointKm)) * point);');
 		expect(lightningVertexShader).toContain('brightness *= keep;');
 	});
 
