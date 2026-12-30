@@ -378,13 +378,12 @@ page and the satellite that counts there ([ADR 0046](adr/0046-city-pages.md)). `
   evenly spread in time, and `flashes` counts them all.
 - `days` starts with the first day counted, so it has fewer than 30 entries while the history is
   shorter.
-- **`storms`** are those whose outline came within 25 km in the last 60 days, up to ten, latest first.
-  Only storms of level 3 and above that are over, with a public replay. Their `flashes` and `level` are
+- **`storms`** are those whose outline came within 25 km in the last 60 days, in an hour with a flash
+  that close, up to ten, latest first. Only storms of level 3 and above that are over, with a public replay. Their `flashes` and `level` are
   of the whole storm, `start`, `end` and `closest` of its passage.
 - **`picture`** is the image of `night`, once it is over, when it had lightning and no data is missing:
-  null the rest of the time. Its address is stable, `Cache-Control: public, max-age=3600`: show it only
-  beside the same `start` and `flashes`, and add the date to the address so that no cache serves an older
-  one.
+  null the rest of the time. Its address is stable, `Cache-Control: public, max-age=300`: show it only
+  beside the same `start` and `flashes`. No query string: the edge refuses them on this host.
 
 ```json
 {"start": "2026-12-28T23:00:00Z", "end": "2026-12-29T11:00:00Z", "flashes": 443, "within_50_km": 941,

@@ -13,6 +13,7 @@ import numpy as np
 import polars as pl
 from dagster import AssetKey, MaterializeResult, asset
 from pyiceberg.catalog import Catalog
+from pyiceberg.table import Table
 from scintille_contract.cities import CITY_DETAIL_MAX_BYTES, CITY_MAP_FLASHES, city_list
 from scintille_contract.models import (
     SCHEMA_VERSION,
@@ -156,9 +157,25 @@ def city_storms(
     }
 
 
+def that_struck(passages: pl.DataFrame, struck: pl.DataFrame, since: datetime) -> pl.DataFrame:
+    """Without the storms that had no flash near the city: an outline is wider than its flashes."""
+    # Nothing was counted before `since`: these storms stay.
+    near = pl.col("near").fill_null(pl.col("hour") < since)
+    return (
+        passages.join(
+            struck.select("hour", "city_id", near=pl.col("near") > 0),
+            on=["hour", "city_id"],
+            how="left",
+        )
+        .filter(near.any().over("storm_id", "city_id"))
+        .drop("near")
+    )
+
+
 def read_storms(
-    catalog: Catalog, until: datetime, published: Collection[str]
+    catalog: Catalog, counts: Table, progress: Progress, published: Collection[str]
 ) -> Mapping[int, Sequence[CityStorm]]:
+    until = progress.until
     tables = [load(catalog, t.identifier) for t in (STORM_PASSAGES, STORM_NAMES, STORM_LEVELS)]
     if any(table is None for table in tables):
         return {}
@@ -170,10 +187,18 @@ def read_storms(
     )
     if rows.is_empty():
         return {}
+    ids = ", ".join(str(c.id) for c in city_list().cities)
+    window = _between("hour", until - STORM_WINDOW, until)
+    struck = _rows(
+        counts, f"near > 0 AND city_id IN ({ids}) AND {window}", ("hour", "city_id", "near")
+    )
+    rows = that_struck(rows, struck, progress.since)
+    if rows.is_empty():
+        return {}
     first = rows["storm_start"].min()
     assert isinstance(first, datetime)
-    ids = ", ".join(f"'{i}'" for i in sorted(set(rows["storm_id"])))
-    these = f"storm_start >= '{first.isoformat()}' AND storm_id IN ({ids})"
+    storm_ids = ", ".join(f"'{i}'" for i in sorted(set(rows["storm_id"])))
+    these = f"storm_start >= '{first.isoformat()}' AND storm_id IN ({storm_ids})"
     return city_storms(
         rows,
         _rows(names, these, ("storm_id", "slug", "name")),
@@ -309,7 +334,7 @@ def cities_feed(lake: LakeResource, feed_bucket: FeedResource) -> MaterializeRes
         progress,
         _rows(counts, f"city_id IN ({ids}) AND {window}", tuple(CITY_HOURLY.schema.names())),
         _rows(sources, window, ("hour", "source", *SLOTS)),
-        read_storms(catalog, progress.until, published_slugs(store)),
+        read_storms(catalog, counts, progress, published_slugs(store)),
         read_flashes,
         utc_now(),
     )

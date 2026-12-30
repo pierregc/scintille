@@ -1,6 +1,7 @@
 import type { Country, RegionStorm, Source } from '../contract/types';
 import { LIVE_DELAY_MS } from '../globe/live/delay';
 import { DICTIONARIES, LANGS } from '../i18n';
+import { placeNames } from '../i18n/places';
 import { fill } from '../i18n/text';
 import { type Clock, UTC } from './clock';
 import type { Count, Night, Period } from './figures';
@@ -62,9 +63,9 @@ function build(lang: string) {
 			if (sea) return fill(live.offshore, { sea: sea[1], place: sea[2] });
 			const parts = label.split(', ');
 			const named = byEnglishName.get(plain(parts[parts.length - 1]));
-			if (!named) return label;
-			if (named === country && parts.length > 1) return parts.slice(0, -1).join(', ');
-			return [...parts.slice(0, -1), countryName(named, lang)].join(', ');
+			if (!named) return placeNames(parts, lang).join(', ');
+			if (named === country && parts.length > 1) return placeNames(parts.slice(0, -1), lang).join(', ');
+			return [...placeNames(parts.slice(0, -1), lang), countryName(named, lang)].join(', ');
 		},
 		stormFacts: ({ t_start, flashes, level }: RegionStorm) =>
 			fill(t.storm, { date: day.format(clock.shown(Date.parse(t_start))), n: number.format(flashes), level: live.levels[Math.min(Math.max(level, 1), live.levels.length) - 1] }),

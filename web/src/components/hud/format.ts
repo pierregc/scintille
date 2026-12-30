@@ -3,6 +3,7 @@ import type { FocusStatus } from '../../globe/focus';
 import { ACTIVE_STALE_MS } from '../../globe/focus/active';
 import { formatAge, SOURCE_LABELS } from '../../globe/live/freshness';
 import { SAME_TIME_MS, type TrackObservation } from '../../globe/scene-time';
+import { placeNames } from '../../i18n/places';
 import { fill, type Text } from '../../i18n/text';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -84,9 +85,12 @@ export function zoneLabel(timeZone = localZone(), ms = Date.now()): string {
 /** A storm's published English name, with its country in the language of the page. */
 export function stormLabel({ label, country_code }: Pick<StormSummary, 'label' | 'country_code'>, t: Text): string {
 	if (!country_code) return label.replace(/^(.+), off (.+)$/, (_, sea: string, place: string) => fill(t.offshore, { sea, place }));
-	if (t.lang === 'en' || !/^[A-Z]{2}$/.test(country_code)) return label;
+	const parts = label.split(', ');
+	const places = placeNames(parts.slice(0, -1), t.lang);
+	const last = parts[parts.length - 1];
+	if (t.lang === 'en' || !/^[A-Z]{2}$/.test(country_code)) return [...places, last].join(', ');
 	const country = new Intl.DisplayNames(t.locale, { type: 'region', fallback: 'none' }).of(country_code);
-	return country ? [...label.split(', ').slice(0, -1), country].join(', ') : label;
+	return [...places, country ?? last].join(', ');
 }
 
 /** Name of an ADR 0009 level. */
