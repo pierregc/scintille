@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { inMapRange } from '../map/mode';
 import { parseLiveView, parsePast, parseReplayLocation, replayUrl, withoutPast } from './url';
 
 it('round trips a heading and leaves north out of the link', () => {
@@ -36,6 +37,9 @@ it('reads a live view without a storm, from higher up on a screen narrower than 
 	expect(parseReplayLocation(url)).toBeNull();
 	expect(parseLiveView(url, 1.6)).toEqual({ lat: 46.5, lon: 2.5, altitude: 1600, tilt: 0 });
 	expect(parseLiveView(url, 0.5)?.altitude).toBe(3200);
+	const town = new URL('https://scintille.app/es/?view=-31.4,-58,250,0');
+	expect(parseLiveView(town, 0.8)?.altitude).toBe(312.5);
+	expect(inMapRange(parseLiveView(town, 0.46)?.altitude ?? Infinity, false)).toBe(true);
 	for (const search of ['', '?view=91,0,20,0', '?view=1,2', '?storm=one&view=46.5,2.5,1600,0']) expect(parseLiveView(new URL(`https://scintille.app/${search}`), 1)).toBeUndefined();
 });
 

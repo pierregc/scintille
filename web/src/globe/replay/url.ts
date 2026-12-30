@@ -1,4 +1,5 @@
 import { type CameraView, FLIGHT } from '../flight';
+import { MAP } from '../map/mode';
 
 export interface ReplayLocation {
 	slug: string;
@@ -33,10 +34,15 @@ function parsePlayback(url: URL): Pick<ReplayLocation, 'speed' | 'paused'> {
 	return { speed: Number.isFinite(speed) && speed > 0 && speed <= 3600 ? speed : 60, paused: url.searchParams.get('paused') === '1' };
 }
 
-/** View of a link without a storm. Its altitude fits a square screen; a narrower one starts higher to show as much. */
+/** Highest start of a view meant for the map, on a narrow screen. */
+const MAP_TOP_KM = MAP.inKm - 20;
+
+/** View of a link without a storm. Its altitude fits a square screen; a narrower one starts higher to show as much, but never leaves the map. */
 export function parseLiveView(url: URL, aspect: number): CameraView | undefined {
 	const view = url.searchParams.has('storm') ? undefined : parseView(url);
-	return view && { ...view, altitude: view.altitude / Math.min(1, aspect) };
+	if (!view) return undefined;
+	const altitude = view.altitude / Math.min(1, aspect);
+	return { ...view, altitude: view.altitude < MAP_TOP_KM ? Math.min(altitude, MAP_TOP_KM) : altitude };
 }
 
 export type PastLocation = Required<Pick<ReplayLocation, 'time' | 'speed' | 'paused'>>;

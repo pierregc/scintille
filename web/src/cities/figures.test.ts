@@ -68,7 +68,7 @@ describe('what others can take', () => {
 
 	it('is the picture of this night, with the same count', () => {
 		const { picture } = files.guayaquil;
-		expect(read('guayaquil').figures.picture).toBe('https://data.scintille.app/cities/guayaquil.png?night=2026-12-28');
+		expect(read('guayaquil').figures.picture).toBe('https://data.scintille.app/cities/guayaquil.png');
 		expect(read('sao-paulo').figures.picture).toBeUndefined();
 		expect(read('guayaquil', { picture: picture && { ...picture, start: '2026-12-27T23:00:00Z' } }).figures.picture).toBeUndefined();
 		expect(read('guayaquil', { picture: picture && { ...picture, flashes: 442 } }).figures.picture).toBeUndefined();

@@ -26,7 +26,8 @@ test('tells a storm of last night in the HTML, with its map, its hours and its r
 	]) assert.match(text, new RegExp(part));
 	assert.match(html, /href="\/es\/\?time=[^"]+Z&(?:amp;|#38;)?view=-2\.196,-79\.886,250,0"/);
 	assert.match(html, /href="\/es\/live\/ecuador\/"/);
-	assert.match(html, /property="og:image" content="https:\/\/data\.scintille\.app\/cities\/guayaquil\.png\?night=\d{4}-\d{2}-\d{2}"/);
+	assert.match(html, /property="og:image" content="https:\/\/data\.scintille\.app\/cities\/guayaquil\.png"/);
+	assert.doesNotMatch(html, /data\.scintille\.app[^"]*\?/, 'the edge blocks query strings on the data host');
 	assert.match(text, /Descargar la imagen Noche del .* en Guayaquil: 443 rayos vistos por el satélite GOES-East .* Fuente: Scintille \(scintille\.app\), datos de NOAA\./);
 	assert.doesNotMatch(html, / style=|hreflang="x-default"/);
 });

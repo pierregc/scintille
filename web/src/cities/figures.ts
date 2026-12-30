@@ -57,10 +57,10 @@ export interface CityFigures {
 
 const DATA_URL = 'https://data.scintille.app/';
 
-/** The night is in the address, so that a network that keeps pictures asks for the new one. */
+/** Without a query string: the edge blocks them on this host (infra/terraform/edge.tf). */
 function pictureOf({ night, picture }: CityDetail): string | undefined {
 	if (!picture || picture.start !== night.start || picture.flashes !== night.flashes) return undefined;
-	return `${DATA_URL}${picture.path}?night=${picture.start.slice(0, 10)}`;
+	return DATA_URL + picture.path;
 }
 
 const time = (stamp: string | null) => (stamp === null ? null : Date.parse(stamp));
