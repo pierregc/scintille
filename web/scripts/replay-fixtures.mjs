@@ -21,7 +21,7 @@ export function replayFixtures() {
 					await mkdir(dirname(target), { recursive: true });
 					await copyFile(join(root, path), target);
 				}
-				await cp(join(root, 'regions'), join(fileURLToPath(dir), '_replay-fixtures', 'regions'), { recursive: true });
+				for (const pages of ['regions', 'cities']) await cp(join(root, pages), join(fileURLToPath(dir), '_replay-fixtures', pages), { recursive: true });
 				const cloudPath = 'archive/clouds/manifests/2026-07-15.json';
 				/** @type {import('../src/globe/clouds/manifest').CloudManifest} */
 				const cloud = JSON.parse(await readFile(join(root, cloudPath), 'utf8'));

@@ -1,9 +1,11 @@
 ---
 import { env } from 'cloudflare:workers';
+import { citiesOf, cityPath } from '../../../cities/list';
 import Amount from '../../../components/country/Amount.astro';
 import Days from '../../../components/country/Days.astro';
 import Frame from '../../../components/country/Frame.astro';
 import Storms from '../../../components/country/Storms.astro';
+import type { RegionStorm } from '../../../contract/types';
 import { clockOf } from '../../../countries/clock';
 import { fixtureBucket, readCountry } from '../../../countries/feed';
 import { countryFigures } from '../../../countries/figures';
@@ -37,12 +39,14 @@ const w = words(lang, clock);
 const name = countryName(country, lang);
 const [label] = fill(t.heading, { country: '\n' }).split('\n');
 const neighbours = neighboursOf(country, lang);
+const cities = citiesOf(country);
 const seen = (family: string) => country.satellites.some(({ source, counted }) => counted > 0 && source.startsWith(family));
 const night = figures?.night;
 const calm = night?.flashes === 0 && night.state === 'complete';
 const month = figures?.periods.at(-1);
 const dayBefore = (figures?.until ?? 0) - 86_400_000;
 const lastSeen = figures?.quiet ? figures.days.findLast(({ flashes }) => flashes > 0) : undefined;
+const listed = (storms: RegionStorm[]) => storms.map((storm) => ({ slug: storm.slug, name: w.stormName(storm, country), facts: w.stormFacts(storm) }));
 const sameStorms = figures && figures.latest.length === figures.biggest.length && figures.latest.every((storm) => figures.biggest.some(({ slug }) => slug === storm.slug));
 ---
 
@@ -113,17 +117,23 @@ const sameStorms = figures && figures.latest.length === figures.biggest.length &
 				{figures.latest.length === 0 && figures.biggest.length === 0 ? (
 					<section><h2>{t.recent}</h2><p class="none">{t.noStorm}</p></section>
 				) : sameStorms ? (
-					<Storms title={t.recent} storms={figures.latest} {country} {lang} {w} />
+					<Storms title={t.recent} storms={listed(figures.latest)} {lang} />
 				) : (
 					<Fragment>
-						<Storms title={t.latest} storms={figures.latest} {country} {lang} {w} />
-						<Storms title={t.biggest} storms={figures.biggest} {country} {lang} {w} />
+						<Storms title={t.latest} storms={listed(figures.latest)} {lang} />
+						<Storms title={t.biggest} storms={listed(figures.biggest)} {lang} />
 					</Fragment>
 				)}
 			</div>
 		)}
 
 		<nav class="around" aria-label={DICTIONARIES[lang].page.countries}>
+			{cities.length > 0 && (
+				<Fragment>
+					<h2>{DICTIONARIES[lang].city.pages}</h2>
+					<ul class="places">{cities.map((city) => <li><a href={cityPath(city, country)} hreflang={city.language}>{city.name}</a></li>)}</ul>
+				</Fragment>
+			)}
 			{neighbours.length > 0 && (
 				<Fragment>
 					<h2>{t.neighbours}</h2>
@@ -172,6 +182,9 @@ const sameStorms = figures && figures.latest.length === figures.biggest.length &
 	}
 	.around {
 		margin-top: 64px;
+	}
+	ul + h2 {
+		margin-top: 36px;
 	}
 	.notice {
 		max-width: 38rem;

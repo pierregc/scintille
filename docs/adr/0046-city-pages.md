@@ -50,7 +50,12 @@ More cities, or more languages, wait for the results of these: a decision at the
 
 - The satellite counts flashes, ground networks count strikes: their figures are often twice as high.
   The page says so.
-- Adding a city means one line in `cities.json`. Its map covers the days silver still has, its counts
+- The map of a page is drawn in the page, as SVG, on shapes prepared once per city in `city_maps.json`
+  (Natural Earth and GeoNames, 1 to 2 kB each): no map service, no script.
+- A page is rendered like a country page ([ADR 0005](0005-hosting-and-dynamic-pages.md)): 5 minutes at
+  the edge, one R2 read when it is not there, 404 for an unknown city, 503 without its file.
+- Adding a city means one line in `cities.json` and a run of
+  `scintille_pipelines.geodata.build --cities`. Its map covers the days silver still has, its counts
   every day since December 2026.
 - A slug never changes: it is an address others link to.
 - 200 cities would take 4,800 writes a day, still in the free tier.

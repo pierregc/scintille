@@ -7,7 +7,7 @@ export interface Bucket {
 
 const MAJOR = SCHEMA_VERSION.split('.')[0];
 
-async function read<T extends { schema_version: string }>(bucket: Bucket, key: string): Promise<T> {
+export async function read<T extends { schema_version: string }>(bucket: Bucket, key: string): Promise<T> {
 	const object = await bucket.get(key);
 	if (!object) throw new Error(`${key} is missing`);
 	const body = JSON.parse(await object.text()) as T;

@@ -1,23 +1,14 @@
 // Asks the built Worker for country pages in every case ADR 0005 lists. Runs after `pnpm build`.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { countryWorker } from './country-worker.mjs';
+import { countryWorker, readPage, weight } from './country-worker.mjs';
 
-const DIST = join(import.meta.dirname, '..', 'dist', 'client');
 const HOUR = 3_600_000;
 
 const worker = await countryWorker();
 after(() => worker.close());
 
-/** A page as it reads without any script. */
-async function page(path) {
-	const response = await worker.get(path);
-	const html = await response.text();
-	return { status: response.status, headers: response.headers, html, text: html.replace(/<script\b[\s\S]*?<\/script>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') };
-}
-
+const page = (path) => readPage(worker, path);
 const cacheControl = ({ headers }) => headers.get('cache-control');
 
 test('gives every figure of a country with its period and hour, in the HTML', async () => {
@@ -123,9 +114,6 @@ test('serves a page again from the cache, whatever the query', async () => {
 
 test('weighs less than 50 kB without the fonts', async () => {
 	const { html } = await page('/fr/live/brazil/');
-	const files = [...html.matchAll(/<(?:link|script)\b[^>]*\s(?:href|src)="(\/_astro\/[^"]+\.(?:css|js))"/g)].map(([, path]) => path);
-	assert.ok(files.length > 0);
-	const sizes = await Promise.all(files.map(async (path) => (await readFile(join(DIST, path))).length));
-	const total = sizes.reduce((sum, size) => sum + size, Buffer.byteLength(html));
+	const total = await weight(html);
 	assert.ok(total < 50_000, `${total} bytes`);
 });
