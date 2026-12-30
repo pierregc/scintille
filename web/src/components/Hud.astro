@@ -96,9 +96,10 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 				<label class="level"><span class="cap">{t.flashes}</span><input type="range" min="0" max="100" step="1" value="80" data-level="flashes" /></label>
 			</div>
 		</div>
-		<div class="afterglow" data-afterglow>
-			<span class="cap" id="afterglow-label">{t.afterglow}</span>
-			<div class="opts" role="radiogroup" aria-labelledby="afterglow-label" data-display></div>
+		<div class="shown">
+			<span class="cap" id="shown-label">{t.flashesShown}</span>
+			<div class="opts" role="radiogroup" aria-labelledby="shown-label" aria-describedby="shown-line" data-display></div>
+			<p class="line" id="shown-line" role="status" data-shown-line></p>
 		</div>
 	</div>
 
@@ -527,23 +528,30 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		border: 0;
 		border-radius: 50%;
 	}
-	.afterglow {
+	.shown {
 		display: grid;
 		gap: 6px;
 		justify-items: end;
 	}
+	.shown .line {
+		max-width: 16rem;
+		color: var(--soft);
+		font: 300 13px/1.35 var(--sans);
+		text-align: right;
+	}
 	.opts {
 		display: flex;
-		gap: 12px;
+		gap: 16px;
 		align-items: baseline;
 	}
 	.opts :global(button) {
-		min-width: 14px;
 		min-height: 24px;
 		padding: 0 0 4px;
 		color: var(--dim);
-		font: 300 12.5px/1 var(--mono);
-		font-variant-numeric: tabular-nums;
+		font: 300 12px/1 var(--mono);
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		white-space: nowrap;
 		text-shadow: inherit;
 		cursor: pointer;
 		background: none;
@@ -563,11 +571,6 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 	}
 	.opts :global(button:disabled:not([aria-checked='true']):hover) {
 		color: var(--dim);
-	}
-	.opts :global(small) {
-		color: var(--dim);
-		font: 300 10.5px/1 var(--mono);
-		letter-spacing: 0.14em;
 	}
 
 	.corner {
@@ -823,7 +826,7 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 	import { pageText } from '../i18n/text';
 	import { asked } from '../visits/asked';
 	import { flashRate, rateLabel } from './hud/rate';
-	import { endedCaption, formatDate, formatTime, liveCaption, positionCaption, zoneLabel } from './hud/format';
+	import { endedCaption, formatDate, formatTime, liveCaption, positionCaption, shownCaption, zoneLabel } from './hud/format';
 	import { LEVELS_KEY, levelKey, savedLevels } from './hud/levels';
 
 	const root = document.querySelector<HTMLElement>('[data-hud]');
@@ -853,7 +856,7 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		const globe = $<HTMLButtonElement>('[data-globe]');
 		const restart = $<HTMLButtonElement>('[data-restart]');
 		const display = $('[data-display]');
-		const afterglow = $('[data-afterglow]');
+		const shownLine = $('[data-shown-line]');
 		let app: GlobeApp | undefined;
 		let fallback = false;
 		let trackTimes: { detail: unknown; times: number[] } = { detail: null, times: [] };
@@ -981,7 +984,8 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			sound?.setAttribute('aria-pressed', String(app?.sound.enabled ?? false));
 			if (mix) mix.hidden = !app?.sound.enabled;
 			const stormView = app?.lightning.stormView ?? false;
-			if (afterglow) afterglow.title = stormView ? t.stormAfterglow : '';
+			const line = stormView ? t.shownInStorm : app ? shownCaption(app.lightning.displayMinutes, t) : '';
+			if (shownLine && shownLine.textContent !== line) shownLine.textContent = line;
 			for (const { minutes, button } of displayButtons) {
 				const checked = (stormView ? 0 : app?.lightning.displayMinutes) === minutes;
 				button.setAttribute('aria-checked', String(checked));
@@ -1002,8 +1006,9 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			const button = document.createElement('button');
 			button.type = 'button';
 			button.setAttribute('role', 'radio');
-			button.setAttribute('aria-label', minutes === 0 ? t.noAfterglow : minutes.toLocaleString(t.locale, { style: 'unit', unit: 'minute', unitDisplay: 'long' }));
-			button.textContent = String(minutes);
+			const inMinutes = (unitDisplay: 'short' | 'long') => minutes.toLocaleString(t.locale, { style: 'unit', unit: 'minute', unitDisplay });
+			button.textContent = minutes === 0 ? t.shownNow : inMinutes('short');
+			if (minutes > 0) button.setAttribute('aria-label', inMinutes('long'));
 			button.addEventListener('click', () => chooseDisplay(index));
 			button.addEventListener('keydown', (event) => {
 				const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
@@ -1014,10 +1019,6 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			display?.append(button);
 			return { minutes, button };
 		});
-		const unit = document.createElement('small');
-		unit.setAttribute('aria-hidden', 'true');
-		unit.textContent = 'MIN';
-		display?.append(unit);
 		tick();
 		setInterval(tick, 250);
 

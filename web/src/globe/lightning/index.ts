@@ -31,7 +31,7 @@ import { browserStorage, type PreferenceStorage } from '../clouds/preference';
 import { sunDirection } from '../sun';
 import { lookedAt } from '../surface';
 import { type FlashRing, NO_DELAY, type SourceDelays } from '../live';
-import { assertDisplayMinutes, displayMs, readDisplayMinutes, writeDisplayMinutes } from './display';
+import { assertDisplayMinutes, displayMs, OPENING_MS, openingWindow, readDisplayMinutes, writeDisplayMinutes } from './display';
 import { CHANNEL, flashSeed } from './channel';
 import { ChannelPool, POOL_FLASHES, SEGMENT_STRIDE } from './channel-pool';
 import { DENSITY, flashLot, followShare, heroShare, heroTarget } from './density';
@@ -336,10 +336,16 @@ export function createLightning(
 	};
 	screenMesh.onBeforeRender = mesh.onBeforeRender;
 
-	const applyDisplay = () => {
-		const ms = displayMs(shownMinutes());
-		instances.lookbackMs = ms;
+	let shownMs = displayMs(displayMinutes);
+	let opening: { from: number; start: number } | undefined;
+	const setShown = (ms: number) => {
+		shownMs = ms;
 		material.uniforms.duration.value = ms / 1000;
+	};
+	/** `eased`: older flashes come in, or leave, from the most recent to the oldest. */
+	const applyDisplay = (eased = false) => {
+		opening = eased && !reducedMotion?.matches && Number.isFinite(lastTime) ? { from: shownMs, start: performance.now() } : undefined;
+		if (!opening) setShown(displayMs(shownMinutes()));
 	};
 	let share = 1;
 	let load = 0;
@@ -371,7 +377,13 @@ export function createLightning(
 			lastTime = utcMs;
 			lastDelays = delays ?? NO_DELAY;
 			material.uniforms.sunDirection.value.set(...sunDirection(new Date(utcMs)));
-			instances.lookbackMs = Math.max(displayMs(shownMinutes()), playback.span(MAX_LIFE, utcMs));
+			const chosenMs = displayMs(shownMinutes());
+			if (opening) {
+				const t = (performance.now() - opening.start) / OPENING_MS;
+				setShown(openingWindow(opening.from, chosenMs, t));
+				if (t >= 1) opening = undefined;
+			}
+			instances.lookbackMs = Math.max(chosenMs, shownMs, playback.span(MAX_LIFE, utcMs));
 			instances.sync(utcMs, delays);
 			geometry.instanceCount = instances.count;
 			time.value = (utcMs - instances.origin) / 1000;
@@ -451,7 +463,7 @@ export function createLightning(
 		setDisplayMinutes(minutes) {
 			assertDisplayMinutes(minutes);
 			displayMinutes = minutes;
-			applyDisplay();
+			applyDisplay(!stormView);
 			writeDisplayMinutes(storage, minutes);
 		},
 		get stormView() {

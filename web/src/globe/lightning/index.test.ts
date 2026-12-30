@@ -150,6 +150,29 @@ describe('storm view', () => {
 		lightning.dispose();
 	});
 
+	it('opens the time shown little by little on the globe, at once in a storm view', () => {
+		const T0 = Date.UTC(2026, 11, 30, 15);
+		const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
+		const { duration } = (lightning.mesh.material as ShaderMaterial).uniforms;
+		lightning.setTime(T0);
+		lightning.setDisplayMinutes(30);
+		expect(duration.value).toBe(0);
+		now.mockReturnValue(1600);
+		lightning.setTime(T0 + 600);
+		expect(duration.value).toBeGreaterThan(1);
+		expect(duration.value).toBeLessThan(1800);
+		lightning.stormView = true;
+		expect(duration.value).toBe(0);
+		lightning.stormView = false;
+		expect(duration.value).toBe(1800);
+		lightning.setDisplayMinutes(1);
+		now.mockReturnValue(2900);
+		lightning.setTime(T0 + 1900);
+		expect(duration.value).toBe(60);
+		lightning.dispose();
+	});
+
 	it('keeps the brightest glow at each pixel near the floor and screen-blends from afar', () => {
 		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
 		const material = lightning.mesh.material as ShaderMaterial;

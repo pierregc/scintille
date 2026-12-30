@@ -1,6 +1,6 @@
 import type { PreferenceStorage } from '../clouds/preference';
 
-/** Afterglow choices, in minutes of scene time; 0 shows each flash alone, for its wall clock life. */
+/** Flashes shown: those of the last minutes of scene time; 0 shows each flash alone, for its wall clock life. */
 export const DISPLAY_MINUTES = [0, 1, 30] as const;
 export const DEFAULT_DISPLAY_MINUTES = 0;
 export const DISPLAY_KEY = 'scintille.display.minutes';
@@ -8,6 +8,17 @@ export const DISPLAY_KEY = 'scintille.display.minutes';
 const MINUTE_MS = 60_000;
 
 export const displayMs = (minutes: number): number => minutes * MINUTE_MS;
+
+/** Wall clock ms a new choice takes to go back in time, or forth. */
+export const OPENING_MS = 1200;
+const FIRST_MS = 1000;
+
+/** Window shown `t` (0 to 1) of the way between two choices, ms: even on a log scale, so the last minute gets its share. */
+export function openingWindow(from: number, to: number, t: number): number {
+	if (t >= 1) return to;
+	const start = Math.max(from, FIRST_MS);
+	return start * (Math.max(to, FIRST_MS) / start) ** (t * t * (3 - 2 * t));
+}
 
 function isChoice(minutes: number): boolean {
 	return (DISPLAY_MINUTES as readonly number[]).includes(minutes);

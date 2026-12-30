@@ -98,13 +98,14 @@ back to the observed position.
 
 ## Afterglow
 
-The HUD offers an afterglow of 0, 1 or 30 minutes of **scene time** (0 by default, saved in
-`localStorage`). After the flash life, a glow stays and decays with a time constant of a quarter of the
+The HUD offers it as the flashes shown: now, or those of the last 1 or 30 minutes of **scene time** (now
+by default, saved in `localStorage`). A new choice opens over 1.2 s, going back in time on a log scale
+(`openingWindow`), at once with reduced motion. After the flash life, a glow stays and decays with a time constant of a quarter of the
 window, shifted to reach exactly zero at its end. Its level is 12 % of the first pulse up to 5 minutes,
 then `0.12 × 5 / minutes`, so the light on screen at 30 minutes stays that of 5 minutes.
 
 A storm view (a storm open in replay) forces the afterglow to 0 without changing the saved choice; the
-HUD shows 0 and greys the other choices. The 1 and 30 minute afterglows stay for the globe overview.
+HUD shows now, greys the other choices and says why under them. The 1 and 30 minute afterglows stay for the globe overview.
 
 ## Overlaps in a storm view
 

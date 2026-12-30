@@ -4,8 +4,8 @@ import s1 from '../../../../fixtures/storms/active/1.json';
 import type { ActiveCell } from '../../contract/types';
 import type { LiveSelection } from '../../globe/focus';
 import { ACTIVE_STALE_MS } from '../../globe/focus/active';
-import { ageSuffix, endedCaption, formatDate, formatTime, levelName, liveCaption, positionCaption, stormLabel, zoneLabel } from './format';
-import { textOf } from '../../i18n';
+import { ageSuffix, endedCaption, formatDate, formatTime, levelName, liveCaption, positionCaption, shownCaption, stormLabel, zoneLabel } from './format';
+import { LANGS, textOf } from '../../i18n';
 
 const t = textOf('en');
 const fr = textOf('fr');
@@ -122,5 +122,17 @@ describe('storm captions', () => {
 		expect(endedCaption(storm, Date.parse('2026-10-19T05:22:00Z'), t, 'UTC')).toBe('');
 		expect(endedCaption(storm, Date.parse('2026-10-19T05:30:00Z'), t, 'UTC')).toBe('Ended · last flash 05:22');
 		expect(endedCaption({ ...storm, closed: false }, Date.parse('2026-10-19T05:30:00Z'), t, 'UTC')).toBe('');
+	});
+});
+
+describe('flashes shown caption', () => {
+	it('says which flashes the choice shows', () => {
+		expect(shownCaption(0, textOf('en'))).toBe('');
+		expect(shownCaption(1, textOf('en'))).toBe('From the last minute');
+		expect(shownCaption(30, textOf('fr'))).toBe('Ceux des 30 dernières minutes');
+	});
+
+	it('names the minutes in every language', () => {
+		for (const lang of LANGS) expect(shownCaption(30, textOf(lang))).toContain('30');
 	});
 });
