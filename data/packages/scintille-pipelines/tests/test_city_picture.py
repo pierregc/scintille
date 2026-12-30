@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -85,6 +86,21 @@ def test_the_dates_are_those_of_the_city(slug: str, morning: datetime, text: str
     period = night(city, morning)
     zone = ZoneInfo(city.time_zone)
     assert dates(period, zone, WORDS[city.language]) == text
+
+
+def test_a_single_flash_reads_in_the_singular(monkeypatch: pytest.MonkeyPatch) -> None:
+    lines: list[str] = []
+    draw = Canvas.text
+
+    def text(canvas: Canvas, y: int, words: str, *rest: Any) -> None:
+        lines.append(words)
+        draw(canvas, y, words, *rest)
+
+    monkeypatch.setattr(Canvas, "text", text)
+    city = CITIES["sao-paulo"]
+    period = night(city, datetime(2026, 12, 30), 1)
+    night_picture(city, period, dots(period))
+    assert lines[2:6] == ["1", "raio", "visto por satélite a menos de 25 km", "Às 20:05"]
 
 
 def test_numbers_read_as_on_the_page() -> None:
