@@ -42,10 +42,15 @@ default for `postgresql://`, every event write fails on `NOTIFY` and runs never 
 | Asset check | `unique_slugs` | Blocking: one name per storm, no slug used twice |
 | Asset | `gold/region_hourly` | Flashes per UTC hour, country and source, each flash once ([below](#lightning-per-country)) |
 | Asset check | `valid_regions` | Blocking: one row per key, known country, positive count |
+| Asset | `gold/city_hourly` | Flashes within 25 and 50 km of every city of 15,000 people or more, per UTC hour ([below](#lightning-around-cities)) |
+| Asset check | `valid_cities` | Blocking: one row per key, known city, quarters that add up |
+| Asset | `gold/source_hourly` | Flashes per UTC hour and satellite, by ten minutes: tells an outage from a calm night |
+| Asset check | `valid_sources` | Blocking: one row per key, known source, slots that add up |
 | Asset | `feeds/region_index` | Publishes `regions/index.json` to R2: last hour, last 24 hours and today per country |
-| Asset | `feeds/regions` | Publishes the `regions/<CC>.json` that changed to R2: 30 closed days, latest and biggest storms |
-| Schedule | `hourly_regions_schedule` | Minute 30 UTC: counts the finished hour and the ones that received late flashes, then the index |
-| Schedule | `region_files_schedule` | Minute 52 UTC every 3 hours from 01:52: the country files |
+| Asset | `feeds/region_nights` | Publishes `regions/nights.json` to R2: last night of each country and the cities it touched most |
+| Asset | `feeds/regions` | Publishes the `regions/<CC>.json` that changed to R2: 30 closed local days, latest and biggest storms |
+| Schedule | `hourly_regions_schedule` | Minute 30 UTC: counts the finished hour and the ones that received late flashes, then the index and the nights |
+| Schedule | `region_files_schedule` | Minute 52 UTC: the country files, a local day closing every hour somewhere |
 | Asset | `feeds/cyclones` | Publishes `cyclones/tracks.json` to R2: tropical cyclone tracks from NCEP TC vitals, 60 days ([ADR 0040](adr/0040-tropical-cyclones.md)) |
 | Schedule | `hourly_cyclones_schedule` | Minute 50 UTC: reads the last four advisory cycles, rewrites the feed only when it changed |
 | Schedule | `daily_gold_schedule` | Yesterday's partition at 01:30 UTC |
@@ -221,6 +226,8 @@ North Pacific Ocean that day), mostly small storms.
 
 Coordinates are rounded to 0.001°. `manifest.json` records each source's URL and checksum; Natural
 Earth checksums are pinned, GeoNames dumps change daily, so the snapshot date is the version.
+The ids and time zones of the places were added on 2026-12-30 from a later GeoNames dump, matched by name
+and position; 139 places have none and are left out of [city counts](#lightning-around-cities).
 Rebuild with `uv run python -m scintille_pipelines.geodata.build` from `data/`. With `--countries` it
 only rebuilds `territories.geojson.gz` and `countries.json`, the list of countries shared with the
 site; do it after a change of `SATELLITES` in the ownership mask. Slugs already published are kept.
@@ -335,24 +342,47 @@ cannot be rebuilt.
   storms that can still enter a list, and the start of the oldest storm that may still change. A run
   reads the index pages and `gold/storms` from there on, places each finished storm by its centre and
   writes the files whose digest changed. Completeness comes from `gold/source_sla_daily`, final after
-  01:30, before the first run of the day; days older than two are kept in the state.
+  01:30; days older than two are kept in the state.
+- **Local days.** Counts stay per UTC hour, and `local_time.py` finds where each day and night starts
+  and ends on the clock of the country, clock changes included.
 - **Rebuild.** `rebuild: true` in the run config counts every hour of silver again (`region_hourly`,
   after a change of borders) or reads the 60 days of storms again (`regions`, after a new storm
   chain).
 
-R2 requests of a day, HEAD included, counted by a local S3 server on a simulated day: a silver commit
-every 6 minutes, 1,560 published storms, storms in every country. `metadata.json` is left out, since the
-R2 catalog serves it.
+R2 requests of a day, HEAD included. The first two lines were counted by a local S3 server on a simulated
+day, with a silver commit every 6 minutes; `metadata.json` is left out, since the R2 catalog serves it.
+The others are estimates: the two tables below read and write like `region_hourly`, and at the end of
+December 2026 storms end in 260 pairs of country and hour a day.
 
 | Job | Runs | Reads | Writes |
 |---|---|---|---|
-| `hourly_regions` | 24 | 4,345 | 387 |
-| `region_files` | 8 | 1,252 | 837 |
-| Total | 32 | 5,597 | 1,224 |
-| Budget (#75) | | 10,000 | 2,000 |
+| `region_hourly` and the index | 24 | 4,345 | 387 |
+| `region_files`, every 3 hours until December 2026 | 8 | 1,252 | 837 |
+| `region_files`, every hour | 24 | 3,800 | 800 |
+| `city_hourly`, `source_hourly` and the nights | 24 | 8,700 | 750 |
+| Total | 48 | 16,800 | 1,900 |
+| Free tier, per day | | 330,000 | 33,000 |
 
-If every country changed at every run, the writes would reach 1,683. The first run, which counts the 21
-days of silver, reads about 2,800 objects once.
+The first run of a table, which counts the 21 days of silver, reads about 2,800 objects once.
+
+### Lightning around cities
+
+`gold/city_hourly` answers "how much lightning fell near this city last night" for the 31,600 places of
+`places.tsv.gz` that have a GeoNames id. It is kept for good, so a city shown on the site for the first
+time already has its past.
+
+- **Counts.** Per UTC hour and city: flashes within 25 km, as someone there sees or hears them, and
+  within 50 km; those within 25 km by quarter hour, with the first and the last. A city without
+  lightning has no row. Each flash counts once, for the satellite with the best view.
+- **Distances** come from a k-d tree of the flashes and one of the cities, in three dimensions: 1.6 s
+  for the 2.2 million flashes of a day.
+- **Size.** 13,000 to 16,000 rows and 0.15 MB a day in December 2026, about 0.05 GB a year.
+- **Outages.** `gold/source_hourly` counts the flashes of each satellite by ten minutes, anywhere on
+  Earth. From 10 to 30 December 2026 the calmest slot of a satellite has 13 flashes, and the only empty
+  ones are MTG LI products that never came: an empty slot means that nothing was received. It is known
+  within the hour, while `gold/source_sla_daily` waits for the end of the UTC day.
+- **Shared code.** `hourly_table.py` counts again only the hours that changed, like `region_hourly`, for
+  any table with one row per hour and key.
 
 ## Active storms
 

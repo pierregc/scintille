@@ -22,6 +22,7 @@ import shapely
 from scintille_contract.models import CountryList
 from shapely.geometry import mapping, shape
 
+from ..cities import Cities
 from .country_list import country_list, dumps, names_and_continents, territories
 
 HERE = Path(__file__).parent
@@ -124,7 +125,8 @@ def places(cities: bytes, admin1: bytes, borders: list[dict[str, Any]]) -> str:
         if row[7] in SKIPPED_PLACES:
             continue
         region = regions.get(f"{row[8]}.{row[10]}")
-        rows.append((int(row[0]), row[1], float(row[4]), float(row[5]), row[8], region, row[14]))
+        place = (row[1], float(row[4]), float(row[5]), row[8], region, row[14], row[17])
+        rows.append((int(row[0]), *place))
     rows.sort()
     by_code = {f["properties"]["code"]: f["properties"]["name"] for f in borders}
     tree = shapely.STRtree([shape(f["geometry"]) for f in borders])
@@ -134,14 +136,13 @@ def places(cities: bytes, admin1: bytes, borders: list[dict[str, Any]]) -> str:
     nearest = dict(zip(found.tolist(), index.tolist(), strict=True))
     out = io.StringIO()
     writer = csv.writer(out, delimiter="\t", lineterminator="\n")
-    writer.writerow(["name", "lat", "lon", "country", "region", "population"])
-    for i, (_, name, lat, lon, code, region, population) in enumerate(rows):
+    writer.writerow(["name", "lat", "lon", "country", "region", "population", "id", "timezone"])
+    for i, (geoname, name, lat, lon, code, region, population, zone) in enumerate(rows):
         country = by_code.get(code) or (
             borders[nearest[i]]["properties"]["name"] if i in nearest else ""
         )
-        writer.writerow(
-            [name, round(lat, DIGITS), round(lon, DIGITS), country, region or "", population]
-        )
+        position = (round(lat, DIGITS), round(lon, DIGITS))
+        writer.writerow([name, *position, country, region or "", population, geoname, zone])
     return out.getvalue()
 
 
@@ -174,7 +175,8 @@ def build_countries(raw: dict[str, bytes], borders: list[dict[str, Any]]) -> Non
         for f in [*borders, *own]
         if f["properties"]["code"]
     }
-    listed = country_list(shapes, names_and_continents(features, units), published)
+    zones = Cities.load().country_zones()
+    listed = country_list(shapes, names_and_continents(features, units), published, zones)
     COUNTRY_LIST.write_text(dumps(listed), encoding="utf-8")
 
 
@@ -182,8 +184,8 @@ def main(directory: Path, countries_only: bool = False) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     raw, sources = natural_earth(directory)
     borders = countries(raw["ne_50m_admin_0_countries.geojson"])
-    build_countries(raw, borders)
     if countries_only:
+        build_countries(raw, borders)
         return
     for name, url in GEONAMES.items():
         raw[name] = fetch(directory, name, url)
@@ -193,6 +195,7 @@ def main(directory: Path, countries_only: bool = False) -> None:
     write_gzip(HERE / "marine.geojson.gz", feature_collection(seas))
     table = places(raw["cities15000.zip"], raw["admin1CodesASCII.txt"], borders)
     write_gzip(HERE / "places.tsv.gz", table)
+    build_countries(raw, borders)
     manifest = {
         "version": f"ne-5.1.2+geonames-{datetime.now(UTC).date().isoformat()}",
         "sources": sources,

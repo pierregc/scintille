@@ -3,9 +3,10 @@ from pathlib import Path
 from scintille_contract.countries import (
     REGION_DETAIL_MAX_BYTES,
     REGION_INDEX_MAX_BYTES,
+    REGION_NIGHTS_MAX_BYTES,
     country_list,
 )
-from scintille_contract.models import RegionDetail, RegionIndex
+from scintille_contract.models import RegionDetail, RegionIndex, RegionNights
 from scintille_contract.ownership import MASK_VERSION
 
 FIXTURES = Path(__file__).parents[4] / "fixtures" / "regions"
@@ -58,3 +59,13 @@ def test_fixtures_cover_the_four_cases() -> None:
     assert not details["IS"].latest_storms and sum(d.flashes for d in details["IS"].days) < 10
     assert COUNTRIES["CA"].coverage < 1
     assert min(d.completeness or 0 for d in details["NG"].days) < 0.5
+
+
+def test_the_night_fixture_covers_calm_and_partial_nights() -> None:
+    body = (FIXTURES / "nights.json").read_bytes()
+    nights = {n.code: n for n in RegionNights.model_validate_json(body).nights}
+    assert len(body) < REGION_NIGHTS_MAX_BYTES
+    assert list(nights) == [code for code in COUNTRIES if code != "NZ"]
+    assert len(nights["BR"].cities) == 5
+    assert nights["IS"].flashes == 0 and not nights["IS"].cities
+    assert nights["NG"].completeness < 0.9
