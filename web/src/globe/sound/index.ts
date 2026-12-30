@@ -23,7 +23,7 @@ export interface SoundLevels {
 	flashes: number;
 }
 
-export const DEFAULT_LEVELS: SoundLevels = { music: 0.6, flashes: 0.8 };
+export const DEFAULT_LEVELS: SoundLevels = { music: 0.2, flashes: 0.75 };
 
 export interface Sound {
 	/** Web Audio is available in this browser. */
