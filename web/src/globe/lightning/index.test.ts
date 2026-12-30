@@ -6,7 +6,7 @@ import { encodeChunk } from '../live/testing';
 import { NO_DELAY } from '../live/delay';
 import { DENSITY, flashLot, heroShare } from './density';
 import { CHANNEL, flashSeed } from './channel';
-import { aliveCount, aliveLoad, budgetStart, createLightning, LIGHT_WINDOW, lightWindow, sampleCount } from './index';
+import { aliveCount, aliveLoad, budgetStart, createLightning, inArea, LIGHT_WINDOW, lightWindow, sampleCount } from './index';
 import { lightAlphaGlsl } from './lightning.glsl';
 import { FlashPlayback } from './playback';
 import { flickerLength, PROFILE } from './profile';
@@ -278,6 +278,46 @@ describe('storm view budget', () => {
 		expect(aliveLoad(ring, 100_200, 150, 0.4)).toBeCloseTo((0.65 + PROFILE.maxFlicker + 0.15) / 0.4, 9);
 		expect(aliveLoad(ring, 100_200, 1000, 1)).toBeCloseTo(life(100) + life(500) + life(5000), 9);
 		expect(aliveLoad(ring, 99_000, 1000, 0.4)).toBe(0);
+	});
+
+	it('counts only the flashes inside an area', () => {
+		const ring = new FlashRing(16);
+		ring.push(decodeChunk(encodeChunk(100, [0, 1, 40].map((lat) => ({ offsetMs: 0, lat, lon: 0 }))).buffer));
+		const all = aliveLoad(ring, 100_100, 1000, 1);
+		expect(aliveLoad(ring, 100_100, 1000, 1, { lat: 0, lon: 0, radiusKm: 200 })).toBeCloseTo((all * 2) / 3, 6);
+	});
+});
+
+describe('inArea', () => {
+	it('measures on the ground, across the antimeridian too', () => {
+		expect(inArea({ lat: 60, lon: 0, radiusKm: 120 }, 60, 2)).toBe(true);
+		expect(inArea({ lat: 0, lon: 0, radiusKm: 120 }, 0, 2)).toBe(false);
+		expect(inArea({ lat: 0, lon: 179.5, radiusKm: 120 }, 0, -179.5)).toBe(true);
+	});
+});
+
+describe('closeReplay', () => {
+	it('draws the flashes in view as a storm view does, unless an afterglow is chosen', () => {
+		const ring = new FlashRing(1 << 12);
+		for (let chunk = 0; chunk < 20; chunk++) {
+			ring.push(decodeChunk(encodeChunk(100 + 5 * chunk, Array.from({ length: 100 }, (_, i) => ({ offsetMs: i * 50, lat: i % 2 ? 0 : 40, lon: 0 }))).buffer));
+		}
+		const lightning = createLightning(ring, { storage: null, lightMapWidth: 0 });
+		lightning.setDisplayMinutes(0);
+		lightning.viewKmPerPx = 0.3;
+		lightning.setTime(200_000, undefined, 60);
+		expect(lightning.heroShare).toBe(1);
+		const area = { lat: 0, lon: 0, radiusKm: 200 };
+		lightning.closeReplay = area;
+		lightning.setTime(200_000, undefined, 60);
+		expect(lightning.stats.load).toBeCloseTo(aliveLoad(ring, 200_000, 24_000, DENSITY.aliveWindow, area), 6);
+		expect(lightning.heroShare).toBeCloseTo(heroShare(50, lightning.stats.load), 9);
+		expect((lightning.mesh.material as ShaderMaterial).blendEquation).toBe(MaxEquation);
+		lightning.setDisplayMinutes(30);
+		lightning.setTime(200_000, undefined, 60);
+		expect(lightning.heroShare).toBe(1);
+		expect((lightning.mesh.material as ShaderMaterial).blendEquation).not.toBe(MaxEquation);
+		lightning.dispose();
 	});
 });
 

@@ -108,6 +108,11 @@ HUD shows 0 and greys the other choices. The 1 and 30 minute afterglows stay for
 
 ## Overlaps in a storm view
 
+A free replay seen from close (below the height where the map shows, 500 km) with the afterglow at 0
+follows the same rules, so a dense night over a city does not add up to one white patch. Its sample is
+sized on the flashes in view only (`closeReplay`), as the replay holds the whole world, and the cap on
+the newest flashes does not apply.
+
 At 60×, a storm view shows about a minute of flashes at once. Below 1 km per CSS px, glows there keep
 the brightest at each pixel, so a cell never piles up into a white ball; from 1 km per CSS px they use
 screen blending (`1 - (1 - a)(1 - b)`): neighbours brighten each other without piling up into white,
