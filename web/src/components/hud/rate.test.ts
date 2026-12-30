@@ -4,8 +4,7 @@ import { decodeChunk } from '../../globe/live/decode';
 import { NO_DELAY, SourceDelays } from '../../globe/live/delay';
 import { FlashRing } from '../../globe/live/ring';
 import { encodeChunk, type FakeFlash } from '../../globe/live/testing';
-import type { ChunkRef, LiveManifest } from '../../contract/types';
-import { flashRate, rateLabel, excludedRate } from './rate';
+import { flashRate, rateLabel } from './rate';
 import { textOf } from '../../i18n';
 
 const t = textOf('en');
@@ -50,44 +49,11 @@ describe('flashRate', () => {
 	});
 });
 
-describe('excludedRate', () => {
-	const manifest = (counts: (number | null | undefined)[]) =>
-		({
-			chunks: counts.map((received_count, i) => ({
-				start: new Date(T0 + i * 20_000).toISOString(),
-				end: new Date(T0 + (i + 1) * 20_000).toISOString(),
-				flash_count: 200,
-				received_count,
-			})) as ChunkRef[],
-		}) as LiveManifest;
-
-	it('averages the last minute of chunks', () => {
-		expect(excludedRate(manifest([9000, 300, 600, 900]), 60_000)).toBeCloseTo(20);
-	});
-
-	it('spreads an MTG LI file over its 10 minutes', () => {
-		const counts = Array<number>(30).fill(200);
-		counts[29] = 800;
-		expect(excludedRate(manifest(counts))).toBeCloseTo(1);
-	});
-
-	it('is unknown without counts', () => {
-		expect(excludedRate(manifest([300, undefined, 900]))).toBeNull();
-		expect(excludedRate(manifest([300, null, 900]))).toBeNull();
-		expect(excludedRate(manifest([]))).toBeNull();
-		expect(excludedRate(null)).toBeNull();
-	});
-});
-
 describe('rateLabel', () => {
 	it('rounds large rates and keeps a decimal for small ones', () => {
-		expect(rateLabel(47.4, null, t)).toBe('47 flashes/s shown');
-		expect(rateLabel(3.26, null, t)).toBe('3.3 flashes/s shown');
-		expect(rateLabel(0, null, t)).toBe('0.0 flashes/s shown');
-	});
-
-	it('adds what was left out to get the received rate', () => {
-		expect(rateLabel(47.4, 13.8, t)).toBe('47 flashes/s shown · 61 received');
-		expect(rateLabel(3.26, 1, textOf('fr'))).toBe('3,3 éclairs/s · 4,3 reçus');
+		expect(rateLabel(47.4, t)).toBe('47 flashes/s');
+		expect(rateLabel(3.26, t)).toBe('3.3 flashes/s');
+		expect(rateLabel(0, t)).toBe('0.0 flashes/s');
+		expect(rateLabel(3.26, textOf('fr'))).toBe('3,3 éclairs/s');
 	});
 });

@@ -817,7 +817,7 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 	import { trackObservation } from '../globe/scene-time';
 	import { pageText } from '../i18n/text';
 	import { asked } from '../visits/asked';
-	import { flashRate, rateLabel, excludedRate } from './hud/rate';
+	import { flashRate, rateLabel } from './hud/rate';
 	import { endedCaption, formatDate, formatTime, liveCaption, positionCaption, zoneLabel } from './hud/format';
 	import { LEVELS_KEY, levelKey, savedLevels } from './hud/levels';
 
@@ -901,7 +901,7 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		const updateRate = () => {
 			if (!rate) return;
 			const text = app && rateShown()
-				? rateLabel(flashRate(app.debug.ring, app.debug.delays(), app.clock.time()), excludedRate(app.debug.client.manifest), t)
+				? rateLabel(flashRate(app.debug.ring, app.debug.delays(), app.clock.time()), t)
 				: '';
 			if (text === rateText && rate.hidden === !text) return;
 			rateText = text;
@@ -918,7 +918,7 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			}
 			rate.textContent = text;
 		};
-		setInterval(updateRate, 2000);
+		setInterval(updateRate, 3000);
 
 		const tick = () => {
 			const replay = app?.replay.state;
