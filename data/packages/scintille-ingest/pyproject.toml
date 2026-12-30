@@ -16,6 +16,7 @@ dependencies = [
     "pydantic>=2",
     "scintille-contract",
     "scintille-lake",
+    "tzdata>=2026.6",
 ]
 
 [project.scripts]
