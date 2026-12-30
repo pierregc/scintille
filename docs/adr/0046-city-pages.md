@@ -39,7 +39,8 @@ city is lost in the total of its country.
 - **Nights from 18:00 to 06:00**, days from midnight to midnight, on the local clock.
 - **Counts are kept for good, flashes for 32 days.** `gold/city_hourly` counts around every place of
   15,000 people or more, about 0.05 GB a year, so a city added later has its past.
-  `gold/city_flashes` keeps the flashes of the 26 cities for their maps.
+  `gold/city_flashes` keeps the flashes of the 26 cities for their maps, and `gold/storm_passages` the
+  storms that came within 25 km of them, also for good.
 - **One file per city, every hour**, even when nothing changed: `until` tells the page how fresh its
   figures are. 624 writes a day out of 33,000 free ones.
 

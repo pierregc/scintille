@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.14.0",
+  "schema_version": "2.15.0",
   "published_at": "2026-12-29T15:31:00Z",
   "until": "2026-12-29T15:00:00Z",
   "id": 3399415,
@@ -8,5 +8,6 @@
   "today": {"start": "2026-12-29T03:00:00Z", "end": "2026-12-30T03:00:00Z", "flashes": 0, "within_50_km": 0, "completeness": 1.0, "first": null, "last": null, "peak": null, "hours": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]},
   "last_lightning": null,
   "days": [{"day": "2026-12-10", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-11", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-12", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-13", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-14", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-15", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-16", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-17", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-18", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-19", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-20", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-21", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-22", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-23", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-24", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-25", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-26", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-27", "flashes": 0, "within_50_km": 0, "completeness": 1.0}, {"day": "2026-12-28", "flashes": 0, "within_50_km": 0, "completeness": 1.0}],
-  "map": null
+  "map": null,
+  "storms": []
 }
