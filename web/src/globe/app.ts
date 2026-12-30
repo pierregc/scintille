@@ -533,6 +533,7 @@ export function createGlobeApp(
 		sound.update(now, delays, lightning.heroShare);
 		if (!renderParams && pacer.fps === FOCUSED_FPS && fps.frame(time)) downgrade();
 		lightning.cloudLit = photo >= 0.5 && clouds.mesh.visible && PRESETS[tier].cloudLight;
+		lightning.field.render(renderer, camera);
 		if (lightning.cloudLit) lightning.renderLightMap(renderer, camera);
 		if (volume && marched && photo >= 0.5 && PRESETS[tier].cloudVolume > 0) {
 			volume.render(renderer, {

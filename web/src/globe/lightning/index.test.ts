@@ -1,4 +1,4 @@
-import { AddEquation, AdditiveBlending, CustomBlending, InstancedBufferGeometry, MaxEquation, Mesh, OneFactor, OneMinusSrcColorFactor, PerspectiveCamera, ShaderMaterial, Vector2, type WebGLRenderer } from 'three';
+import { AddEquation, AdditiveBlending, CustomBlending, InstancedBufferGeometry, MaxEquation, Mesh, OneFactor, OneMinusSrcColorFactor, PerspectiveCamera, ShaderMaterial, Vector2, type WebGLRenderer, ZeroFactor } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decodeChunk } from '../live/decode';
 import { FlashRing } from '../live/ring';
@@ -124,7 +124,9 @@ describe('over the map', () => {
 
 	it('leaves the canvas alpha alone in every blend mode', () => {
 		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
-		const meshes = [lightning.mesh, ...lightning.mesh.children] as Mesh<InstancedBufferGeometry, ShaderMaterial>[];
+		const { material: aged } = lightning.field.mesh;
+		expect([aged.blendSrcAlpha, aged.blendDstAlpha]).toEqual([ZeroFactor, OneFactor]);
+		const meshes = [lightning.mesh, ...lightning.mesh.children].filter((mesh) => mesh !== lightning.field.mesh) as Mesh<InstancedBufferGeometry, ShaderMaterial>[];
 		expect(meshes).toHaveLength(4);
 		for (const { material } of meshes) {
 			expect(material.premultipliedAlpha).toBe(true);

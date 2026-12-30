@@ -37,6 +37,7 @@ import { ChannelPool, POOL_FLASHES, SEGMENT_STRIDE } from './channel-pool';
 import { DENSITY, flashLot, followShare, heroShare, heroTarget } from './density';
 import { segmentGeometry } from './ribbon';
 import { ribbonFragment, ribbonVertex } from './ribbon.glsl';
+import { createField } from './field';
 import { FLASH_STRIDE, FlashInstances } from './instances';
 import { lightMapFragmentShader, lightMapVertexShader } from './light-map.glsl';
 import { lightningFragmentShader, lightningVertexShader } from './lightning.glsl';
@@ -109,6 +110,8 @@ export interface Lightning {
 	veilShown: number;
 	/** Share of the map shown in place of the globe: flashes keep their full light over it. */
 	mapShown: number;
+	/** Past flashes coloured by age, hidden by default. */
+	readonly field: ReturnType<typeof createField>;
 	/** Null when disabled. */
 	light: FlashLight | null;
 	/** Redraws the light map around what `camera` looks at; call once per frame before the main render. */
@@ -325,6 +328,9 @@ export function createLightning(
 	screenMesh.renderOrder = 0.5;
 	screenMesh.visible = false;
 	mesh.add(channelMesh, haloMesh, screenMesh);
+	const field = createField(geometry, material.uniforms);
+	mesh.add(field.mesh);
+	field.mesh.layers = mesh.layers;
 	haloMesh.layers = mesh.layers;
 	channelMesh.layers = mesh.layers;
 	screenMesh.layers = mesh.layers;
@@ -372,6 +378,7 @@ export function createLightning(
 
 	return {
 		mesh,
+		field,
 		setTime(utcMs, delays, replaySpeed = 1) {
 			playback.update(utcMs, replaySpeed);
 			lastTime = utcMs;
@@ -383,7 +390,7 @@ export function createLightning(
 				setShown(openingWindow(opening.from, chosenMs, t));
 				if (t >= 1) opening = undefined;
 			}
-			instances.lookbackMs = Math.max(chosenMs, shownMs, playback.span(MAX_LIFE, utcMs));
+			instances.lookbackMs = Math.max(field.uniforms.window.value * 1000, chosenMs, shownMs, playback.span(MAX_LIFE, utcMs));
 			instances.sync(utcMs, delays);
 			geometry.instanceCount = instances.count;
 			time.value = (utcMs - instances.origin) / 1000;
@@ -483,6 +490,7 @@ export function createLightning(
 		},
 		dispose() {
 			lightMap?.dispose();
+			field.dispose();
 			reducedMotion?.removeEventListener('change', applyMotion);
 			haloMaterial.dispose();
 			screenMaterial.dispose();
