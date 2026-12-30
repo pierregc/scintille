@@ -33,6 +33,7 @@ import type { MapLayer } from './map/layer';
 import { inMapRange, MAP, mapMode } from './map/mode';
 import { CLOUD_TOP_KM, createLightning, type Lightning } from './lightning';
 import { VEIL } from './lightning/veil';
+import { groundReachKm } from './lightning/view-area';
 import { bloomRadius, bloomStrength } from './lightning/zoom';
 import { type FlashRing, LateFlashes, type LiveClient, type LiveClientOptions, LIVE_DELAYS, liveBaseUrl, NO_DELAY, type SourceDelays, startLiveFeed } from './live';
 import { type FeedStatus, feedStatus } from './live/freshness';
@@ -530,7 +531,13 @@ export function createGlobeApp(
 		wind.update({ renderer, kmPerPx, wallMs, sun: sunDirection(new Date(now)), steady: reducedMotion.matches, stormView });
 		lightning.stormView = stormView;
 		closeUp = inMapRange(altitudeKm, closeUp);
-		lightning.closeReplay = closeUp && !stormView && clock.mode === 'replay' ? { ...controls.view(), radiusKm: (kmPerPx * viewport.length()) / 2 } : null;
+		lightning.closeUp = closeUp;
+		lightning.freeReplay = clock.mode === 'replay' && !stormView;
+		if (!renderParams) {
+			const { lat, lon } = controls.view();
+			const reachKm = groundReachKm(camera, RADIUS, lat, lon);
+			lightning.view = { lat, lon, reachKm, radiusKm: Math.min(reachKm, (kmPerPx * viewport.length()) / 2) };
+		}
 		lightning.viewKmPerPx = kmPerPx;
 		lightning.veilShown = VEIL.crisp + (1 - VEIL.crisp) * photo;
 		lightning.mapShown = 1 - photo;

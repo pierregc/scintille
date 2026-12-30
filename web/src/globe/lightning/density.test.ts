@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { channelHash, flashKind, flashSeed } from './channel';
-import { DENSITY, densityGlsl, flashLot, followShare, heroLot, heroShare, heroTarget, heroWeight, pointWeight } from './density';
+import { DENSITY, densityGlsl, flashLot, followShare, heroLot, heroShare, heroTarget, heroWeight, pointWeight, replayTarget } from './density';
 import { isGround } from './kind';
 
 const SEEDS = 200_000;
@@ -54,18 +54,29 @@ describe('heroLot', () => {
 
 describe('heroTarget', () => {
 	it('hits the targets at the replay speeds and every flash at 1×', () => {
-		expect(heroTarget(60)).toBe(50);
-		expect(heroTarget(600)).toBe(20);
+		expect(heroTarget(60)).toBe(30);
+		expect(heroTarget(600)).toBe(15);
 		expect(heroTarget(3600)).toBe(8);
 		expect(heroTarget(1)).toBe(Infinity);
 	});
 
 	it('interpolates between the keys and clamps outside them', () => {
 		const mid = heroTarget(200);
-		expect(mid).toBeGreaterThan(20);
-		expect(mid).toBeLessThan(50);
+		expect(mid).toBeGreaterThan(15);
+		expect(mid).toBeLessThan(30);
 		expect(heroTarget(10_000)).toBe(8);
 		expect(heroTarget(0.5)).toBe(Infinity);
+	});
+});
+
+describe('replayTarget', () => {
+	it('keeps the target of a storm view from close and one for all speeds over the whole globe', () => {
+		for (const speed of [60, 600, 3600]) {
+			expect(replayTarget(speed, 0)).toBe(heroTarget(speed));
+			expect(replayTarget(speed, 1)).toBeCloseTo(DENSITY.globeTarget, 6);
+			expect(replayTarget(speed, 0.5)).toBeCloseTo(Math.sqrt(heroTarget(speed) * DENSITY.globeTarget), 6);
+		}
+		expect(replayTarget(1, 0.5)).toBe(Infinity);
 	});
 });
 
@@ -90,13 +101,11 @@ describe('heroWeight', () => {
 });
 
 describe('pointWeight', () => {
-	it('keeps a point from afar only, and half a sprite without cloud light', () => {
-		expect(pointWeight(0, 0)).toBe(0);
-		expect(pointWeight(0.7, 0)).toBe(0);
-		expect(pointWeight(0.85, 0)).toBeCloseTo(0.5, 9);
-		expect(pointWeight(1, 0)).toBe(1);
-		expect(pointWeight(0, 1)).toBe(DENSITY.weakGlow);
-		expect(pointWeight(1, 1)).toBe(1);
+	it('keeps a point from afar only', () => {
+		expect(pointWeight(0)).toBe(0);
+		expect(pointWeight(0.7)).toBe(0);
+		expect(pointWeight(0.85)).toBeCloseTo(0.5, 9);
+		expect(pointWeight(1)).toBe(1);
 	});
 });
 
@@ -132,7 +141,7 @@ describe('densityGlsl', () => {
 	it('uses the same constants as the TypeScript lot and weight', () => {
 		expect(densityGlsl).toContain(`seed * mix(1.0, ${DENSITY.energyWeight}, clamp(intensity, 0.0, 1.0)) * (ground ? ${DENSITY.groundWeight} : 1.0)`);
 		expect(densityGlsl).toContain(`1.0 - smoothstep(share, share * ${DENSITY.edge}, lot)`);
-		expect(densityGlsl).toContain(`max(smoothstep(${DENSITY.pointFarness[0]}, ${DENSITY.pointFarness[1]}.0, far), off * ${DENSITY.weakGlow})`);
+		expect(densityGlsl).toContain(`return smoothstep(${DENSITY.pointFarness[0]}, ${DENSITY.pointFarness[1]}.0, far);`);
 		expect(densityGlsl).toContain('smoothstep(pointBudgetFrom - budgetFade, pointBudgetFrom, at)');
 	});
 });

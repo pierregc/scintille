@@ -7,6 +7,9 @@ export const FLASH_STRIDE = 11;
 /** Beyond this distance between scene time and origin, times are rebased to keep float32 precision. */
 export const REBASE_MS = 6 * 3_600_000;
 
+/** Share of the first flashes copied again past the end of the buffer, so a drawn window rarely wraps. */
+const TAIL = 1 / 4;
+
 const MIN_RADIUS_KM = 3;
 const DEG = Math.PI / 180;
 
@@ -30,6 +33,7 @@ export class FlashInstances {
 	/** Ring window on the GPU, in `ring.written` indices. */
 	#start = 0;
 	#end = 0;
+	readonly #tail: number;
 	readonly #ring: FlashRing;
 	readonly #changes: RingWatcher;
 	readonly #onRange: RangeListener;
@@ -41,7 +45,8 @@ export class FlashInstances {
 	constructor(ring: FlashRing, capacity = ring.capacity, onRange: RangeListener = () => {}, lookbackMs = 0) {
 		if (!Number.isInteger(capacity) || capacity <= 0) throw new RangeError(`bad capacity ${capacity}`);
 		this.capacity = capacity;
-		this.data = new Float32Array(capacity * FLASH_STRIDE);
+		this.#tail = Math.ceil(capacity * TAIL);
+		this.data = new Float32Array((capacity + this.#tail) * FLASH_STRIDE);
 		this.#ring = ring;
 		this.#changes = ring.watch();
 		this.#onRange = onRange;
@@ -51,6 +56,15 @@ export class FlashInstances {
 	/** Valid instances. */
 	get count(): number {
 		return this.#count;
+	}
+
+	/** Instances holding the stored flashes that play from `from` to `to` (UTC ms); a few others may come along. */
+	window(from: number, to: number): { start: number; count: number } {
+		const first = Math.max(this.#end - this.#count, this.#firstAt(from - this.#delays.max));
+		const count = Math.min(this.#end, this.#firstAt(to - this.#delays.min + 1)) - first;
+		if (count <= 0) return { start: 0, count: 0 };
+		const start = (((this.#cursor - (this.#end - first)) % this.capacity) + this.capacity) % this.capacity;
+		return start + count <= this.capacity + this.#tail ? { start, count } : { start: 0, count: this.#count };
 	}
 
 	/** Copies what the playhead needs and was not copied yet; reloads after a rebase or a seek back out of the window. */
@@ -140,6 +154,17 @@ export class FlashInstances {
 		this.#count = Math.min(this.#count + n, this.capacity);
 		const head = Math.min(n, this.capacity - start);
 		this.#onRange(start, head);
-		if (n > head) this.#onRange(0, n - head);
+		this.#copyTail(start, head);
+		if (n > head) {
+			this.#onRange(0, n - head);
+			this.#copyTail(0, n - head);
+		}
+	}
+
+	#copyTail(start: number, count: number): void {
+		const n = Math.min(count, this.#tail - start);
+		if (n <= 0) return;
+		this.data.copyWithin((this.capacity + start) * FLASH_STRIDE, start * FLASH_STRIDE, (start + n) * FLASH_STRIDE);
+		this.#onRange(this.capacity + start, n);
 	}
 }
