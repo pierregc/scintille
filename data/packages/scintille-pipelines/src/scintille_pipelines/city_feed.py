@@ -67,8 +67,8 @@ class Hour:
     last: datetime | None = None
 
 
-#: Pages name the night in the address, so a new picture shows at once.
-PICTURE_HEADERS = {"Content-Type": "image/png", "Cache-Control": "public, max-age=3600"}
+#: As short as the pages: the picture of a new night takes the address of the last one.
+PICTURE_HEADERS = {"Content-Type": "image/png", "Cache-Control": "public, max-age=300"}
 
 type Hours = Mapping[datetime, Hour]
 

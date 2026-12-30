@@ -17,6 +17,7 @@ dependencies = [
     "scintille-ingest",
     "scintille-lake",
     "shapely>=2.1",
+    "tzdata>=2026.6",
 ]
 
 [project.scripts]
