@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atmosphereParameters, EARTH_ATMOSPHERE } from './atmosphere';
+import { atmosphereParameters, EARTH_ATMOSPHERE, sunDepths } from './atmosphere';
 import { zoomLimits } from './orbit';
 
 describe('atmosphereParameters', () => {
@@ -25,5 +25,18 @@ describe('atmosphereParameters', () => {
 		for (const aspect of [0.5, 1, 2]) {
 			expect(zoomLimits(1, 35, aspect).min).toBeGreaterThan(atmosphereRadius);
 		}
+	});
+});
+
+describe('sunDepths', () => {
+	it('holds the depth of the air straight up from the ground, and more toward the horizon', () => {
+		const p = atmosphereParameters(1);
+		const [width, height] = [64, 32];
+		const depths = sunDepths(p, 200, width, height);
+		const at = (x: number, y: number) => depths[(y * width + x) * 4];
+		expect(at(width - 1, 0)).toBeGreaterThan(p.rayleighHeight * 0.95);
+		expect(at(width - 1, 0)).toBeLessThan(p.rayleighHeight * 1.05);
+		expect(at(width / 2, 0)).toBeGreaterThan(5 * at(width - 1, 0));
+		expect(at(width - 1, height - 1)).toBeLessThan(at(width - 1, 0) / 100);
 	});
 });

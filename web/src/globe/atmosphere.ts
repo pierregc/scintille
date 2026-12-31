@@ -1,8 +1,14 @@
 import {
+	ClampToEdgeWrapping,
 	CustomBlending,
+	DataTexture,
+	DataUtils,
 	FrontSide,
+	HalfFloatType,
+	LinearFilter,
 	Mesh,
 	OneFactor,
+	RGBAFormat,
 	ShaderMaterial,
 	SphereGeometry,
 	SrcAlphaFactor,
@@ -60,6 +66,41 @@ export function atmosphereParameters(radius: number, heightScale = HEIGHT_SCALE)
 	};
 }
 
+const DEPTH_WIDTH = 256;
+const DEPTH_HEIGHT = 128;
+
+/** Air between a point and space toward the sun (Rayleigh, Mie, ozone), by sun angle and height, so the shader reads it instead of marching. */
+export function sunDepths(p: ReturnType<typeof atmosphereParameters>, steps: number, width = DEPTH_WIDTH, height = DEPTH_HEIGHT): Float32Array {
+	const out = new Float32Array(width * height * 4);
+	for (let y = 0; y < height; y++) {
+		const v = (y + 0.5) / height;
+		const r = p.planetRadius + v * v * (p.atmosphereRadius - p.planetRadius);
+		for (let x = 0; x < width; x++) {
+			const u = ((x + 0.5) / width) * 2 - 1;
+			const mu = Math.sign(u) * u * u;
+			const b = r * mu;
+			const step = (Math.sqrt(b * b - r * r + p.atmosphereRadius ** 2) - b) / steps;
+			const at = (y * width + x) * 4;
+			for (let i = 0; i < steps; i++) {
+				const t = (i + 0.5) * step;
+				const h = Math.max(Math.sqrt(r * r + 2 * b * t + t * t) - p.planetRadius, 0);
+				out[at] += Math.exp(-h / p.rayleighHeight) * step;
+				out[at + 1] += Math.exp(-h / p.mieHeight) * step;
+				out[at + 2] += Math.max(0, 1 - Math.abs(h - p.ozoneCenter) / p.ozoneWidth) * step;
+			}
+		}
+	}
+	return out;
+}
+
+function depthTexture(values: Float32Array): DataTexture {
+	const texture = new DataTexture(Uint16Array.from(values, DataUtils.toHalfFloat), DEPTH_WIDTH, DEPTH_HEIGHT, RGBAFormat, HalfFloatType);
+	texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
+	texture.minFilter = texture.magFilter = LinearFilter;
+	texture.needsUpdate = true;
+	return texture;
+}
+
 /** Scattering shell around the globe; add it as a child of the Earth mesh. */
 export function createAtmosphere(radius = 1, steps: readonly [number, number] = [16, 6]): Atmosphere {
 	const parameters = atmosphereParameters(radius);
@@ -68,7 +109,7 @@ export function createAtmosphere(radius = 1, steps: readonly [number, number] = 
 	const material = new ShaderMaterial({
 		vertexShader: atmosphereVertexShader,
 		fragmentShader: atmosphereFragmentShader,
-		uniforms: { ...uniforms, sunDirection: { value: new Vector3(1, 0, 0) }, sunIntensity: { value: 14 }, photoShown: { value: 1 } },
+		uniforms: { ...uniforms, sunDirection: { value: new Vector3(1, 0, 0) }, sunIntensity: { value: 14 }, photoShown: { value: 1 }, sunDepthMap: { value: null as DataTexture | null } },
 		side: FrontSide,
 		transparent: true,
 		depthWrite: false,
@@ -79,7 +120,9 @@ export function createAtmosphere(radius = 1, steps: readonly [number, number] = 
 		blendDstAlpha: OneFactor,
 	});
 	const setSteps = ([primary, light]: readonly [number, number]) => {
-		material.defines = { PRIMARY_STEPS: primary, LIGHT_STEPS: light };
+		material.defines = { PRIMARY_STEPS: primary };
+		material.uniforms.sunDepthMap.value?.dispose();
+		material.uniforms.sunDepthMap.value = depthTexture(sunDepths(parameters, light));
 		material.needsUpdate = true;
 	};
 	const setShown = (share: number) => {
@@ -98,6 +141,7 @@ export function createAtmosphere(radius = 1, steps: readonly [number, number] = 
 		setShown,
 		dispose() {
 			geometry.dispose();
+			material.uniforms.sunDepthMap.value?.dispose();
 			material.dispose();
 		},
 	};
