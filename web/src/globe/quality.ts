@@ -1,3 +1,5 @@
+import { FULL_FPS } from './pace';
+
 export type QualityTier = 'low' | 'medium' | 'high';
 export const TIERS: readonly QualityTier[] = ['low', 'medium', 'high'];
 
@@ -94,29 +96,29 @@ export function lowerTier(tier: QualityTier): QualityTier {
 
 /**
  * Watches frame times and asks for one tier down when the average frame rate stays under
- * `minFps` for `windowMs`; waits `cooldownMs` after each downgrade. Never upgrades.
+ * `minShare` of the target for `windowMs`; waits `cooldownMs` after each downgrade. Never upgrades.
  */
 export class FpsMonitor {
-	readonly #minFps: number;
+	readonly #minShare: number;
 	readonly #windowMs: number;
 	readonly #cooldownMs: number;
 	#start = Number.NaN;
 	#frames = 0;
 	#lastDowngrade = Number.NEGATIVE_INFINITY;
 
-	constructor({ minFps = 45, windowMs = 3000, cooldownMs = 3000 } = {}) {
-		this.#minFps = minFps;
+	constructor({ minShare = 0.75, windowMs = 3000, cooldownMs = 3000 } = {}) {
+		this.#minShare = minShare;
 		this.#windowMs = windowMs;
 		this.#cooldownMs = cooldownMs;
 	}
 
-	/** Starts a new window, for when the frame rate is held down on purpose. */
+	/** Starts a new window, for when the target changes. */
 	reset(): void {
 		this.#start = Number.NaN;
 	}
 
-	/** Call once per frame with a monotonic time (ms); returns true when a downgrade is due. */
-	frame(now: number): boolean {
+	/** Call once per frame with a monotonic time (ms) and the rate aimed at; returns true when a downgrade is due. */
+	frame(now: number, target = FULL_FPS): boolean {
 		if (Number.isNaN(this.#start) || isHiddenGap(now - this.#start, this.#windowMs)) {
 			this.#start = now;
 			this.#frames = 0;
@@ -128,7 +130,7 @@ export class FpsMonitor {
 		const fps = (this.#frames * 1000) / elapsed;
 		this.#start = now;
 		this.#frames = 0;
-		if (fps >= this.#minFps || now - this.#lastDowngrade < this.#cooldownMs) return false;
+		if (fps >= this.#minShare * target || now - this.#lastDowngrade < this.#cooldownMs) return false;
 		this.#lastDowngrade = now;
 		return true;
 	}

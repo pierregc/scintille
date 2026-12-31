@@ -109,6 +109,17 @@ describe('FpsMonitor', () => {
 		expect(run(new FpsMonitor(), 40, 3500)).toBe(1);
 	});
 
+	it('judges a globe at rest against its own rate', () => {
+		const atRest = (fps: number) => {
+			const monitor = new FpsMonitor();
+			const results: boolean[] = [];
+			for (let t = 0; t <= 3500; t += 1000 / fps) results.push(monitor.frame(t, 30));
+			return results.filter(Boolean).length;
+		};
+		expect(atRest(29)).toBe(0);
+		expect(atRest(20)).toBe(1);
+	});
+
 	it('starts over after a reset', () => {
 		const monitor = new FpsMonitor();
 		run(monitor, 20, 4000);

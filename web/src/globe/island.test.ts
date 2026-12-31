@@ -143,7 +143,7 @@ describe('mountGlobeIsland', () => {
 			mountGlobeIsland(elements({}));
 			await vi.runAllTimersAsync();
 			await vi.waitFor(() => expect(createGlobeApp).toHaveBeenCalledOnce());
-			(createGlobeApp.mock.calls[0][2] as GlobeAppOptions).onFrame?.(0, true, 'high', 1);
+			(createGlobeApp.mock.calls[0][2] as GlobeAppOptions).onFrame?.(0, true, 'high', 1, 60);
 			expect(loaded).toHaveBeenCalledTimes(calls);
 		}
 		vi.unstubAllEnvs();
