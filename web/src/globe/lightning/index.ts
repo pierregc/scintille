@@ -31,7 +31,9 @@ import { browserStorage, type PreferenceStorage } from '../clouds/preference';
 import { sunDirection } from '../sun';
 import { lookedAt } from '../surface';
 import { type FlashRing, NO_DELAY, type SourceDelays } from '../live';
-import { assertDisplayMinutes, displayMs, OPENING_MS, openingWindow, readDisplayMinutes, writeDisplayMinutes } from './display';
+import { assertDisplayMinutes, DISPLAY_MINUTES, displayMs, OPENING_MS, openingWindow, readDisplayMinutes, writeDisplayMinutes } from './display';
+import { type AgeField, createAgeField } from './age-field';
+import { type AgeLook, readAgeLook } from './age-looks';
 import { CHANNEL, flashSeed } from './channel';
 import { ChannelPool, POOL_FLASHES, SEGMENT_STRIDE } from './channel-pool';
 import { DENSITY, flashLot, followShare, heroShare, heroTarget, replayTarget } from './density';
@@ -96,15 +98,19 @@ export interface Lightning {
 	/** Share of the lots drawn in full this frame, 1 for every flash; the sound follows it. */
 	readonly heroShare: number;
 	readonly stats: LightningStats;
-	/** Afterglow chosen for the globe overview, minutes of scene time. */
+	/** Flashes shown on the globe overview, minutes of scene time, coloured by age; 0 shows each alone. */
 	readonly displayMinutes: number;
-	/** Changes the afterglow, from the data already loaded, and remembers the choice. */
+	/** Past flashes drawn this frame, ms of scene time: `displayMinutes` but in a storm view, and while a new choice opens. */
+	readonly shownMs: number;
+	/** How flashes change colour as they age. */
+	ageLook: AgeLook;
+	/** Changes the flashes shown, from the data already loaded, and remembers the choice. */
 	setDisplayMinutes(minutes: number): void;
-	/** A storm view shows each flash alone, whatever the afterglow chosen. */
+	/** A storm view shows each flash alone, whatever the choice. */
 	stormView: boolean;
-	/** A replay outside a storm view: without afterglow its flashes are sampled too, on those in view. */
+	/** A replay outside a storm view: its flashes are sampled too, on those in view. */
 	freeReplay: boolean;
-	/** Low enough for the map: a free replay without afterglow blends its glows as a storm view does. */
+	/** Low enough for the map: a free replay blends its glows as a storm view does. */
 	closeUp: boolean;
 	/** Ground around the centre of the view and the farthest one on screen (`reachKm`), or null for the whole globe; channels are built only there. */
 	view: (ViewArea & { reachKm: number }) | null;
@@ -120,6 +126,8 @@ export interface Lightning {
 	light: FlashLight | null;
 	/** Redraws the light map around what `camera` looks at; call once per frame before the main render. */
 	renderLightMap(renderer: WebGLRenderer, camera: Camera): void;
+	/** Redraws the past flashes coloured by age; call once per frame before the main render. */
+	renderAges: AgeField['render'];
 	dispose(): void;
 }
 
@@ -127,6 +135,9 @@ export interface Lightning {
 class NumberUniform {
 	value = 0.5;
 }
+
+/** Age at the last colour: the longest choice, s. */
+const AGE_WINDOW_S = displayMs(Math.max(...DISPLAY_MINUTES)) / 1000;
 
 /** Seconds for the channel halo to fade in or out when the channel count crosses its budget. */
 const HALO_FADE = 0.25;
@@ -166,7 +177,7 @@ export function createLightning(
 	let closeUp = false;
 	let view: Lightning['view'] = null;
 	/** Whether a sample of the flashes is drawn when many are lit at once. */
-	const samples = () => stormView || (freeReplay && displayMinutes === 0);
+	const samples = () => stormView || freeReplay;
 	/** Whether each flash shows alone instead of adding up. */
 	const alone = () => samples() && (stormView || closeUp);
 	const shownMinutes = () => (stormView ? 0 : displayMinutes);
@@ -237,7 +248,7 @@ export function createLightning(
 			pivotSpeed,
 			budgetFrom,
 			budgetFade,
-			duration: { value: displayMs(displayMinutes) / 1000 },
+			duration: { value: 0 },
 			radius: { value: radius },
 			lift: { value: CLOUD_TOP_KM / EARTH_RADIUS_KM },
 			kmToWorld: { value: radius / EARTH_RADIUS_KM },
@@ -346,7 +357,9 @@ export function createLightning(
 	screenMesh.frustumCulled = false;
 	screenMesh.renderOrder = 0.5;
 	screenMesh.visible = false;
-	mesh.add(channelMesh, haloMesh, screenMesh);
+	const ages = createAgeField(geometry, buffer, material.uniforms, readAgeLook(storage));
+	ages.mesh.layers = mesh.layers;
+	mesh.add(channelMesh, haloMesh, screenMesh, ages.mesh);
 	haloMesh.layers = mesh.layers;
 	channelMesh.layers = mesh.layers;
 	screenMesh.layers = mesh.layers;
@@ -360,14 +373,10 @@ export function createLightning(
 
 	let shownMs = displayMs(displayMinutes);
 	let opening: { from: number; start: number } | undefined;
-	const setShown = (ms: number) => {
-		shownMs = ms;
-		material.uniforms.duration.value = ms / 1000;
-	};
 	/** `eased`: older flashes come in, or leave, from the most recent to the oldest. */
 	const applyDisplay = (eased = false) => {
 		opening = eased && !reducedMotion?.matches && Number.isFinite(lastTime) ? { from: shownMs, start: performance.now() } : undefined;
-		if (!opening) setShown(displayMs(shownMinutes()));
+		if (!opening) shownMs = displayMs(shownMinutes());
 	};
 	let share = 1;
 	let load = 0;
@@ -401,14 +410,15 @@ export function createLightning(
 			const chosenMs = displayMs(shownMinutes());
 			if (opening) {
 				const t = (performance.now() - opening.start) / OPENING_MS;
-				setShown(openingWindow(opening.from, chosenMs, t));
+				shownMs = openingWindow(opening.from, chosenMs, t);
 				if (t >= 1) opening = undefined;
 			}
 			instances.lookbackMs = Math.max(chosenMs, shownMs, playback.span(MAX_LIFE, utcMs));
 			instances.sync(utcMs, delays);
-			const lit = instances.window(utcMs - instances.lookbackMs, utcMs);
+			const lit = instances.window(utcMs - playback.span(MAX_LIFE, utcMs), utcMs);
 			drawFrom(lit.start, lit.count);
 			time.value = (utcMs - instances.origin) / 1000;
+			ages.update(shownMs / 1000, AGE_WINDOW_S, shownMs > 0 ? instances.ranges(utcMs - shownMs, utcMs) : []);
 			speed.value = playback.speed;
 			pivot.value = Number.isFinite(playback.pivot) ? (playback.pivot - instances.origin) / 1000 : -1e9;
 			pivotSpeed.value = playback.pivotSpeed;
@@ -510,6 +520,15 @@ export function createLightning(
 		set view(area) {
 			view = area;
 		},
+		get shownMs() {
+			return shownMs;
+		},
+		get ageLook() {
+			return ages.look;
+		},
+		set ageLook(look) {
+			ages.look = look;
+		},
 		get stormView() {
 			return stormView;
 		},
@@ -524,8 +543,10 @@ export function createLightning(
 		renderLightMap(renderer, camera) {
 			lightMap?.render(renderer, camera);
 		},
+		renderAges: ages.render,
 		dispose() {
 			lightMap?.dispose();
+			ages.dispose();
 			reducedMotion?.removeEventListener('change', applyMotion);
 			haloMaterial.dispose();
 			screenMaterial.dispose();

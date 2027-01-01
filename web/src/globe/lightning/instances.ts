@@ -60,11 +60,19 @@ export class FlashInstances {
 
 	/** Instances holding the stored flashes that play from `from` to `to` (UTC ms); a few others may come along. */
 	window(from: number, to: number): { start: number; count: number } {
+		const ranges = this.ranges(from, to);
+		if (ranges.length === 0) return { start: 0, count: 0 };
+		return ranges.length === 1 ? ranges[0] : { start: 0, count: this.#count };
+	}
+
+	/** The same instances strictly in the order they were stored: two ranges when they wrap around the buffer. */
+	ranges(from: number, to: number): { start: number; count: number }[] {
 		const first = Math.max(this.#end - this.#count, this.#firstAt(from - this.#delays.max));
 		const count = Math.min(this.#end, this.#firstAt(to - this.#delays.min + 1)) - first;
-		if (count <= 0) return { start: 0, count: 0 };
+		if (count <= 0) return [];
 		const start = (((this.#cursor - (this.#end - first)) % this.capacity) + this.capacity) % this.capacity;
-		return start + count <= this.capacity + this.#tail ? { start, count } : { start: 0, count: this.#count };
+		const head = this.capacity - start;
+		return count <= head + this.#tail ? [{ start, count }] : [{ start, count: head }, { start: 0, count: count - head }];
 	}
 
 	/** Copies what the playhead needs and was not copied yet; reloads after a rebase or a seek back out of the window. */

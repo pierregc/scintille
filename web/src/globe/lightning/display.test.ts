@@ -39,10 +39,8 @@ describe('display duration preference', () => {
 		expect(readDisplayMinutes(memoryStorage())).toBe(DEFAULT_DISPLAY_MINUTES);
 	});
 
-	it('round-trips the one minute choice', () => {
-		const storage = memoryStorage();
-		writeDisplayMinutes(storage, 1);
-		expect(readDisplayMinutes(storage)).toBe(1);
+	it('forgets the one minute choice of before', () => {
+		expect(readDisplayMinutes(memoryStorage({ [DISPLAY_KEY]: '1' }))).toBe(DEFAULT_DISPLAY_MINUTES);
 	});
 
 	it('round-trips a saved choice', () => {

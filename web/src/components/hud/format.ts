@@ -141,9 +141,3 @@ export function liveCaption(
 	if (wall - live.publishedAt > ACTIVE_STALE_MS) lines.push(fill(t.updatesDelayed, { time: hhmm(live.publishedAt) }));
 	return lines.filter(Boolean);
 }
-
-/** What the flashes shown are, under the choice; nothing to say when each shows alone. */
-export function shownCaption(minutes: number, t: Text): string {
-	if (minutes === 0) return '';
-	return minutes === 1 ? t.shownMinute : fill(t.shownMinutes, { n: minutes });
-}

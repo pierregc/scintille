@@ -1,7 +1,7 @@
 import type { PreferenceStorage } from '../clouds/preference';
 
 /** Flashes shown: those of the last minutes of scene time; 0 shows each flash alone, for its wall clock life. */
-export const DISPLAY_MINUTES = [0, 1, 30] as const;
+export const DISPLAY_MINUTES = [0, 30] as const;
 export const DEFAULT_DISPLAY_MINUTES = 0;
 export const DISPLAY_KEY = 'scintille.display.minutes';
 

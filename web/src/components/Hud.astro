@@ -8,9 +8,11 @@ import StormSuggestions from './StormSuggestions.astro';
 import ActiveCyclones from './ActiveCyclones.astro';
 import Hints from './Hints.astro';
 import Intro from './Intro.astro';
+import AgeTrial from './AgeTrial.astro';
 import { LIST_PATH } from '../countries/list';
 import { WIND_ENABLED } from '../globe/wind/preference';
 import { DEFAULT_LANG, DICTIONARIES, LANGS, localePath } from '../i18n';
+import { BUILD } from '../version';
 
 interface Props {
 	lang: string;
@@ -19,6 +21,8 @@ interface Props {
 }
 const { lang, path } = Astro.props;
 const t = DICTIONARIES[lang].page;
+/** Colours to compare, on Previews only. */
+const TRIAL = import.meta.env.DEV || BUILD.pr !== null;
 const others = LANGS.filter((other) => other !== lang);
 // Methodology and Status are in English only.
 const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
@@ -98,8 +102,13 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		</div>
 		<div class="shown">
 			<span class="cap" id="shown-label">{t.flashesShown}</span>
-			<div class="opts" role="radiogroup" aria-labelledby="shown-label" aria-describedby="shown-line" data-display></div>
+			<div class="opts" role="radiogroup" aria-labelledby="shown-label" aria-describedby="shown-age shown-line" data-display></div>
+			<div class="age" id="shown-age" data-age hidden>
+				<i aria-hidden="true" data-age-ramp></i>
+				<span data-age-old></span><span data-age-new></span>
+			</div>
 			<p class="line" id="shown-line" role="status" data-shown-line></p>
+			{TRIAL && <AgeTrial />}
 		</div>
 	</div>
 
@@ -533,6 +542,23 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		gap: 6px;
 		justify-items: end;
 	}
+	.age {
+		display: grid;
+		grid-template-columns: auto auto;
+		gap: 7px 0;
+		justify-content: space-between;
+		width: 11.5rem;
+		padding-top: 2px;
+		color: var(--soft);
+		font: 300 12.5px/1 var(--sans);
+	}
+	.age[hidden] {
+		display: none;
+	}
+	.age i {
+		grid-column: 1 / -1;
+		height: 4px;
+	}
 	.shown .line {
 		max-width: 16rem;
 		color: var(--soft);
@@ -828,15 +854,16 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 <script>
 	import type { GlobeApp } from '../globe/app';
 	import { GLOBE_FALLBACK, GLOBE_GONE, GLOBE_READY } from '../globe/island';
+	import { ageGradient, type AgeLook } from '../globe/lightning/age-looks';
 	import { DISPLAY_MINUTES } from '../globe/lightning/display';
 	import { replayErrorText } from '../globe/replay/error';
 	import { trackCaption } from '../globe/replay/track';
 	import { feedLabel, formatAge, sourcesNote } from '../globe/live/freshness';
 	import { trackObservation } from '../globe/scene-time';
-	import { pageText } from '../i18n/text';
+	import { fill, pageText } from '../i18n/text';
 	import { asked } from '../visits/asked';
 	import { flashRate, rateLabel } from './hud/rate';
-	import { endedCaption, formatDate, formatTime, liveCaption, positionCaption, shownCaption, zoneLabel } from './hud/format';
+	import { endedCaption, formatDate, formatTime, liveCaption, positionCaption, zoneLabel } from './hud/format';
 	import { LEVELS_KEY, levelKey, savedLevels } from './hud/levels';
 
 	const root = document.querySelector<HTMLElement>('[data-hud]');
@@ -867,6 +894,12 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		const restart = $<HTMLButtonElement>('[data-restart]');
 		const display = $('[data-display]');
 		const shownLine = $('[data-shown-line]');
+		const age = $('[data-age]');
+		const ageRamp = $('[data-age-ramp]');
+		const ageOld = $('[data-age-old]');
+		const ageNew = $('[data-age-new]');
+		if (ageNew) ageNew.textContent = t.ageNew;
+		let ageLook: AgeLook | undefined;
 		let app: GlobeApp | undefined;
 		let fallback = false;
 		let trackTimes: { detail: unknown; times: number[] } = { detail: null, times: [] };
@@ -994,10 +1027,17 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			sound?.setAttribute('aria-pressed', String(app?.sound.enabled ?? false));
 			if (mix) mix.hidden = !app?.sound.enabled;
 			const stormView = app?.lightning.stormView ?? false;
-			const line = stormView ? t.shownInStorm : app ? shownCaption(app.lightning.displayMinutes, t) : '';
+			const minutesShown = stormView ? 0 : app?.lightning.displayMinutes ?? 0;
+			if (age) age.hidden = minutesShown === 0;
+			if (ageOld && minutesShown > 0) ageOld.textContent = fill(t.ageOld, { n: minutesShown });
+			if (ageRamp && app && app.lightning.ageLook !== ageLook) {
+				ageLook = app.lightning.ageLook;
+				ageRamp.style.background = ageGradient(app.lightning.ageLook);
+			}
+			const line = stormView ? t.shownInStorm : '';
 			if (shownLine && shownLine.textContent !== line) shownLine.textContent = line;
 			for (const { minutes, button } of displayButtons) {
-				const checked = (stormView ? 0 : app?.lightning.displayMinutes) === minutes;
+				const checked = Boolean(app) && minutesShown === minutes;
 				button.setAttribute('aria-checked', String(checked));
 				button.disabled = stormView;
 				button.tabIndex = checked ? 0 : -1;
