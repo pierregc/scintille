@@ -318,7 +318,8 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		background: var(--ink);
 		border-radius: 50%;
 		box-shadow: 0 0 10px rgb(255 255 255 / 0.8);
-		animation: breathe 3.2s ease-in-out infinite;
+		/* Smooth, it would have the browser redraw the whole page at every refresh of the screen. */
+		animation: breathe 3.2s steps(16) infinite;
 	}
 	.hud[data-mode='replay'] .pulse {
 		opacity: 0.5;
