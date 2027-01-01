@@ -23,6 +23,8 @@ BASE_PROPERTIES = {
     "write.parquet.compression-codec": "zstd",
     # Without it every append adds a manifest that each scan reads back, billed as an R2 read.
     "commit.manifest-merge.enabled": "true",
+    # By default up to 100 of them pile up between two merges.
+    "commit.manifest.min-count-to-merge": "10",
 }
 
 MERGE_ON_READ = {

@@ -12,7 +12,8 @@ production, Lakekeeper locally. Definitions live in code, in `data/packages/scin
 | `silver.flashes_quarantine` | `day(ingest_time)` | Rejected rows as JSON, with the reason |
 | `gold.*` | per table | Created through `gold_table()`, which sets merge-on-read |
 
-All tables are Iceberg format v2 with zstd Parquet, and merge their manifests on commit.
+All tables are Iceberg format v2 with zstd Parquet, and merge their manifests on commit once there
+are 10 of them, so that a scan stays cheap in R2 reads.
 
 ## Migrate
 
@@ -22,7 +23,8 @@ uv run scintille-lake migrate
 ```
 
 It creates missing namespaces and tables, adds new optional columns, makes required columns optional
-when the code says so, and restores table properties.
+when the code says so, and restores table properties. `lake-writer` also restores the properties of
+its three tables on its first commit.
 A second run prints `up to date`. It refuses anything else.
 
 ## Schema evolution policy
