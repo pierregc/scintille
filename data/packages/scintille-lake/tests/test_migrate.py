@@ -138,5 +138,6 @@ def test_config_from_env() -> None:
         "type": "rest",
         "uri": "https://catalog.example/acct/bucket",
         "warehouse": "acct_bucket",
+        "py-io-impl": "scintille_lake.io.SinglePutFileIO",
         "token": "t",
     }

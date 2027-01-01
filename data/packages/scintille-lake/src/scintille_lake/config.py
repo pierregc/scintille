@@ -26,7 +26,12 @@ class LakeConfig:
         )
 
     def pyiceberg_properties(self) -> dict[str, str]:
-        props = {"type": "rest", "uri": self.uri, "warehouse": self.warehouse}
+        props = {
+            "type": "rest",
+            "uri": self.uri,
+            "warehouse": self.warehouse,
+            "py-io-impl": "scintille_lake.io.SinglePutFileIO",
+        }
         if self.token:
             props["token"] = self.token
         return props
