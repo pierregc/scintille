@@ -95,7 +95,7 @@ export interface GlobeApp {
 	/** Whether wind is drawn now. */
 	windShown(): boolean;
 	readonly sound: Sound;
-	readonly lightning: Pick<Lightning, 'displayMinutes' | 'setDisplayMinutes' | 'stormView' | 'stats'>;
+	readonly lightning: Pick<Lightning, 'displayMinutes' | 'ageLook' | 'setDisplayMinutes' | 'stormView' | 'stats'>;
 	/** Freshness of the live feed now. */
 	feedStatus(): FeedStatus;
 	/** Sunlit ground under the HUD now, 0 to 1. */
@@ -546,6 +546,7 @@ export function createGlobeApp(
 		if (!renderParams && pacer.fps === FOCUSED_FPS && fps.frame(time)) downgrade();
 		lightning.cloudLit = photo >= 0.5 && clouds.mesh.visible && PRESETS[tier].cloudLight;
 		if (lightning.cloudLit) lightning.renderLightMap(renderer, camera);
+		lightning.renderAges(renderer, camera);
 		if (volume && marched && photo >= 0.5 && PRESETS[tier].cloudVolume > 0) {
 			volume.render(renderer, {
 				camera,

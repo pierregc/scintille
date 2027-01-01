@@ -193,6 +193,9 @@ describe('FlashInstances', () => {
 		push(ring, 3, 4);
 		instances.sync(3003);
 		expect(instances.window(0, 5000)).toEqual({ start: 0, count: 16 });
+		const inOrder = instances.ranges(0, 5000).flatMap(({ start, count }) => Array.from({ length: count }, (_, i) => instances.data[(start + i) * FLASH_STRIDE + 3]));
+		expect(inOrder).toHaveLength(16);
+		expect(inOrder).toEqual([...inOrder].sort((a, b) => a - b));
 	});
 
 	it('widens the span to the delays of the sources', () => {

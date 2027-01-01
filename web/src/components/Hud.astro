@@ -8,9 +8,11 @@ import StormSuggestions from './StormSuggestions.astro';
 import ActiveCyclones from './ActiveCyclones.astro';
 import Hints from './Hints.astro';
 import Intro from './Intro.astro';
+import AgeTrial from './AgeTrial.astro';
 import { LIST_PATH } from '../countries/list';
 import { WIND_ENABLED } from '../globe/wind/preference';
 import { DEFAULT_LANG, DICTIONARIES, LANGS, localePath } from '../i18n';
+import { BUILD } from '../version';
 
 interface Props {
 	lang: string;
@@ -19,6 +21,8 @@ interface Props {
 }
 const { lang, path } = Astro.props;
 const t = DICTIONARIES[lang].page;
+/** Colours to compare, on Previews only. */
+const TRIAL = import.meta.env.DEV || BUILD.pr !== null;
 const others = LANGS.filter((other) => other !== lang);
 // Methodology and Status are in English only.
 const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
@@ -96,9 +100,15 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 				<label class="level"><span class="cap">{t.flashes}</span><input type="range" min="0" max="100" step="1" value="75" data-level="flashes" /></label>
 			</div>
 		</div>
-		<div class="afterglow" data-afterglow>
-			<span class="cap" id="afterglow-label">{t.afterglow}</span>
-			<div class="opts" role="radiogroup" aria-labelledby="afterglow-label" data-display></div>
+		<div class="shown">
+			<span class="cap" id="shown-label">{t.flashesShown}</span>
+			<div class="opts" role="radiogroup" aria-labelledby="shown-label" aria-describedby="shown-age shown-line" data-display></div>
+			<div class="age" id="shown-age" data-age hidden>
+				<i aria-hidden="true" data-age-ramp></i>
+				<span data-age-old></span><span data-age-new></span>
+			</div>
+			<p class="line" id="shown-line" role="status" data-shown-line></p>
+			{TRIAL && <AgeTrial />}
 		</div>
 	</div>
 
@@ -527,23 +537,47 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		border: 0;
 		border-radius: 50%;
 	}
-	.afterglow {
+	.shown {
 		display: grid;
 		gap: 6px;
 		justify-items: end;
 	}
+	.age {
+		display: grid;
+		grid-template-columns: auto auto;
+		gap: 7px 0;
+		justify-content: space-between;
+		width: 11.5rem;
+		padding-top: 2px;
+		color: var(--soft);
+		font: 300 12.5px/1 var(--sans);
+	}
+	.age[hidden] {
+		display: none;
+	}
+	.age i {
+		grid-column: 1 / -1;
+		height: 4px;
+	}
+	.shown .line {
+		max-width: 16rem;
+		color: var(--soft);
+		font: 300 13px/1.35 var(--sans);
+		text-align: right;
+	}
 	.opts {
 		display: flex;
-		gap: 12px;
+		gap: 16px;
 		align-items: baseline;
 	}
 	.opts :global(button) {
-		min-width: 14px;
 		min-height: 24px;
 		padding: 0 0 4px;
 		color: var(--dim);
-		font: 300 12.5px/1 var(--mono);
-		font-variant-numeric: tabular-nums;
+		font: 300 12px/1 var(--mono);
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		white-space: nowrap;
 		text-shadow: inherit;
 		cursor: pointer;
 		background: none;
@@ -563,11 +597,6 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 	}
 	.opts :global(button:disabled:not([aria-checked='true']):hover) {
 		color: var(--dim);
-	}
-	.opts :global(small) {
-		color: var(--dim);
-		font: 300 10.5px/1 var(--mono);
-		letter-spacing: 0.14em;
 	}
 
 	.corner {
@@ -825,12 +854,13 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 <script>
 	import type { GlobeApp } from '../globe/app';
 	import { GLOBE_FALLBACK, GLOBE_GONE, GLOBE_READY } from '../globe/island';
+	import { ageGradient, type AgeLook } from '../globe/lightning/age-looks';
 	import { DISPLAY_MINUTES } from '../globe/lightning/display';
 	import { replayErrorText } from '../globe/replay/error';
 	import { trackCaption } from '../globe/replay/track';
 	import { feedLabel, formatAge, sourcesNote } from '../globe/live/freshness';
 	import { trackObservation } from '../globe/scene-time';
-	import { pageText } from '../i18n/text';
+	import { fill, pageText } from '../i18n/text';
 	import { asked } from '../visits/asked';
 	import { flashRate, rateLabel } from './hud/rate';
 	import { endedCaption, formatDate, formatTime, liveCaption, positionCaption, zoneLabel } from './hud/format';
@@ -863,7 +893,13 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		const globe = $<HTMLButtonElement>('[data-globe]');
 		const restart = $<HTMLButtonElement>('[data-restart]');
 		const display = $('[data-display]');
-		const afterglow = $('[data-afterglow]');
+		const shownLine = $('[data-shown-line]');
+		const age = $('[data-age]');
+		const ageRamp = $('[data-age-ramp]');
+		const ageOld = $('[data-age-old]');
+		const ageNew = $('[data-age-new]');
+		if (ageNew) ageNew.textContent = t.ageNew;
+		let ageLook: AgeLook | undefined;
 		let app: GlobeApp | undefined;
 		let fallback = false;
 		let trackTimes: { detail: unknown; times: number[] } = { detail: null, times: [] };
@@ -991,9 +1027,17 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			sound?.setAttribute('aria-pressed', String(app?.sound.enabled ?? false));
 			if (mix) mix.hidden = !app?.sound.enabled;
 			const stormView = app?.lightning.stormView ?? false;
-			if (afterglow) afterglow.title = stormView ? t.stormAfterglow : '';
+			const minutesShown = stormView ? 0 : app?.lightning.displayMinutes ?? 0;
+			if (age) age.hidden = minutesShown === 0;
+			if (ageOld && minutesShown > 0) ageOld.textContent = fill(t.ageOld, { n: minutesShown });
+			if (ageRamp && app && app.lightning.ageLook !== ageLook) {
+				ageLook = app.lightning.ageLook;
+				ageRamp.style.background = ageGradient(app.lightning.ageLook);
+			}
+			const line = stormView ? t.shownInStorm : '';
+			if (shownLine && shownLine.textContent !== line) shownLine.textContent = line;
 			for (const { minutes, button } of displayButtons) {
-				const checked = (stormView ? 0 : app?.lightning.displayMinutes) === minutes;
+				const checked = Boolean(app) && minutesShown === minutes;
 				button.setAttribute('aria-checked', String(checked));
 				button.disabled = stormView;
 				button.tabIndex = checked ? 0 : -1;
@@ -1012,8 +1056,9 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			const button = document.createElement('button');
 			button.type = 'button';
 			button.setAttribute('role', 'radio');
-			button.setAttribute('aria-label', minutes === 0 ? t.noAfterglow : minutes.toLocaleString(t.locale, { style: 'unit', unit: 'minute', unitDisplay: 'long' }));
-			button.textContent = String(minutes);
+			const inMinutes = (unitDisplay: 'short' | 'long') => minutes.toLocaleString(t.locale, { style: 'unit', unit: 'minute', unitDisplay });
+			button.textContent = minutes === 0 ? t.shownNow : inMinutes('short');
+			if (minutes > 0) button.setAttribute('aria-label', inMinutes('long'));
 			button.addEventListener('click', () => chooseDisplay(index));
 			button.addEventListener('keydown', (event) => {
 				const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
@@ -1024,10 +1069,6 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			display?.append(button);
 			return { minutes, button };
 		});
-		const unit = document.createElement('small');
-		unit.setAttribute('aria-hidden', 'true');
-		unit.textContent = 'MIN';
-		display?.append(unit);
 		tick();
 		setInterval(tick, 250);
 

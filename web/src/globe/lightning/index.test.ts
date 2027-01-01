@@ -126,6 +126,8 @@ describe('over the map', () => {
 	it('gives its light the alpha a screen needs to show it over the map', () => {
 		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
 		const meshes = [lightning.mesh, ...lightning.mesh.children] as Mesh<InstancedBufferGeometry, ShaderMaterial>[];
+		const ages = meshes.pop();
+		expect(ages?.material.fragmentShader).toContain('.rgb * cover, cover);');
 		expect(meshes).toHaveLength(4);
 		for (const { material } of meshes) {
 			expect(material.premultipliedAlpha).toBe(true);
@@ -138,18 +140,40 @@ describe('over the map', () => {
 });
 
 describe('storm view', () => {
-	it('shows each flash alone without forgetting the afterglow chosen for the globe', () => {
+	it('shows each flash alone without forgetting the choice for the globe', () => {
 		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
 		const material = lightning.mesh.material as ShaderMaterial;
 		lightning.setDisplayMinutes(30);
-		expect(material.uniforms.duration.value).toBe(1800);
+		expect(lightning.shownMs).toBe(1_800_000);
 		lightning.stormView = true;
 		expect(lightning.displayMinutes).toBe(30);
-		expect(material.uniforms.duration.value).toBe(0);
+		expect(lightning.shownMs).toBe(0);
 		expect(material.blending).toBe(CustomBlending);
 		lightning.stormView = false;
-		expect(material.uniforms.duration.value).toBe(1800);
+		expect(lightning.shownMs).toBe(1_800_000);
 		expect(material.blending).toBe(AdditiveBlending);
+		lightning.dispose();
+	});
+
+	it('opens the time shown little by little on the globe, at once in a storm view', () => {
+		const T0 = Date.UTC(2026, 11, 30, 15);
+		const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+		const lightning = createLightning(new FlashRing(8), { storage: null, lightMapWidth: 0 });
+		lightning.setTime(T0);
+		lightning.setDisplayMinutes(30);
+		expect(lightning.shownMs).toBe(0);
+		now.mockReturnValue(1600);
+		lightning.setTime(T0 + 600);
+		expect(lightning.shownMs).toBeGreaterThan(1000);
+		expect(lightning.shownMs).toBeLessThan(1_800_000);
+		lightning.stormView = true;
+		expect(lightning.shownMs).toBe(0);
+		lightning.stormView = false;
+		expect(lightning.shownMs).toBe(1_800_000);
+		lightning.setDisplayMinutes(0);
+		now.mockReturnValue(2900);
+		lightning.setTime(T0 + 1900);
+		expect(lightning.shownMs).toBe(0);
 		lightning.dispose();
 	});
 
@@ -302,7 +326,7 @@ describe('freeReplay', () => {
 	};
 	const view = { lat: 0, lon: 0, radiusKm: 200, reachKm: 200 };
 
-	it('samples the flashes in view and draws nothing of the others, unless an afterglow is chosen', () => {
+	it('samples the flashes in view and draws nothing of the others, whatever the past flashes shown', () => {
 		const { ring, lightning, material } = setup();
 		lightning.view = view;
 		lightning.setTime(200_000, undefined, 60);
@@ -316,8 +340,8 @@ describe('freeReplay', () => {
 		expect(material.blendEquation).toBe(MaxEquation);
 		lightning.setDisplayMinutes(30);
 		lightning.setTime(200_000, undefined, 60);
-		expect(lightning.heroShare).toBe(1);
-		expect(material.blendEquation).not.toBe(MaxEquation);
+		expect(lightning.heroShare).toBeLessThan(1);
+		expect(material.blendEquation).toBe(MaxEquation);
 		lightning.dispose();
 	});
 
@@ -391,9 +415,12 @@ describe('drawn instances', () => {
 		expect(geometry.instanceCount).toBeLessThan(80);
 		const flash = geometry.getAttribute('flash');
 		expect(flash.getW(geometry.instanceCount - 1)).toBeCloseTo(0, 6);
-		lightning.setDisplayMinutes(1);
+		const alone = geometry.instanceCount;
+		lightning.setDisplayMinutes(30);
+		lightning.stormView = true;
+		lightning.stormView = false;
 		lightning.setTime(130_000);
-		expect(geometry.instanceCount).toBe(601);
+		expect(geometry.instanceCount).toBe(alone);
 		lightning.dispose();
 	});
 });

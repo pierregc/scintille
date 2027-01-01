@@ -1,0 +1,112 @@
+---
+import { AGE_LOOKS } from '../globe/lightning/age-looks';
+---
+
+<div class="trial" data-trial>
+	<span id="trial-label">Traces à l’essai</span>
+	<div class="looks" role="radiogroup" aria-labelledby="trial-label">
+		{AGE_LOOKS.map((look, i) => (
+			<button type="button" role="radio" aria-checked="false" aria-label={`${i + 1}, ${look.name}`} data-look={look.id}>{i + 1}<i aria-hidden="true"></i></button>
+		))}
+	</div>
+	<p role="status" data-look-name></p>
+</div>
+
+<style>
+	.trial {
+		display: grid;
+		gap: 8px;
+		justify-items: end;
+		margin-top: 14px;
+	}
+	.trial > span {
+		color: var(--soft);
+		font: 300 11px/1 var(--mono);
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+	}
+	.looks {
+		display: flex;
+		gap: 6px;
+	}
+	.looks button {
+		display: grid;
+		gap: 5px;
+		place-items: center;
+		width: 30px;
+		padding: 7px 0 6px;
+		color: var(--soft);
+		font: 300 14px/1 var(--mono);
+		cursor: pointer;
+		background: rgb(4 8 18 / 0.45);
+		border: 1px solid var(--hair);
+	}
+	.looks button[aria-checked='true'] {
+		color: var(--ink);
+		border-color: var(--ink);
+	}
+	.looks i {
+		width: 18px;
+		height: 3px;
+	}
+	.trial p {
+		margin: 0;
+		color: var(--ink);
+		font: 300 14px/1.2 var(--sans);
+	}
+	@media (pointer: coarse), (max-width: 640px) {
+		.looks {
+			gap: 4px;
+		}
+		.looks button {
+			width: 40px;
+			min-height: 44px;
+			align-content: center;
+		}
+	}
+</style>
+
+<script>
+	import type { GlobeApp } from '../globe/app';
+	import { GLOBE_READY } from '../globe/island';
+	import { browserStorage } from '../globe/clouds/preference';
+	import { AGE_LOOKS, ageGradient, writeAgeLook } from '../globe/lightning/age-looks';
+	import { DISPLAY_KEY } from '../globe/lightning/display';
+
+	const root = document.querySelector<HTMLElement>('[data-trial]');
+	const name = root?.querySelector('[data-look-name]');
+	const buttons = [...(root?.querySelectorAll<HTMLButtonElement>('[data-look]') ?? [])];
+	// The CSP refuses style attributes.
+	buttons.forEach((button, i) => button.querySelector('i')?.style.setProperty('background', ageGradient(AGE_LOOKS[i])));
+	const storage = browserStorage();
+	window.addEventListener(GLOBE_READY, (event) => {
+		const { lightning } = (event as CustomEvent<GlobeApp>).detail;
+		if (!storage?.getItem(DISPLAY_KEY)) lightning.setDisplayMinutes(30);
+		const show = () => {
+			const index = AGE_LOOKS.indexOf(lightning.ageLook);
+			buttons.forEach((button, i) => {
+				button.setAttribute('aria-checked', String(i === index));
+				button.tabIndex = i === index ? 0 : -1;
+			});
+			if (name) name.textContent = `${index + 1}. ${AGE_LOOKS[index].name}`;
+		};
+		const pick = (i: number) => {
+			const index = (i + AGE_LOOKS.length) % AGE_LOOKS.length;
+			lightning.ageLook = AGE_LOOKS[index];
+			writeAgeLook(storage, AGE_LOOKS[index]);
+			if (lightning.displayMinutes === 0 && !lightning.stormView) lightning.setDisplayMinutes(30);
+			show();
+			buttons[index].focus();
+		};
+		buttons.forEach((button, i) => {
+			button.onclick = () => pick(i);
+			button.onkeydown = (key) => {
+				const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[key.key];
+				if (!step) return;
+				key.preventDefault();
+				pick(i + step);
+			};
+		});
+		show();
+	});
+</script>
