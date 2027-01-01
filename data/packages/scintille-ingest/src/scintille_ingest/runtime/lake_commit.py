@@ -15,6 +15,7 @@ from pyiceberg.expressions.literals import literal
 from pyiceberg.expressions.parser import parse
 from pyiceberg.table import Table
 from scintille_lake.locks import partition_key
+from scintille_lake.migrate import sync_properties
 from scintille_lake.tables import FLASHES, FLASHES_QUARANTINE, INGEST_LOG
 
 from .metrics import Metrics
@@ -115,6 +116,7 @@ class LakeCommit:
     max_batches: int = 200
     after_commit: Callable[[str], None] = lambda table: None
     record_operations: Callable[[int], None] = lambda count: None
+    synced: bool = field(default=False, init=False)
 
     def __call__(self, spool: Spool, batches: list[str]) -> None:
         for group in chunks(batches, self.max_batches):
@@ -126,6 +128,14 @@ class LakeCommit:
         silver = catalog.load_table(FLASHES.identifier)
         bronze = catalog.load_table(INGEST_LOG.identifier)
         quarantine = catalog.load_table(FLASHES_QUARANTINE.identifier)
+        if not self.synced:
+            for table, wanted in (
+                (silver, FLASHES),
+                (bronze, INGEST_LOG),
+                (quarantine, FLASHES_QUARANTINE),
+            ):
+                sync_properties(table, wanted)
+            self.synced = True
         flashes = {b: spool.read(b) for b in batches}
         logs = {b: spool.read_log(b) for b in batches}
         rejected = {b: spool.read_quarantine(b) for b in batches}
@@ -181,7 +191,7 @@ class LakeCommit:
         """Writes the batches this table does not hold yet, in one commit recording their ids.
 
         Rows of an earlier revision of the same product file (`column`) are replaced; within the
-        commit the latest batch of a file wins.
+        commit the latest batch of a file wins. Nothing is committed when no row changes.
         """
         done = committed_batches(table)
         todo = [b for b in files if b not in done]
@@ -197,11 +207,13 @@ class LakeCommit:
             [p.to_arrow().cast(schema) for p in parts if p.height] or [schema.empty_table()]
         )
         properties = {BATCHES_PROPERTY: ",".join(todo)}
+        names = In(term=Reference(column), values={literal(n) for n in latest})
+        replaced = And(scope, names)
+        if not data.num_rows and not (latest and table.scan(replaced, (column,)).count()):
+            return
         if latest:
             with warnings.catch_warnings():
                 warnings.filterwarnings("ignore", "Delete operation did not match any records")
-                names = In(term=Reference(column), values={literal(n) for n in latest})
-                replaced = And(scope, names)
                 table.overwrite(data, replaced, snapshot_properties=properties)
         else:
             table.append(data, snapshot_properties=properties)

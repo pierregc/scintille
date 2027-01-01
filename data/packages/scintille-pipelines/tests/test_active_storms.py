@@ -445,6 +445,27 @@ def test_silver_cache_reads_only_new_files_and_drops_removed_ones(tmp_path: Path
     assert int(pl.concat([cache.settled, *cache.pixels.values()])["flashes"].sum()) == 200
 
 
+def test_silver_cache_sees_a_removal_hidden_by_a_manifest_merge(tmp_path: Path) -> None:
+    catalog = SqliteLake(path=str(tmp_path)).catalog()
+    migrate(catalog)
+    table = catalog.load_table(FLASHES.identifier)
+    with table.transaction() as tx:
+        tx.set_properties({"commit.manifest.min-count-to-merge": "2"})
+    parts = [flashes(200, -30, -60, T0 + i * 20 * MIN, 20) for i in range(3)]
+    for part in parts[:2]:
+        table.append(silver_rows(part, table.schema().as_arrow()))
+    cache = SilverCache(HotspotRule())
+    now = T0 + HOUR
+    cache.refresh(catalog.load_table(FLASHES.identifier), now)
+    table.delete(f"event_time < '{(T0 + 20 * MIN).isoformat()}'")
+    table.append(silver_rows(parts[2], table.schema().as_arrow()))
+    cache.refresh(catalog.load_table(FLASHES.identifier), now)
+    assert cache.files_read == 1
+    assert sorted(cache.window(T0)["flash_id"]) == sorted(
+        [*parts[1]["flash_id"], *parts[2]["flash_id"]]
+    )
+
+
 def test_the_service_publishes_the_catalog_ids_from_the_lake(tmp_path: Path) -> None:
     lake = SqliteLake(path=str(tmp_path))
     catalog = lake.catalog()

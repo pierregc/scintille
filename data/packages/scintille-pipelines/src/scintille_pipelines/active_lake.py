@@ -18,6 +18,7 @@ from pyiceberg.expressions.parser import parse
 from pyiceberg.io.pyarrow import ArrowScan
 from pyiceberg.manifest import DataFile, ManifestEntryStatus
 from pyiceberg.table import FileScanTask, Table
+from pyiceberg.table.snapshots import Snapshot
 from pyiceberg.types import TimestamptzType
 from scintille_contract.models import SCHEMA_VERSION, ActiveStorms
 from scintille_lake.tables import FLASHES, INGEST_LOG
@@ -115,10 +116,10 @@ class Increments:
         snapshot = table.current_snapshot()
         if snapshot is None or snapshot.snapshot_id == self.snapshot_id:
             return [], set(), False
-        new: set[int] = set()
+        new: dict[int, Snapshot] = {}
         step: Any = snapshot
         while step is not None and step.snapshot_id != self.snapshot_id:
-            new.add(step.snapshot_id)
+            new[step.snapshot_id] = step
             parent = step.parent_snapshot_id
             step = None if parent is None else table.metadata.snapshot_by_id(parent)
         stale = self.listed is None or now - self.listed >= RELIST
@@ -128,9 +129,14 @@ class Increments:
             return files, set(), True
         added: dict[str, DataFile] = {}
         removed: set[str] = set()
-        for manifest in snapshot.manifests(table.io):
-            if manifest.added_snapshot_id not in new:
-                continue
+        # A merge drops the deletions of earlier snapshots, so each one's own manifests are read.
+        manifests = {
+            manifest.manifest_path: manifest
+            for step in new.values()
+            for manifest in step.manifests(table.io)
+            if manifest.added_snapshot_id in new
+        }
+        for manifest in manifests.values():
             for entry in manifest.fetch_manifest_entry(table.io, discard_deleted=False):
                 if entry.snapshot_id not in new:
                     continue

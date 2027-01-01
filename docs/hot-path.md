@@ -78,7 +78,8 @@ Drains the spool every 5 minutes, up to 200 batches per commit:
    overwrite filtered on the batches' product files, so an upstream revision of a file (same key,
    new ETag) replaces the rows of the previous one instead of adding to them. The filter is also
    bounded in time (event times for silver, product starts for bronze, the last 6 hours of
-   receptions for the quarantine), since product names alone would read every file of a table;
+   receptions for the quarantine), since product names alone would read every file of a table. A
+   table that no row changes, usually the quarantine, is not committed;
 3. deletes the spool files.
 
 A crash anywhere replays the drain: batches found in a table's snapshots are skipped, so nothing is

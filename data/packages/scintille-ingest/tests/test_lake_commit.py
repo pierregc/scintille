@@ -211,6 +211,24 @@ def test_batches_are_recorded_in_snapshot_properties(tmp_path: Path, catalog: Ca
     assert len(catalog.load_table(FLASHES.identifier).metadata.snapshots) == 3
 
 
+def test_nothing_rejected_commits_nothing_to_the_quarantine(
+    tmp_path: Path, catalog: Catalog
+) -> None:
+    spool = spool_hour(tmp_path)
+    LakeCommit(lambda: catalog)(spool, spool.pending())
+    assert counts(catalog) == (55, 12)
+    assert catalog.load_table(FLASHES_QUARANTINE.identifier).current_snapshot() is None
+
+
+def test_the_first_commit_updates_the_table_properties(tmp_path: Path, catalog: Catalog) -> None:
+    key = "commit.manifest.min-count-to-merge"
+    with catalog.load_table(FLASHES.identifier).transaction() as tx:
+        tx.set_properties({key: "100"})
+    spool = spool_hour(tmp_path)
+    LakeCommit(lambda: catalog)(spool, spool.pending())
+    assert catalog.load_table(FLASHES.identifier).properties[key] == FLASHES.properties[key]
+
+
 def test_a_revised_file_replaces_its_previous_rows(tmp_path: Path, catalog: Catalog) -> None:
     state, spool, source = MemoryState(), Spool(tmp_path / "spool"), Source()
     service = IngestLive([source], state, spool, clock=lambda: HOUR)

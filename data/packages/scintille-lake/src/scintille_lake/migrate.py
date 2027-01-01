@@ -59,6 +59,10 @@ def sync_table(catalog: Catalog, table: TableDef) -> list[str]:
             for column in added:
                 field = table.schema.find_field(column)
                 update.add_column(column, field.field_type, doc=field.doc)
+    return changes + sync_properties(current, table)
+
+
+def sync_properties(current: Table, table: TableDef) -> list[str]:
     stale = {
         k: v
         for k, v in table.properties.items()
@@ -67,8 +71,8 @@ def sync_table(catalog: Catalog, table: TableDef) -> list[str]:
     if stale:
         with current.transaction() as tx:
             tx.set_properties(stale)
-        changes += [f"set {name} {k}={v}" for k, v in sorted(stale.items())]
-    return changes
+    name = ".".join(table.identifier)
+    return [f"set {name} {k}={v}" for k, v in sorted(stale.items())]
 
 
 def additive_columns(name: str, current: Schema, wanted: Schema) -> tuple[list[str], list[str]]:
