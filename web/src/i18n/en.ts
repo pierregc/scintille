@@ -15,6 +15,10 @@ export default {
 		dataset: 'Scintille live lightning flashes',
 		datasetDescription:
 			'Lightning flashes detected from geostationary orbit by NOAA GOES GLM and EUMETSAT MTG LI, normalized to one schema (time, position, optical energy, area, duration, quality) and published about every 20 seconds, covering the last hour.',
+		glmDescription:
+			'Lightning flashes, groups and events detected over the Americas and nearby oceans by the optical mapper on the GOES-East and GOES-West geostationary satellites.',
+		liDescription:
+			'Lightning flashes detected over Europe, Africa and the Atlantic Ocean by the optical imager on the Meteosat Third Generation geostationary satellite.',
 		keywords: ['lightning', 'GOES GLM', 'MTG Lightning Imager', 'near real time'],
 		coverage: 'Americas, Europe, Africa and the Atlantic Ocean (GOES-East, GOES-West and MTG fields of view)',
 	},

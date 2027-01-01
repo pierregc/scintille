@@ -16,6 +16,10 @@ const fr: Dictionary = {
 		dataset: 'Éclairs en direct de Scintille',
 		datasetDescription:
 			'Éclairs détectés depuis l’orbite géostationnaire par NOAA GOES GLM et EUMETSAT MTG LI, ramenés à un même format (heure, position, énergie optique, surface, durée, qualité) et publiés environ toutes les 20 secondes, sur la dernière heure.',
+		glmDescription:
+			'Éclairs, groupes et événements détectés au-dessus de l’Amérique et des océans voisins par le capteur optique des satellites géostationnaires GOES-East et GOES-West.',
+		liDescription:
+			'Éclairs détectés au-dessus de l’Europe, de l’Afrique et de l’océan Atlantique par l’imageur optique du satellite géostationnaire Meteosat Troisième Génération.',
 		keywords: ['éclairs', 'foudre', 'orages', 'GOES GLM', 'MTG Lightning Imager', 'temps réel'],
 		coverage: 'Amérique, Europe, Afrique et océan Atlantique (champs de vue de GOES-East, GOES-West et MTG)',
 	},

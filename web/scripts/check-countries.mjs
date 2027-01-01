@@ -17,7 +17,7 @@ test('gives every figure of a country with its period and hour, in the HTML', as
 	assert.equal(headers.get('cache-control'), 'public, max-age=60');
 	assert.match(headers.get('content-security-policy'), /default-src/);
 	const count = /[\d,]+/.source;
-	const dates = /\d+ (?:\w+ )?– \d+ \w+/.source;
+	const dates = /\d+ (?:\w+ (?:\d{4} )?)?– \d+ \w+(?: \d{4})?/.source;
 	for (const figure of [
 		`(?:Last night|Tonight so far) Flashes ${dates}, \\d\\d:00 to \\d\\d:00 UTC−3 14,486`,
 		'Flashes within 25 km of Manaus 812 Belém 394',

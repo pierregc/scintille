@@ -16,6 +16,10 @@ const it: Dictionary = {
 		dataset: 'Fulmini in diretta di Scintille',
 		datasetDescription:
 			'Fulmini rilevati dall’orbita geostazionaria da NOAA GOES GLM ed EUMETSAT MTG LI, riportati a un unico formato (ora, posizione, energia ottica, superficie, durata, qualità) e pubblicati circa ogni 20 secondi, per l’ultima ora.',
+		glmDescription:
+			'Fulmini, gruppi ed eventi rilevati sulle Americhe e sugli oceani vicini dal sensore ottico dei satelliti geostazionari GOES-East e GOES-West.',
+		liDescription:
+			'Fulmini rilevati su Europa, Africa e oceano Atlantico dal sensore ottico del satellite geostazionario Meteosat di Terza Generazione.',
 		keywords: ['fulmini', 'lampi', 'temporali', 'GOES GLM', 'MTG Lightning Imager', 'tempo reale'],
 		coverage: 'Americhe, Europa, Africa e oceano Atlantico (campi visivi di GOES-East, GOES-West e MTG)',
 	},

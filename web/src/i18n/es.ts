@@ -15,6 +15,10 @@ const es: Dictionary = {
 		dataset: 'Rayos en vivo de Scintille',
 		datasetDescription:
 			'Rayos detectados desde la órbita geoestacionaria por NOAA GOES GLM y EUMETSAT MTG LI, llevados a un mismo formato (hora, posición, energía óptica, superficie, duración, calidad) y publicados cada 20 segundos aproximadamente, con la última hora de datos.',
+		glmDescription:
+			'Rayos, grupos y eventos detectados sobre América y los océanos cercanos por el sensor óptico de los satélites geoestacionarios GOES-East y GOES-West.',
+		liDescription:
+			'Rayos detectados sobre Europa, África y el océano Atlántico por el sensor óptico del satélite geoestacionario Meteosat de Tercera Generación.',
 		keywords: ['rayos', 'relámpagos', 'tormentas', 'GOES GLM', 'MTG Lightning Imager', 'tiempo real'],
 		coverage: 'América, Europa, África y el océano Atlántico (campos de visión de GOES-East, GOES-West y MTG)',
 	},
