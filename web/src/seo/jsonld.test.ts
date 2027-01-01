@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DICTIONARIES } from '../i18n';
 import { breadcrumbs, liveDataset, serialize, stormArticle, website } from './jsonld';
 
 describe('JSON-LD', () => {
@@ -18,6 +19,17 @@ describe('JSON-LD', () => {
 		expect(dataset.isBasedOn).toHaveLength(2);
 		expect(dataset.creditText).toContain('NOAA');
 		expect(dataset.creditText).toContain('EUMETSAT');
+	});
+
+	it.each(Object.keys(DICTIONARIES))('gives every dataset the fields Google asks for (%s)', (lang) => {
+		const dataset = liveDataset(lang);
+		const sources = dataset.isBasedOn as Record<string, unknown>[];
+		for (const node of [dataset, ...sources]) {
+			expect(node.name).toBeTruthy();
+			expect(String(node.description ?? '').length).toBeGreaterThanOrEqual(50);
+			expect(node.creator).toBeTruthy();
+		}
+		for (const source of sources) expect(source.license).toMatch(/^https:/);
 	});
 
 	it('numbers breadcrumbs from 1 with absolute URLs', () => {

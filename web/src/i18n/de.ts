@@ -16,6 +16,10 @@ const de: Dictionary = {
 		dataset: 'Live-Blitze von Scintille',
 		datasetDescription:
 			'Blitze, aus der geostationären Umlaufbahn erfasst von NOAA GOES GLM und EUMETSAT MTG LI, in ein einheitliches Format gebracht (Zeit, Position, optische Energie, Fläche, Dauer, Qualität) und etwa alle 20 Sekunden veröffentlicht, jeweils für die letzte Stunde.',
+		glmDescription:
+			'Blitze, Gruppen und Ereignisse über Amerika und den angrenzenden Ozeanen, erfasst vom optischen Sensor der geostationären Satelliten GOES-East und GOES-West.',
+		liDescription:
+			'Blitze über Europa, Afrika und dem Atlantik, erfasst vom optischen Sensor des geostationären Satelliten Meteosat der dritten Generation.',
 		keywords: ['Blitze', 'Blitzkarte', 'Gewitter', 'GOES GLM', 'MTG Lightning Imager', 'Echtzeit'],
 		coverage: 'Amerika, Europa, Afrika und der Atlantik (Sichtfelder von GOES-East, GOES-West und MTG)',
 	},
