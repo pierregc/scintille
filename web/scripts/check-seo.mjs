@@ -15,7 +15,7 @@ const SITE = 'https://scintille.app/';
 const NAMES = [
 	'Scintille', 'English', 'Français', 'Español', 'Português', 'Italiano', 'Deutsch', 'Pierre Gunet-Caplain',
 	'GLM data courtesy of NOAA. Contains modified EUMETSAT data', 'NOAA GOES Geostationary Lightning Mapper (GLM) L2 LCFA',
-	'EUMETSAT MTG Lightning Imager (LI) Level 2', 'GOES GLM', 'MTG Lightning Imager', 'GeoNames', 'CC BY 4.0',
+	'EUMETSAT MTG Lightning Imager (LI) Level 2', 'NOAA', 'EUMETSAT', 'GOES GLM', 'MTG Lightning Imager', 'GeoNames', 'CC BY 4.0',
 	...PLACES,
 ];
 /** Words a language spells as English does. */
@@ -27,7 +27,7 @@ const SHARED = {
 	pt: ['Oceania', 'Status'],
 };
 /** Keys of the data in a page that hold no text to read. */
-const SETTINGS = /^(@.*|url|contentUrl|sameAs|encodingFormat|names)$/;
+const SETTINGS = /^(@.*|url|contentUrl|sameAs|encodingFormat|license|names)$/;
 
 async function htmlFiles(dir) {
 	const entries = await readdir(dir, { withFileTypes: true });

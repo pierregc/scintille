@@ -13,15 +13,21 @@ const AUTHOR: JsonLd = { '@type': 'Person', name: AUTHOR_NAME, url: AUTHOR_URL, 
 const SOURCES = [
 	{
 		name: 'NOAA GOES Geostationary Lightning Mapper (GLM) L2 LCFA',
+		description: 'glmDescription',
 		url: 'https://www.goes-r.gov/spacesegment/glm.html',
+		creator: { '@type': 'Organization', name: 'NOAA', url: 'https://www.noaa.gov/' },
+		license: 'https://registry.opendata.aws/noaa-goes/',
 		creditText: 'GLM data courtesy of NOAA',
 	},
 	{
 		name: 'EUMETSAT MTG Lightning Imager (LI) Level 2',
+		description: 'liDescription',
 		url: 'https://www.eumetsat.int/meteosat-third-generation',
+		creator: { '@type': 'Organization', name: 'EUMETSAT', url: 'https://www.eumetsat.int/' },
+		license: 'https://creativecommons.org/licenses/by/4.0/',
 		creditText: 'Contains modified EUMETSAT data',
 	},
-];
+] as const;
 
 /** Address of the home page in a language. */
 const homeUrl = (lang: string) => new URL(localePath(lang, '/'), SITE_URL).href;
@@ -54,7 +60,14 @@ export function liveDataset(lang = DEFAULT_LANG): JsonLd {
 			name: seo.coverage,
 		},
 		creator: AUTHOR,
-		isBasedOn: SOURCES.map((s) => ({ '@type': 'Dataset', name: s.name, url: s.url })),
+		isBasedOn: SOURCES.map((s) => ({
+			'@type': 'Dataset',
+			name: s.name,
+			description: seo[s.description],
+			url: s.url,
+			creator: s.creator,
+			license: s.license,
+		})),
 		creditText: SOURCES.map((s) => s.creditText).join('. '),
 		distribution: [
 			{
