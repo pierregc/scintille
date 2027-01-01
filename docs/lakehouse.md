@@ -84,7 +84,8 @@ Both read the same environment:
 | `SCINTILLE_LAKE_WAREHOUSE` | `scintille` | R2 warehouse name |
 | `SCINTILLE_LAKE_TOKEN` | unset | Cloudflare API token with R2 Data Catalog access |
 
-- PyIceberg: `scintille_lake.connect.pyiceberg_catalog()`.
+- PyIceberg: `scintille_lake.connect.pyiceberg_catalog()`. Its `SinglePutFileIO` writes a small file
+  with one R2 write; PyIceberg's own file access always uses a multipart upload, billed as three.
 - DuckDB: `scintille_lake.connect.duckdb_attach(con)`, then `SELECT … FROM lake.silver.flashes`. Only
   reads are tested so far; any DuckDB write path is tested on the pinned versions before use.
 
