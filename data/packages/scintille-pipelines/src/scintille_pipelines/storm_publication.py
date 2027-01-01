@@ -3,7 +3,7 @@
 import json
 import os
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -31,6 +31,7 @@ from dagster._core.storage.tags import (
     ASSET_PARTITION_RANGE_END_TAG,
     ASSET_PARTITION_RANGE_START_TAG,
 )
+from pyiceberg.table import Table
 from scintille_contract.models import (
     SCHEMA_VERSION,
     StormBounds,
@@ -40,6 +41,7 @@ from scintille_contract.models import (
 )
 from scintille_lake.tables import FLASHES
 
+from .region_hourly import hours_between, ranges
 from .resources import FeedResource, LakeResource
 from .storm_catalog import (
     ObjectCatalogStore,
@@ -86,6 +88,14 @@ def flash_windows(
                 continue
         groups.append(((first, last), [index]))
     return groups
+
+
+def tracks_of(table: Table, storms: pl.DataFrame, ids: Collection[str]) -> pl.DataFrame:
+    """Track steps of these storms. Ids alone would read every file, hence the hours."""
+    spans = storms.filter(pl.col("storm_id").is_in(list(ids))).select("storm_start", "last_window")
+    hours = {h for first, last in spans.iter_rows() for h in hours_between(first, last + HOUR)}
+    times = " OR ".join(f"({_between('window_start', *r)})" for r in ranges(sorted(hours)))
+    return _scan(table, f"storm_id IN ({', '.join(repr(i) for i in ids)}) AND ({times})")
 
 
 def purge_configured() -> bool:
@@ -180,11 +190,7 @@ def storm_catalog(
         rejected[slug] = read_detail(previous).storm if previous is not None else None
 
     candidates = {storm.storm_id: storm for storm in summary if storm.storm_id in ids}
-    all_tracks = (
-        _scan(tracks_table, f"storm_id IN ({', '.join(repr(i) for i in candidates)})")
-        if candidates
-        else touched.clear()
-    )
+    all_tracks = tracks_of(tracks_table, storms, candidates) if candidates else touched.clear()
     valid = []
     for storm in candidates.values():
         tracks = all_tracks.filter(pl.col("storm_id") == storm.storm_id)

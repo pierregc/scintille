@@ -46,6 +46,7 @@ from .resources import resources
 from .silver_retention import silver_retention, silver_retention_schedule
 from .source_hourly import source_hourly
 from .storm_cells import storm_cells
+from .storm_compaction import storm_compaction, storm_compaction_schedule
 from .storm_levels import storm_levels
 from .storm_names import storm_names
 from .storm_passages import storm_passages
@@ -102,6 +103,7 @@ defs = Definitions(
         hourly_regions,
         region_files,
         silver_retention,
+        storm_compaction,
     ],
     schedules=[
         daily_gold_schedule,
@@ -112,6 +114,7 @@ defs = Definitions(
         hourly_regions_schedule,
         region_files_schedule,
         silver_retention_schedule,
+        storm_compaction_schedule,
         ScheduleDefinition(
             job=hourly_checks,
             cron_schedule="10 * * * *",
