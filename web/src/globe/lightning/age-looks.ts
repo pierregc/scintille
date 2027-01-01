@@ -4,21 +4,26 @@ export interface AgeLook {
 	id: string;
 	/** Shown by the Preview picker only, so in French alone. */
 	name: string;
+	/** Opacity of the trace at birth and at the end of the window: faint, so live flashes stand out. */
+	level: readonly [number, number];
 	/** Share of the window elapsed, 0 to 1, and the colour there. */
 	stops: readonly (readonly [number, string])[];
 }
 
-/** Trial looks for the age of a flash, white at birth. */
+const SLOW: AgeLook['stops'] = [[0, '#9dc0ff'], [0.2, '#7daaff'], [0.4, '#5d92ff'], [0.6, '#457eff'], [0.8, '#356cf2'], [1, '#2a5bd8']];
+const PALE: AgeLook['stops'] = [[0, '#cfe0ff'], [0.06, '#c4d9ff'], [0.15, '#b7d0ff'], [0.35, '#a9c7ff'], [0.65, '#9cbdfb'], [1, '#8fb1f3']];
+const SEEN: AgeLook['level'] = [0.42, 0.3];
+const FAINT: AgeLook['level'] = [0.26, 0.18];
+
+/** Trial looks for the trace flashes leave. */
 export const AGE_LOOKS: readonly AgeLook[] = [
-	{ id: 'franc', name: 'Bleu franc', stops: [[0, '#ffffff'], [0.03, '#eaf2ff'], [0.12, '#a3caff'], [0.3, '#4f8fff'], [0.6, '#2c60ee'], [1, '#2548c6']] },
-	{ id: 'clair', name: 'Bleu clair', stops: [[0, '#ffffff'], [0.03, '#eef5ff'], [0.12, '#cde1ff'], [0.3, '#a6caff'], [0.6, '#86b4ff'], [1, '#6c9cf0']] },
-	{ id: 'nuit', name: 'Bleu nuit', stops: [[0, '#ffffff'], [0.03, '#dfeaff'], [0.12, '#86b4ff'], [0.3, '#2f6bf0'], [0.6, '#173fbf'], [1, '#10277d']] },
-	{ id: 'rapide', name: 'Bleu rapide', stops: [[0, '#ffffff'], [0.01, '#dbe8ff'], [0.04, '#86b8ff'], [0.1, '#3f80ff'], [0.3, '#2a5cee'], [1, '#2548c6']] },
-	{ id: 'lent', name: 'Bleu lent', stops: [[0, '#ffffff'], [0.2, '#eef5ff'], [0.4, '#cfe2ff'], [0.6, '#96c0ff'], [0.8, '#5591ff'], [1, '#2c60ee']] },
-	{ id: 'gris', name: 'Gris', stops: [[0, '#ffffff'], [0.02, '#eef0f3'], [0.1, '#c6c9d0'], [0.3, '#8b9099'], [0.6, '#5d626c'], [1, '#3d424b']] },
+	{ id: 'lent', name: 'Bleu lent', level: SEEN, stops: SLOW },
+	{ id: 'lent-discret', name: 'Bleu lent, plus discret', level: FAINT, stops: SLOW },
+	{ id: 'clair', name: 'Bleu clair', level: SEEN, stops: PALE },
+	{ id: 'clair-discret', name: 'Bleu clair, plus discret', level: FAINT, stops: PALE },
 ];
 
-const LOOK_KEY = 'scintille.trial.age-look';
+const LOOK_KEY = 'scintille.trial.trace';
 
 /** The look picked on a Preview, or the first. */
 export function readAgeLook(storage: PreferenceStorage | null): AgeLook {
@@ -38,7 +43,7 @@ export function writeAgeLook(storage: PreferenceStorage | null, look: AgeLook): 
 	}
 }
 
-/** CSS gradient of a look, oldest on the left. */
+/** CSS gradient of a look, oldest on the left, up to the white of a live flash. */
 export function ageGradient({ stops }: AgeLook): string {
-	return `linear-gradient(to left, ${stops.map(([at, hex]) => `${hex} ${at * 100}%`).join(', ')})`;
+	return `linear-gradient(to left, #ffffff 3%, ${stops.map(([at, hex]) => `${hex} ${Math.max(at * 100, 6)}%`).join(', ')})`;
 }

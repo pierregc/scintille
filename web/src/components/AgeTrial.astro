@@ -3,7 +3,7 @@ import { AGE_LOOKS } from '../globe/lightning/age-looks';
 ---
 
 <div class="trial" data-trial>
-	<span id="trial-label">Couleurs à l’essai</span>
+	<span id="trial-label">Traces à l’essai</span>
 	<div class="looks" role="radiogroup" aria-labelledby="trial-label">
 		{AGE_LOOKS.map((look, i) => (
 			<button type="button" role="radio" aria-checked="false" aria-label={`${i + 1}, ${look.name}`} data-look={look.id}>{i + 1}<i aria-hidden="true"></i></button>

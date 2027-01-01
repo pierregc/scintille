@@ -32,17 +32,17 @@ export type FlashRanges = readonly { start: number; count: number }[];
 export const AGE_FIELD = {
 	/** Size of the field over the drawing buffer. */
 	resolution: 0.5,
-	/** Falloff of a flash, over the squared share of its glow radius. */
-	sharpness: 20,
-	/** Opacity of a flash at birth and at the end of the window, and the share of the window where it starts to fade out. */
-	level: [0.9, 0.66],
+	/** Size of a trace over the glow of its flash, and its falloff. */
+	size: 0.5,
+	sharpness: 18,
+	/** How much a flash covers the older ones under it. */
+	cover: 0.9,
+	/** Share of the window where a flash starts to fade out. */
 	fadeFrom: 0.92,
 	/** Seconds of scene time a flash takes to appear, under its flicker. */
 	birth: 1,
-	/** With a still camera the field is drawn again after this much scene time, s. */
-	refresh: 0.1,
-	/** Bloom of the newest flashes and of the others. */
-	bloom: [0.6, 0.2],
+	/** With a still camera the field is drawn again after this long, ms. */
+	refreshMs: 250,
 } as const;
 
 const STOPS = 6;
@@ -74,11 +74,11 @@ void main() {
 	gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 	if (since < 0.0 || since > shown || facing <= 0.0) return;
 	vAge = since / window;
-	vLevel = facing * smoothstep(0.0, ${f(AGE_FIELD.birth)}, since) * (1.0 - smoothstep(${f(AGE_FIELD.fadeFrom)}, 1.0, since / shown)) * mix(${f(AGE_FIELD.level[0])}, ${f(AGE_FIELD.level[1])}, vAge);
+	vLevel = facing * smoothstep(0.0, ${f(AGE_FIELD.birth)}, since) * (1.0 - smoothstep(${f(AGE_FIELD.fadeFrom)}, 1.0, since / shown)) * ${f(AGE_FIELD.cover)};
 	vec3 east = abs(normal.y) > 0.999 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), normal));
 	vec3 north = cross(normal, east);
 	float kmPerPx = 2.0 * length(cameraPosition - center) / (projectionMatrix[1][1] * viewportHeight) / kmToWorld;
-	float size = glowRadiusKm(flashShape.y, flashShape.x, kmPerPx, viewScale);
+	float size = glowRadiusKm(flashShape.y, flashShape.x, kmPerPx, viewScale) * ${f(AGE_FIELD.size)};
 	// Points stay wider than a pixel of the field, so they do not twinkle as the globe turns.
 	float pixels = size / kmPerPx * fieldHeight / viewportHeight;
 	vSharpness = clamp(0.6 * pixels * pixels, 6.0, ${f(AGE_FIELD.sharpness)});
@@ -107,22 +107,16 @@ const compositeFragment = /* glsl */ `
 uniform sampler2D field;
 uniform float at[${STOPS}];
 uniform vec3 stops[${STOPS}];
-uniform bool glowing;
+uniform vec2 level;
 varying vec2 vUv;
 void main() {
 	vec4 s = texture2D(field, vUv);
 	if (s.a <= 0.002) discard;
 	float age = s.r / max(s.g, 1e-5);
-	// Alone a flash keeps its shape; where many overlap, they close up into the storm.
-	float a = mix(s.a, 1.0, s.g * s.g * s.g) * smoothstep(0.0, 0.05, s.a);
 	vec3 c = stops[0];
 	for (int i = 1; i < ${STOPS}; i++) c = mix(c, stops[i], clamp((age - at[i - 1]) / (at[i] - at[i - 1]), 0.0, 1.0));
-	if (glowing) {
-		gl_FragColor = vec4(c * a * a * mix(${f(AGE_FIELD.bloom[0])}, ${f(AGE_FIELD.bloom[1])}, smoothstep(0.02, 0.35, age)), a);
-		return;
-	}
-	// Mixed in the colours of the screen, or a dark flash would get a bright rim. Alpha covers the light, for the map under the canvas (see lightAlphaGlsl).
-	float cover = linearToOutputTexel(vec4(vec3(a), 1.0)).r;
+	// Mixed in the colours of the screen; alpha covers the light, for the map under the canvas (see lightAlphaGlsl).
+	float cover = s.a * smoothstep(0.0, 0.05, s.a) * mix(level.x, level.y, age);
 	gl_FragColor = vec4(linearToOutputTexel(vec4(c, 1.0)).rgb * cover, cover);
 }
 `;
@@ -139,8 +133,8 @@ export interface AgeField {
 }
 
 /**
- * Past flashes in the shape of their glow, coloured by age, the newest on top. One pass over the flashes, in time
- * order, into a small target; then one over the screen. So 30 minutes cost less than the additive glow they replace.
+ * Faint traces of past flashes, coloured by age, the newest on top, under the live ones. One pass over the flashes, in
+ * time order, into a small target; then one over the screen. So 30 minutes cost less than the additive glow they replace.
  */
 export function createAgeField(
 	corners: Pick<InstancedBufferGeometry, 'attributes' | 'index'>,
@@ -194,7 +188,7 @@ export function createAgeField(
 			field: { value: target.texture },
 			at: { value: [] as number[] },
 			stops: { value: [] as Color[] },
-			glowing: { value: false },
+			level: { value: new Vector2() },
 		},
 		transparent: true,
 		premultipliedAlpha: true,
@@ -209,14 +203,11 @@ export function createAgeField(
 	mesh.frustumCulled = false;
 	mesh.renderOrder = 0.4;
 	mesh.visible = false;
-	mesh.onBeforeRender = (_renderer, _scene, camera) => {
-		composite.uniforms.glowing.value = camera.layers.mask !== 1;
-		composite.uniformsNeedUpdate = true;
-	};
 
 	let look = initial;
 	const applyLook = () => {
 		composite.uniforms.at.value = look.stops.map(([at]) => at);
+		composite.uniforms.level.value.set(...look.level);
 		composite.uniforms.stops.value = look.stops.map(([, hex]) => new Color(hex));
 	};
 	applyLook();
@@ -225,7 +216,8 @@ export function createAgeField(
 	const clear = new Color();
 	const view = new Matrix4();
 	const seen = new Matrix4();
-	let drawnAt = Number.NaN;
+	let drawnAt = Number.NEGATIVE_INFINITY;
+	let drawnTime = Number.NaN;
 	let drawnFlashes = -1;
 	let drawnShown = -1;
 
@@ -255,7 +247,7 @@ export function createAgeField(
 		},
 		render(renderer, camera) {
 			if (!mesh.visible) {
-				drawnAt = Number.NaN;
+				drawnAt = Number.NEGATIVE_INFINITY;
 				return;
 			}
 			uniforms.viewportHeight.value = renderer.getSize(size).y;
@@ -263,11 +255,13 @@ export function createAgeField(
 			camera.updateMatrixWorld();
 			view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 			const flashes = parts[0].geometry.instanceCount + parts[1].geometry.instanceCount;
-			const still = view.equals(seen) && size.x === target.width && size.y === target.height
-				&& Math.abs(uniforms.time.value - drawnAt) < AGE_FIELD.refresh && flashes === drawnFlashes && uniforms.shown.value === drawnShown;
-			if (still) return;
+			const now = performance.now();
+			const same = uniforms.time.value === drawnTime && flashes === drawnFlashes;
+			const still = view.equals(seen) && size.x === target.width && size.y === target.height && uniforms.shown.value === drawnShown;
+			if (still && (same || now - drawnAt < AGE_FIELD.refreshMs)) return;
 			seen.copy(view);
-			drawnAt = uniforms.time.value;
+			drawnAt = now;
+			drawnTime = uniforms.time.value;
 			drawnFlashes = flashes;
 			drawnShown = uniforms.shown.value;
 			target.setSize(size.x, size.y);

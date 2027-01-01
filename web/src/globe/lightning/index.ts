@@ -358,7 +358,6 @@ export function createLightning(
 	screenMesh.renderOrder = 0.5;
 	screenMesh.visible = false;
 	const ages = createAgeField(geometry, buffer, material.uniforms, readAgeLook(storage));
-	ages.mesh.layers = mesh.layers;
 	mesh.add(channelMesh, haloMesh, screenMesh, ages.mesh);
 	haloMesh.layers = mesh.layers;
 	channelMesh.layers = mesh.layers;

@@ -1,6 +1,6 @@
 import { Color, InstancedInterleavedBuffer, Mesh, PerspectiveCamera, PlaneGeometry, type InstancedBufferGeometry, type Scene, type ShaderMaterial, Vector2, type WebGLRenderer } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { createAgeField } from './age-field';
+import { AGE_FIELD, createAgeField } from './age-field';
 import { AGE_LOOKS, ageGradient, readAgeLook, writeAgeLook } from './age-looks';
 import { FLASH_STRIDE } from './instances';
 
@@ -36,6 +36,7 @@ describe('createAgeField', () => {
 	});
 
 	it('hides without past flashes, and draws again only when something changed', () => {
+		const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
 		const { field, shared, render, renderer, camera } = setup();
 		field.update(0, 1800, []);
 		field.render(renderer, camera);
@@ -47,10 +48,14 @@ describe('createAgeField', () => {
 		expect(render).toHaveBeenCalledTimes(1);
 		shared.time.value = 1;
 		field.render(renderer, camera);
+		expect(render).toHaveBeenCalledTimes(1);
+		clock.mockReturnValue(1000 + AGE_FIELD.refreshMs);
+		field.render(renderer, camera);
 		expect(render).toHaveBeenCalledTimes(2);
 		camera.position.x = 1;
 		field.render(renderer, camera);
 		expect(render).toHaveBeenCalledTimes(3);
+		clock.mockRestore();
 		field.dispose();
 	});
 
@@ -59,19 +64,23 @@ describe('createAgeField', () => {
 		const { uniforms } = field.mesh.material as ShaderMaterial;
 		field.look = AGE_LOOKS[2];
 		expect(uniforms.at.value).toEqual(AGE_LOOKS[2].stops.map(([at]) => at));
+		expect(uniforms.level.value.toArray()).toEqual(AGE_LOOKS[2].level);
 		field.dispose();
 	});
 });
 
 describe('age looks', () => {
-	it('go from white through six colours in order', () => {
-		for (const { stops } of AGE_LOOKS) {
+	it('stay faint and never white, through six colours in order', () => {
+		for (const { stops, level } of AGE_LOOKS) {
+			expect(Math.max(...level)).toBeLessThan(0.5);
+			expect(level[1]).toBeLessThan(level[0]);
 			expect(stops).toHaveLength(6);
-			expect(stops[0]).toEqual([0, '#ffffff']);
+			expect(stops[0][0]).toBe(0);
+			expect(stops.map(([, hex]) => hex)).not.toContain('#ffffff');
 			expect(stops[5][0]).toBe(1);
 			expect(stops.every(([at], i) => i === 0 || at > stops[i - 1][0])).toBe(true);
 		}
-		expect(ageGradient(AGE_LOOKS[0])).toMatch(/^linear-gradient\(to left, #ffffff 0%, .*100%\)$/);
+		expect(ageGradient(AGE_LOOKS[0])).toMatch(/^linear-gradient\(to left, #ffffff 3%, .*100%\)$/);
 	});
 
 	it('remembers the look picked', () => {
