@@ -70,6 +70,9 @@ npx wrangler basin catalog snapshot-expiration enable scintille-lake --token $R2
 
 Runs show in the dashboard, under each table's Maintenance tab.
 
+Managed compaction is on for `silver.flashes` only. The storm tables get a file or more per hour and
+are merged by our own daily job, `storm_compaction`, one file per closed day.
+
 Orphan files are **inventoried, never deleted**: `orphan_inventory` lists objects under a table's
 location that no metadata version, snapshot, manifest list or manifest entry (deleted entries
 included) references, and that are older than the minimum age. Deletion waits for a procedure tested

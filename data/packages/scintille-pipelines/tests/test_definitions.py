@@ -88,6 +88,7 @@ def test_code_location_loads() -> None:
         "silver_daily_checks_schedule",
         "lake_weekly_maintenance_schedule",
         "silver_retention_schedule",
+        "storm_compaction_schedule",
         "hourly_cyclones_schedule",
         "hourly_regions_schedule",
         "region_files_schedule",
