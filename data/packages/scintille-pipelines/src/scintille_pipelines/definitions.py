@@ -9,9 +9,18 @@ from dagster import (
 )
 
 from .alerts import alert_on_failure
-from .automation import daily_gold, daily_gold_schedule, silver_changed
+from .automation import (
+    daily_gold,
+    daily_gold_schedule,
+    flash_grid,
+    flash_grid_gaps,
+    silver_changed,
+)
 from .backfill import silver_flashes_backfill
 from .checks import DAILY, HOURLY, SILVER
+from .city_feed import cities_feed
+from .city_flashes import city_flashes
+from .city_hourly import city_hourly
 from .cyclones import cyclones_feed, cyclones_schedule, hourly_cyclones
 from .flash_archive import (
     flash_archive,
@@ -29,14 +38,17 @@ from .region_feed import (
     region_files,
     region_files_schedule,
     region_index_feed,
+    region_nights_feed,
     regions_feed,
 )
 from .region_hourly import region_hourly
 from .resources import resources
 from .silver_retention import silver_retention, silver_retention_schedule
+from .source_hourly import source_hourly
 from .storm_cells import storm_cells
 from .storm_levels import storm_levels
 from .storm_names import storm_names
+from .storm_passages import storm_passages
 from .storm_publication import hourly_storm_catalog, storm_catalog, storm_catalog_schedule
 from .storms import storm_tracks, storms
 
@@ -69,11 +81,18 @@ defs = Definitions(
         daily_stats_feed,
         region_hourly,
         region_index_feed,
+        city_hourly,
+        source_hourly,
+        region_nights_feed,
+        city_flashes,
+        storm_passages,
+        cities_feed,
         regions_feed,
     ],
     asset_checks=[*HOURLY, *DAILY, *DAILY_MAINTENANCE, *WEEKLY_MAINTENANCE],
     jobs=[
         daily_gold,
+        flash_grid,
         hourly_checks,
         daily_checks,
         weekly_maintenance,
@@ -112,6 +131,6 @@ defs = Definitions(
             default_status=RUNNING,
         ),
     ],
-    sensors=[silver_changed, alert_on_failure, ops_status],
+    sensors=[silver_changed, flash_grid_gaps, alert_on_failure, ops_status],
     resources=resources(),
 )

@@ -13,8 +13,8 @@ class BinaryColumn(NamedTuple):
     scale: float
 
 
-SchemaVersion = Literal["2.12.0"]
-SCHEMA_VERSION: Final = "2.12.0"
+SchemaVersion = Literal["2.16.0"]
+SCHEMA_VERSION: Final = "2.16.0"
 """Contract version (SemVer). Any change that breaks existing readers needs a major bump."""
 
 
@@ -1094,6 +1094,12 @@ class Country(BaseModel):
     neighbours: list[Annotated[str, Field(pattern="^[A-Z]{2}$")]] = Field(
         description="Codes of the listed countries it shares a land border with."
     )
+    time_zone: str = Field(
+        pattern="^[A-Za-z_]+(/[A-Za-z_-]+)+$",
+        description=(
+            "IANA time zone of its largest city: the days and nights of the country follow it."
+        ),
+    )
 
 
 class CountryList(BaseModel):
@@ -1143,18 +1149,19 @@ class RegionCounts(BaseModel):
 
 
 class RegionDay(BaseModel):
-    """Flashes over the country during one closed UTC day."""
+    """Flashes over the country during one closed day of its clock."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    day: str = Field(pattern="^\\d{4}-\\d{2}-\\d{2}$", description="UTC day, YYYY-MM-DD.")
+    day: str = Field(pattern="^\\d{4}-\\d{2}-\\d{2}$", description="Local day, YYYY-MM-DD.")
     flashes: int = Field(ge=0)
     completeness: float | None = Field(
         description=(
             "Share of the expected satellite files received that day, each satellite "
-            "weighted by the part of the country it counts. Well under 1, a satellite was"
-            " down: the count is a minimum and the day was not quiet. Null while it is "
-            "not measured, a few hours after the day ends."
+            "weighted by the part of the country it counts. Files are counted per UTC "
+            "day: a local day takes the share of the UTC days it covers. Well under 1, a "
+            "satellite was down: the count is a minimum and the day was not quiet. Null "
+            "until more than half of the day is measured."
         )
     )
 
@@ -1179,7 +1186,7 @@ class RegionStorm(BaseModel):
 
 
 class RegionDetail(BaseModel):
-    """regions/<CC>.json: the last 30 closed UTC days and the storms of the last 60 days over one
+    """regions/<CC>.json: the last 30 closed local days and the storms of the last 60 days over one
     country. Rewritten only when one of them changes, so an old published_at is not stale data:
     freshness is in regions/index.json.
     """
@@ -1192,14 +1199,14 @@ class RegionDetail(BaseModel):
     first_day: str = Field(
         pattern="^\\d{4}-\\d{2}-\\d{2}$",
         description=(
-            "First UTC day counted: fewer than 30 days before the last one while the "
+            "First local day counted: fewer than 30 days before the last one while the "
             "history is shorter."
         ),
     )
     days: list[RegionDay] = Field(
         description=(
-            "Every closed UTC day since first_day, oldest first; a day without lightning "
-            "has a zero."
+            "Every closed local day since first_day, oldest first; a day without "
+            "lightning has a zero."
         )
     )
     latest_storms: list[RegionStorm] = Field(
@@ -1211,6 +1218,15 @@ class RegionDetail(BaseModel):
     )
     biggest_storms: list[RegionStorm] = Field(
         description="The five storms of the last 60 days with the most flashes, most first."
+    )
+    utc_offset: int = Field(
+        ge=-12,
+        le=14,
+        description=(
+            "Whole hours between UTC and the clock of the days, at the end of the last "
+            "one. Flashes are counted by UTC hour, so a time zone with a half hour uses "
+            "the hour below."
+        ),
     )
 
 
@@ -1234,3 +1250,275 @@ class RegionIndex(BaseModel):
     regions: list[RegionCounts] = Field(
         description="Every country of countries.json, by code; one without lightning has zeros."
     )
+
+
+class NightCity(BaseModel):
+    """Flashes around one city during the night."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: int = Field(ge=1, description="GeoNames id.")
+    name: str = Field(min_length=1, max_length=200)
+    flashes: int = Field(ge=1)
+
+
+class RegionNight(BaseModel):
+    """One country from 18:00 to 06:00 on the clock of its time_zone: the night under way from
+    midnight on, the one before until then.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: str = Field(pattern="^[A-Z]{2}$")
+    start: UtcTimestamp
+    end: UtcTimestamp
+    utc_offset: int = Field(
+        ge=-12, le=14, description="Whole hours between UTC and the clock, at the end of the night."
+    )
+    flashes: int = Field(
+        ge=0, description="Over the country's land, from start to the earlier of end and until."
+    )
+    completeness: float = Field(
+        ge=0,
+        le=1,
+        description=(
+            "Share of the ten-minute slots of the night, up to until, with flashes from "
+            "the satellites that count the country, each weighted by its part of it. None"
+            " is ever quiet that long: well under 1, one was down, the count is a minimum"
+            " and the night was not calm."
+        ),
+    )
+    cities: list[NightCity] = Field(
+        description=(
+            "The cities of 50,000 people or more with the most flashes within 25 km, most"
+            " first, each over the night of its own time zone. A city within 25 km of a "
+            "larger one of its country is left out."
+        )
+    )
+
+
+class RegionNights(BaseModel):
+    """regions/nights.json: lightning of the last night over every listed country, and the cities
+    it touched most. Rewritten every hour.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: SchemaVersion
+    published_at: UtcTimestamp
+    until: UtcTimestamp = Field(
+        description="End of the last complete UTC hour: a night that ends later is still running."
+    )
+    nights: list[RegionNight] = Field(
+        description=(
+            "One entry per country, by code. New Zealand is absent: evening reflections "
+            "of the sun are counted as flashes there."
+        )
+    )
+
+
+class City(BaseModel):
+    """One city, with a page in one language."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: int = Field(ge=1, description="GeoNames id.")
+    slug: str = Field(
+        pattern="^[a-z0-9]+(-[a-z0-9]+)*$",
+        description="Name of its file and last part of its address. Unique, and never changes.",
+    )
+    country: str = Field(pattern="^[A-Z]{2}$", description="Code of its country in countries.json.")
+    name: str = Field(min_length=1, max_length=200, description="Name people there use.")
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    time_zone: str = Field(
+        min_length=1,
+        description="IANA name. For the clock only, shown as UTC\u00b1N, never as a city.",
+    )
+    language: Literal["en", "fr", "es", "pt", "it", "de"] = Field(
+        description="The one language of its page."
+    )
+    source: Source = Field(
+        description="The satellite that counts its flashes: the one with the best view."
+    )
+
+
+class CityPeak(BaseModel):
+    """The half hour with the most flashes within 25 km, starting at a quarter hour."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    start: UtcTimestamp
+    flashes: int = Field(ge=1)
+
+
+class CityPeriod(BaseModel):
+    """Lightning around the city from start to the earlier of end and until."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    start: UtcTimestamp
+    end: UtcTimestamp
+    flashes: int = Field(ge=0, description="Within 25 km of the centre.")
+    within_50_km: int = Field(ge=0)
+    completeness: float | None = Field(
+        description=(
+            "Share of the ten-minute slots of the period, up to until, with flashes from "
+            "the satellite, anywhere on Earth. It is never quiet that long: well under 1,"
+            " it was down, the count is a minimum and the period was not calm. Null when "
+            "no hour of the period is over."
+        )
+    )
+    first: UtcTimestamp | None = Field(description="First flash within 25 km.")
+    last: UtcTimestamp | None = Field(description="Last flash within 25 km.")
+    peak: CityPeak | None
+    hours: list[Annotated[int, Field(ge=0)]] = Field(
+        description=(
+            "Flashes within 25 km in each hour from start, up to until. They add up to flashes."
+        )
+    )
+
+
+class CityDay(BaseModel):
+    """One closed day of the clock of the city."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    day: str = Field(pattern="^\\d{4}-\\d{2}-\\d{2}$", description="Local day, YYYY-MM-DD.")
+    flashes: int = Field(ge=0, description="Within 25 km of the centre.")
+    within_50_km: int = Field(ge=0)
+    completeness: float = Field(ge=0, le=1, description="As in CityPeriod.")
+
+
+class CityMap(BaseModel):
+    """Flashes within 60 km of the centre, in time order, one per entry of the three lists."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    start: UtcTimestamp
+    end: UtcTimestamp
+    flashes: int = Field(ge=1, description="All of them, listed or not.")
+    one_in: int = Field(
+        ge=1, description="1 when every flash is listed, else only one flash in this many."
+    )
+    east: list[Annotated[int, Field(ge=-610, le=610)]] = Field(
+        description="Hundreds of metres east of the centre."
+    )
+    north: list[Annotated[int, Field(ge=-610, le=610)]] = Field(
+        description="Hundreds of metres north of the centre."
+    )
+    minute: list[Annotated[int, Field(ge=0, le=1500)]] = Field(
+        description="Whole minutes since start."
+    )
+
+
+class CityStorm(BaseModel):
+    """A published storm that is over and whose outline came within 25 km of the city."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    slug: str = Field(
+        pattern="^[a-z0-9][a-z0-9-]*$",
+        max_length=200,
+        description="Storm of storms/<slug>.json, which has the replay.",
+    )
+    name: str = Field(
+        min_length=1,
+        max_length=256,
+        description="The place it was born near, often far from the city.",
+    )
+    flashes: int = Field(ge=0, description="Of the whole storm, not only near the city.")
+    level: int = Field(ge=1)
+    level_name: str = Field(min_length=1, max_length=80)
+    start: UtcTimestamp = Field(
+        description="First flash of the storm in the first hour within 25 km."
+    )
+    end: UtcTimestamp = Field(description="Last flash of the storm in the last hour within 25 km.")
+    closest: UtcTimestamp = Field(
+        description="Middle of the hour when its outline was the closest."
+    )
+    distance_km: float = Field(
+        ge=0,
+        description=(
+            "Shortest distance from its outline to the centre of the city, 0 when it "
+            "passed over it."
+        ),
+    )
+
+
+class CityPicture(BaseModel):
+    """The picture of a night, 1200 by 630 pixels, ready to share."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    path: str = Field(
+        pattern="^cities/[a-z0-9]+(-[a-z0-9]+)*\\.png$",
+        description="Stable: the picture of a later night replaces it.",
+    )
+    start: UtcTimestamp = Field(description="Start of the night drawn.")
+    flashes: int = Field(ge=1, description="Flashes within 25 km, as written on it.")
+
+
+class CityDetail(BaseModel):
+    """cities/<slug>.json: lightning around one city, last night, today and on the days before.
+    Rewritten every hour.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: SchemaVersion
+    published_at: UtcTimestamp
+    until: UtcTimestamp = Field(
+        description=(
+            "End of the last complete UTC hour: a period that ends later is still running."
+        )
+    )
+    id: int = Field(ge=1, description="GeoNames id of the city.")
+    night: CityPeriod = Field(
+        description=(
+            "From 18:00 to 06:00 on the clock of the city: the night under way from "
+            "midnight on, the one before until then."
+        )
+    )
+    night_before: CityPeriod
+    today: CityPeriod = Field(description="The local day under way.")
+    last_lightning: CityPeriod | None = Field(
+        description=(
+            "The latest local day with lightning within 25 km, today included. Null when "
+            "neither today nor days have any."
+        )
+    )
+    days: list[CityDay] = Field(
+        description=(
+            "The closed local days, oldest first, up to 30; a day without lightning has a zero."
+        )
+    )
+    map: CityMap | None = Field(
+        description=(
+            "Flashes of the night when it has some within 25 km, else of last_lightning. "
+            "Null without either."
+        )
+    )
+    storms: list[CityStorm] = Field(
+        description=(
+            "The storms of the last 60 days that passed within 25 km, latest first. Only "
+            "storms of level 3 and above are published: an empty list does not mean no "
+            "lightning."
+        )
+    )
+    picture: CityPicture | None = Field(
+        description=(
+            "The picture of the night, once it is over, when it had lightning within 25 "
+            "km and no data is missing. Null otherwise."
+        )
+    )
+
+
+class CityList(BaseModel):
+    """scintille_contract/cities.json: the cities with a page of their own, shared by the pipeline
+    and the site.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    cities: list[City] = Field(description="By country code, then slug.")

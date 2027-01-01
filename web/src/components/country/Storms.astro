@@ -1,16 +1,13 @@
 ---
-import type { Country, RegionStorm } from '../../contract/types';
-import type { Words } from '../../countries/words';
 import { localePath } from '../../i18n';
 
 interface Props {
 	title: string;
-	storms: RegionStorm[];
-	country: Country;
+	storms: { slug: string; name: string; facts: string }[];
 	lang: string;
-	w: Words;
+	note?: string;
 }
-const { title, storms, country, lang, w } = Astro.props;
+const { title, storms, lang, note } = Astro.props;
 ---
 
 <section>
@@ -18,11 +15,12 @@ const { title, storms, country, lang, w } = Astro.props;
 	<ol>
 		{storms.map((storm) => (
 			<li>
-				<a href={`${localePath(lang, '/')}?storm=${storm.slug}`}>{w.stormName(storm, country)}</a>
-				<span>{w.stormFacts(storm)}</span>
+				<a href={`${localePath(lang, '/')}?storm=${storm.slug}`}>{storm.name}</a>
+				<span>{storm.facts}</span>
 			</li>
 		))}
 	</ol>
+	{note && <p>{note}</p>}
 </section>
 
 <style>
@@ -53,8 +51,12 @@ const { title, storms, country, lang, w } = Astro.props;
 		inset: 0;
 		content: '';
 	}
-	span {
+	span,
+	p {
 		color: var(--dim);
 		font-size: 13px;
+	}
+	ol + p {
+		margin-top: 14px;
 	}
 </style>

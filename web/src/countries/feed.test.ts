@@ -1,20 +1,30 @@
 import { describe, expect, it, vi } from 'vitest';
 import france from '../../../fixtures/regions/FR.json';
 import index from '../../../fixtures/regions/index.json';
+import nights from '../../../fixtures/regions/nights.json';
 import { fixtureBucket, readCountry } from './feed';
 import { countryBySlug } from './list';
 
 const country = countryBySlug('france') ?? expect.fail();
 const bucket = (files: Record<string, unknown>) => ({
-	get: vi.fn(async (key: string) => (key in files ? { text: async () => (typeof files[key] === 'string' ? files[key] : JSON.stringify(files[key])) } : null)),
+	get: vi.fn(async (key: string) => (files[key] !== undefined ? { text: async () => (typeof files[key] === 'string' ? files[key] : JSON.stringify(files[key])) } : null)),
 });
-const whole = { 'regions/index.json': index, 'regions/FR.json': france };
+const whole = { 'regions/index.json': index, 'regions/FR.json': france, 'regions/nights.json': nights };
 
 describe('files of a country page', () => {
-	it('reads two objects', async () => {
+	it('reads three objects', async () => {
 		const source = bucket(whole);
-		await expect(readCountry(source, country)).resolves.toEqual({ index, detail: france });
-		expect(source.get).toHaveBeenCalledTimes(2);
+		const night = { ...nights.nights.find(({ code }) => code === 'FR'), until: nights.until };
+		await expect(readCountry(source, country)).resolves.toEqual({ index, detail: france, night });
+		expect(source.get).toHaveBeenCalledTimes(3);
+	});
+
+	it('does without the nights when they are missing, unreadable or without the country', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		for (const file of [undefined, '{"schema_version": "2.', { ...nights, nights: [] }]) {
+			const files = await readCountry(bucket({ ...whole, 'regions/nights.json': file }), country);
+			expect(files.night).toBeUndefined();
+		}
 	});
 
 	it.each([

@@ -33,6 +33,7 @@ import type { MapLayer } from './map/layer';
 import { inMapRange, MAP, mapMode } from './map/mode';
 import { CLOUD_TOP_KM, createLightning, type Lightning } from './lightning';
 import { VEIL } from './lightning/veil';
+import { groundReachKm } from './lightning/view-area';
 import { bloomRadius, bloomStrength } from './lightning/zoom';
 import { type FlashRing, LateFlashes, type LiveClient, type LiveClientOptions, LIVE_DELAYS, liveBaseUrl, NO_DELAY, type SourceDelays, startLiveFeed } from './live';
 import { type FeedStatus, feedStatus } from './live/freshness';
@@ -442,6 +443,7 @@ export function createGlobeApp(
 		camera.updateProjectionMatrix();
 	};
 
+	let closeUp = false;
 	const draw = (time: number) => {
 		if (!renderParams) replay.update();
 		const stormView = (clock.mode === 'replay' && Boolean(replay.state.selected || replay.state.loading)) || focus.selected;
@@ -468,6 +470,8 @@ export function createGlobeApp(
 			atmosphere.setShown(photo);
 			clouds.setFlatShown(photo);
 			if (post) post.keepAlpha = photo < 1;
+			// Opaque behind the globe too: macOS drops the haze of the limb and the stars where the canvas has no alpha.
+			renderer.setClearAlpha(photo < 1 ? 0 : 1);
 		}
 		if (clock.playing && clock.atPresent()) void replay.live();
 		const now = clock.time();
@@ -526,6 +530,14 @@ export function createGlobeApp(
 		windFeed.setTime(now, wallMs);
 		wind.update({ renderer, kmPerPx, wallMs, sun: sunDirection(new Date(now)), steady: reducedMotion.matches, stormView });
 		lightning.stormView = stormView;
+		closeUp = inMapRange(altitudeKm, closeUp);
+		lightning.closeUp = closeUp;
+		lightning.freeReplay = clock.mode === 'replay' && !stormView;
+		if (!renderParams) {
+			const { lat, lon } = controls.view();
+			const reachKm = groundReachKm(camera, RADIUS, lat, lon);
+			lightning.view = { lat, lon, reachKm, radiusKm: Math.min(reachKm, (kmPerPx * viewport.length()) / 2) };
+		}
 		lightning.viewKmPerPx = kmPerPx;
 		lightning.veilShown = VEIL.crisp + (1 - VEIL.crisp) * photo;
 		lightning.mapShown = 1 - photo;
@@ -581,6 +593,7 @@ export function createGlobeApp(
 	const navigation = renderParams ? undefined : new ReplayNavigation(replay, clock, controls, {
 		url: () => new URL(location.href),
 		initialView: (slug) => readFrameCheckpoint(initialFrame, slug, camera.fov, camera.aspect),
+		archived: (time) => flashDays.reaches(time),
 		write: (url, push) => { if (push) history.pushState(null, '', url); else history.replaceState(history.state, '', url); },
 		onPop: (listener) => { window.addEventListener('popstate', listener); return () => window.removeEventListener('popstate', listener); },
 	});

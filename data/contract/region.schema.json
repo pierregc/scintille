@@ -71,19 +71,19 @@
       }
     },
     "RegionDay": {
-      "description": "Flashes over the country during one closed UTC day.",
+      "description": "Flashes over the country during one closed day of its clock.",
       "type": "object",
       "additionalProperties": false,
       "required": ["day", "flashes", "completeness"],
       "properties": {
         "day": {
-          "description": "UTC day, YYYY-MM-DD.",
+          "description": "Local day, YYYY-MM-DD.",
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
         },
         "flashes": { "type": "integer", "minimum": 0 },
         "completeness": {
-          "description": "Share of the expected satellite files received that day, each satellite weighted by the part of the country it counts. Well under 1, a satellite was down: the count is a minimum and the day was not quiet. Null while it is not measured, a few hours after the day ends.",
+          "description": "Share of the expected satellite files received that day, each satellite weighted by the part of the country it counts. Files are counted per UTC day: a local day takes the share of the UTC days it covers. Well under 1, a satellite was down: the count is a minimum and the day was not quiet. Null until more than half of the day is measured.",
           "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }]
         }
       }
@@ -110,7 +110,7 @@
       }
     },
     "RegionDetail": {
-      "description": "regions/<CC>.json: the last 30 closed UTC days and the storms of the last 60 days over one country. Rewritten only when one of them changes, so an old published_at is not stale data: freshness is in regions/index.json.",
+      "description": "regions/<CC>.json: the last 30 closed local days and the storms of the last 60 days over one country. Rewritten only when one of them changes, so an old published_at is not stale data: freshness is in regions/index.json.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -120,19 +120,20 @@
         "first_day",
         "days",
         "latest_storms",
-        "biggest_storms"
+        "biggest_storms",
+        "utc_offset"
       ],
       "properties": {
         "schema_version": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
         "published_at": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
         "code": { "type": "string", "pattern": "^[A-Z]{2}$" },
         "first_day": {
-          "description": "First UTC day counted: fewer than 30 days before the last one while the history is shorter.",
+          "description": "First local day counted: fewer than 30 days before the last one while the history is shorter.",
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
         },
         "days": {
-          "description": "Every closed UTC day since first_day, oldest first; a day without lightning has a zero.",
+          "description": "Every closed local day since first_day, oldest first; a day without lightning has a zero.",
           "type": "array",
           "maxItems": 30,
           "items": { "$ref": "#/$defs/RegionDay" }
@@ -148,6 +149,12 @@
           "type": "array",
           "maxItems": 5,
           "items": { "$ref": "#/$defs/RegionStorm" }
+        },
+        "utc_offset": {
+          "description": "Whole hours between UTC and the clock of the days, at the end of the last one. Flashes are counted by UTC hour, so a time zone with a half hour uses the hour below.",
+          "type": "integer",
+          "minimum": -12,
+          "maximum": 14
         }
       }
     }

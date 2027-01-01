@@ -1,0 +1,47 @@
+---
+interface Props {
+	/** Address of the globe playing the flashes shown. */
+	replay?: string;
+	live: string;
+	text: { replay: string; live: string };
+}
+const { replay, live, text } = Astro.props;
+const links = [
+	...(replay ? [{ href: replay, label: text.replay, shape: 'M2 1.5v11L11 7z' }] : []),
+	{ href: live, label: text.live, shape: 'M7 1 2.5 8H6l-1 5 4.5-7H6z' },
+];
+---
+
+<p>
+	{links.map(({ href, label, shape }) => (
+		<a {href}>
+			<svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" aria-hidden="true"><path d={shape}></path></svg>
+			{label}
+		</a>
+	))}
+</p>
+
+<style>
+	p {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 14px;
+		margin-top: 36px;
+	}
+	a {
+		display: inline-flex;
+		gap: 12px;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 18px 0 16px;
+		color: var(--ink);
+		font: 300 13px/1 var(--mono);
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		border: 1px solid rgb(238 242 247 / 0.3);
+		transition: border-color 0.6s ease;
+	}
+	a:hover {
+		border-color: var(--ink);
+	}
+</style>

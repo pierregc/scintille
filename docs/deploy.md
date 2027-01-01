@@ -2,8 +2,9 @@
 
 The site (`web/`) is one Cloudflare Worker named `scintille`, deployed with Wrangler from GitHub
 Actions ([ADR 0005](adr/0005-hosting-and-dynamic-pages.md)). Every page is prerendered except the
-country pages (`/live/<country>/`), which the Worker renders from `regions/` in R2 and keeps 5 minutes
-at the edge.
+country pages (`/live/<country>/`) and the city pages (`/es/live/ecuador/guayaquil/`,
+[ADR 0046](adr/0046-city-pages.md)), which the Worker renders from `regions/` and `cities/` in R2 and
+keeps 5 minutes at the edge.
 
 For the map of every workflow, check and switch, start with [CI/CD](ci-cd.md).
 
@@ -13,7 +14,7 @@ For the map of every workflow, check and switch, start with [CI/CD](ci-cd.md).
 
 | Setting | Value | Why |
 |---|---|---|
-| `main` | `src/worker.ts` | Astro's handler, with the country pages loaded before the first request. |
+| `main` | `src/worker.ts` | Astro's handler, with the country and city pages loaded before the first request. |
 | `assets.run_worker_first` | `false` | Static files are served before the Worker runs, free and unmetered. |
 | `cache.enabled` | `false` | With Workers Cache on, every asset request is billed as a Worker request. Astro's `cacheCloudflare()` is not used either. |
 | `routes` | `scintille.app`, `custom_domain: true` | Wrangler attaches the apex as a Worker Custom Domain and Cloudflare issues its certificate. |
@@ -29,8 +30,8 @@ For the map of every workflow, check and switch, start with [CI/CD](ci-cd.md).
 `web/public/_headers` sets the security headers on every asset: a Content Security Policy limited to
 the site, `data.scintille.app` and the Cloudflare analytics beacon, no framing, `Referrer-Policy` and
 `Permissions-Policy`. Stylesheets are never inlined (`build.inlineStylesheets: 'never'`) so `style-src`
-stays `'self'`. A new origin the page loads from must be added to the policy. The country pages get the
-same headers from `web/src/middleware.ts`.
+stays `'self'`. A new origin the page loads from must be added to the policy. The country and city pages
+get the same headers from `web/src/middleware.ts`.
 
 Server code reads the bucket with `import { env } from 'cloudflare:workers'` and `env.LIVE`.
 
@@ -69,7 +70,8 @@ Each pull request labeled `preview` that touches `web/` gets a Preview named `pr
   `--ignore-base-config`, so nothing set in the dashboard can add a binding.
 - Sends `X-Robots-Tag: noindex`: Cloudflare adds it on `workers.dev` Preview URLs, and the workflow
   also appends it to `_headers` for the Preview build only. The job fails if the header is missing.
-- Shows the country pages of `fixtures/regions/`, at the date of the fixtures. The others answer 503.
+- Shows the pages of `fixtures/regions/` and `fixtures/cities/`, at the date of the fixtures. The others
+  answer 503.
 - Deleted when the PR is closed or merged.
 
 A PR cannot write to `scintille-live`: the only binding a Preview gets is the preview bucket,

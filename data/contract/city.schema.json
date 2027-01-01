@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scintille:contract:city",
+  "title": "CityList",
+  "description": "scintille_contract/cities.json: the cities with a page of their own, shared by the pipeline and the site.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["cities"],
+  "properties": {
+    "cities": {
+      "description": "By country code, then slug.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/City" }
+    }
+  },
+  "$defs": {
+    "City": {
+      "description": "One city, with a page in one language.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "slug",
+        "country",
+        "name",
+        "lat",
+        "lon",
+        "time_zone",
+        "language",
+        "source"
+      ],
+      "properties": {
+        "id": { "description": "GeoNames id.", "type": "integer", "minimum": 1 },
+        "slug": {
+          "description": "Name of its file and last part of its address. Unique, and never changes.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "country": {
+          "description": "Code of its country in countries.json.",
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "name": {
+          "description": "Name people there use.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+        "time_zone": {
+          "description": "IANA name. For the clock only, shown as UTC±N, never as a city.",
+          "type": "string",
+          "minLength": 1
+        },
+        "language": {
+          "description": "The one language of its page.",
+          "type": "string",
+          "enum": ["en", "fr", "es", "pt", "it", "de"]
+        },
+        "source": {
+          "description": "The satellite that counts its flashes: the one with the best view.",
+          "$ref": "common.schema.json#/$defs/Source"
+        }
+      }
+    },
+    "CityPeak": {
+      "description": "The half hour with the most flashes within 25 km, starting at a quarter hour.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "flashes"],
+      "properties": {
+        "start": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "flashes": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "CityPeriod": {
+      "description": "Lightning around the city from start to the earlier of end and until.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end",
+        "flashes",
+        "within_50_km",
+        "completeness",
+        "first",
+        "last",
+        "peak",
+        "hours"
+      ],
+      "properties": {
+        "start": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "end": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "flashes": { "description": "Within 25 km of the centre.", "type": "integer", "minimum": 0 },
+        "within_50_km": { "type": "integer", "minimum": 0 },
+        "completeness": {
+          "description": "Share of the ten-minute slots of the period, up to until, with flashes from the satellite, anywhere on Earth. It is never quiet that long: well under 1, it was down, the count is a minimum and the period was not calm. Null when no hour of the period is over.",
+          "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }]
+        },
+        "first": {
+          "description": "First flash within 25 km.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/UtcTimestamp" }, { "type": "null" }]
+        },
+        "last": {
+          "description": "Last flash within 25 km.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/UtcTimestamp" }, { "type": "null" }]
+        },
+        "peak": { "anyOf": [{ "$ref": "#/$defs/CityPeak" }, { "type": "null" }] },
+        "hours": {
+          "description": "Flashes within 25 km in each hour from start, up to until. They add up to flashes.",
+          "type": "array",
+          "maxItems": 25,
+          "items": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "CityDay": {
+      "description": "One closed day of the clock of the city.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["day", "flashes", "within_50_km", "completeness"],
+      "properties": {
+        "day": {
+          "description": "Local day, YYYY-MM-DD.",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "flashes": { "description": "Within 25 km of the centre.", "type": "integer", "minimum": 0 },
+        "within_50_km": { "type": "integer", "minimum": 0 },
+        "completeness": {
+          "description": "As in CityPeriod.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "CityMap": {
+      "description": "Flashes within 60 km of the centre, in time order, one per entry of the three lists.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end", "flashes", "one_in", "east", "north", "minute"],
+      "properties": {
+        "start": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "end": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "flashes": { "description": "All of them, listed or not.", "type": "integer", "minimum": 1 },
+        "one_in": {
+          "description": "1 when every flash is listed, else only one flash in this many.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "east": {
+          "description": "Hundreds of metres east of the centre.",
+          "type": "array",
+          "maxItems": 1500,
+          "items": { "type": "integer", "minimum": -610, "maximum": 610 }
+        },
+        "north": {
+          "description": "Hundreds of metres north of the centre.",
+          "type": "array",
+          "maxItems": 1500,
+          "items": { "type": "integer", "minimum": -610, "maximum": 610 }
+        },
+        "minute": {
+          "description": "Whole minutes since start.",
+          "type": "array",
+          "maxItems": 1500,
+          "items": { "type": "integer", "minimum": 0, "maximum": 1500 }
+        }
+      }
+    },
+    "CityStorm": {
+      "description": "A published storm that is over and whose outline came within 25 km of the city.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "name",
+        "flashes",
+        "level",
+        "level_name",
+        "start",
+        "end",
+        "closest",
+        "distance_km"
+      ],
+      "properties": {
+        "slug": {
+          "description": "Storm of storms/<slug>.json, which has the replay.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 200
+        },
+        "name": {
+          "description": "The place it was born near, often far from the city.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "flashes": {
+          "description": "Of the whole storm, not only near the city.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "level": { "type": "integer", "minimum": 1 },
+        "level_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "start": {
+          "description": "First flash of the storm in the first hour within 25 km.",
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "end": {
+          "description": "Last flash of the storm in the last hour within 25 km.",
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "closest": {
+          "description": "Middle of the hour when its outline was the closest.",
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "distance_km": {
+          "description": "Shortest distance from its outline to the centre of the city, 0 when it passed over it.",
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "CityPicture": {
+      "description": "The picture of a night, 1200 by 630 pixels, ready to share.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "start", "flashes"],
+      "properties": {
+        "path": {
+          "description": "Stable: the picture of a later night replaces it.",
+          "type": "string",
+          "pattern": "^cities/[a-z0-9]+(-[a-z0-9]+)*\\.png$"
+        },
+        "start": {
+          "description": "Start of the night drawn.",
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "flashes": {
+          "description": "Flashes within 25 km, as written on it.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "CityDetail": {
+      "description": "cities/<slug>.json: lightning around one city, last night, today and on the days before. Rewritten every hour.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "published_at",
+        "until",
+        "id",
+        "night",
+        "night_before",
+        "today",
+        "last_lightning",
+        "days",
+        "map",
+        "storms",
+        "picture"
+      ],
+      "properties": {
+        "schema_version": { "$ref": "common.schema.json#/$defs/SchemaVersion" },
+        "published_at": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "until": {
+          "description": "End of the last complete UTC hour: a period that ends later is still running.",
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "id": { "description": "GeoNames id of the city.", "type": "integer", "minimum": 1 },
+        "night": {
+          "description": "From 18:00 to 06:00 on the clock of the city: the night under way from midnight on, the one before until then.",
+          "$ref": "#/$defs/CityPeriod"
+        },
+        "night_before": { "$ref": "#/$defs/CityPeriod" },
+        "today": {
+          "description": "The local day under way.",
+          "$ref": "#/$defs/CityPeriod"
+        },
+        "last_lightning": {
+          "description": "The latest local day with lightning within 25 km, today included. Null when neither today nor days have any.",
+          "anyOf": [{ "$ref": "#/$defs/CityPeriod" }, { "type": "null" }]
+        },
+        "days": {
+          "description": "The closed local days, oldest first, up to 30; a day without lightning has a zero.",
+          "type": "array",
+          "maxItems": 30,
+          "items": { "$ref": "#/$defs/CityDay" }
+        },
+        "map": {
+          "description": "Flashes of the night when it has some within 25 km, else of last_lightning. Null without either.",
+          "anyOf": [{ "$ref": "#/$defs/CityMap" }, { "type": "null" }]
+        },
+        "storms": {
+          "description": "The storms of the last 60 days that passed within 25 km, latest first. Only storms of level 3 and above are published: an empty list does not mean no lightning.",
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/CityStorm" }
+        },
+        "picture": {
+          "description": "The picture of the night, once it is over, when it had lightning within 25 km and no data is missing. Null otherwise.",
+          "anyOf": [{ "$ref": "#/$defs/CityPicture" }, { "type": "null" }]
+        }
+      }
+    }
+  }
+}

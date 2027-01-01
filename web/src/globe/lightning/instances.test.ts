@@ -15,7 +15,7 @@ function push(ring: FlashRing, startSeconds: number, count: number, lat = 0, lon
 function setup(ringCapacity: number, capacity: number, lookbackMs = 0) {
 	const ring = new FlashRing(ringCapacity);
 	const ranges: [number, number][] = [];
-	const instances = new FlashInstances(ring, capacity, (start, count) => ranges.push([start, count]), lookbackMs);
+	const instances = new FlashInstances(ring, capacity, (start, count) => { if (start < capacity) ranges.push([start, count]); }, lookbackMs);
 	const times = () =>
 		Array.from({ length: instances.count }, (_, i) =>
 			Math.round(instances.origin + instances.data[i * FLASH_STRIDE + 3] * 1000),
@@ -173,6 +173,34 @@ describe('FlashInstances', () => {
 		instances.sync(100_000);
 		expect(times().sort()).toEqual([100_000, 100_001, 100_002, 100_003]);
 		expect(ring.generation).toBe(generation);
+	});
+
+	it('gives the flashes of a time span as one run of instances, past the wrap too', () => {
+		const { ring, instances } = setup(64, 16);
+		const drawn = (from: number, to: number) => {
+			const { start, count } = instances.window(from, to);
+			return Array.from({ length: count }, (_, i) => Math.round(instances.origin + instances.data[(start + i) * FLASH_STRIDE + 3] * 1000));
+		};
+		push(ring, 1, 12);
+		instances.sync(1011);
+		expect(drawn(1003, 1005)).toEqual([1003, 1004, 1005]);
+		expect(drawn(0, 5000)).toHaveLength(12);
+		expect(drawn(3000, 5000)).toEqual([]);
+		push(ring, 2, 8);
+		instances.sync(2007);
+		expect(drawn(2002, 2006)).toEqual([2002, 2003, 2004, 2005, 2006]);
+		// Too far past the wrap for the copied tail: the whole buffer.
+		push(ring, 3, 4);
+		instances.sync(3003);
+		expect(instances.window(0, 5000)).toEqual({ start: 0, count: 16 });
+	});
+
+	it('widens the span to the delays of the sources', () => {
+		const { ring, instances } = setup(16, 8, 10);
+		ring.push(decodeChunk(encodeChunk(1, [0, 1, 2].map((source) => ({ offsetMs: 0, lat: 0, lon: 0, source }))).buffer));
+		instances.sync(1505, new SourceDelays({ 'glm-east': 100, 'glm-west': 100, 'mtg-li': 500 }));
+		expect(instances.window(1495, 1505).count).toBe(3);
+		expect(instances.window(1601, 1700).count).toBe(0);
 	});
 
 	it('plays each source its delay after its event time', () => {

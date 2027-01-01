@@ -60,15 +60,15 @@ a PR is opened, pushed or reopened while not a draft, and when a draft is marked
    rewriting the check, rotate the secret ([secrets](secrets.md#rotation)).
 2. **`changes`**: compares the PR with its base. Data checks run when `data/`, `fixtures/`,
    `web/src/contract/` or `docs/data-contract.md` change, web checks when `web/`, `fixtures/live/`,
-   `fixtures/regions/` or `countries.json` change, both when `ci.yml` changes. An area that did not
-   change shows as skipped.
+   `fixtures/regions/`, `fixtures/cities/`, `countries.json`, `cities.json` or `city_maps.json` change, both when
+   `ci.yml` changes. An area that did not change shows as skipped.
 3. **`data`**, from `data/`: `uv sync --frozen`, `ruff check`, `ruff format --check`, `mypy`
    (strict), the contract check, then `pytest` (unit tests; `network` and `lake` tests are excluded
    by default).
 4. **`web`**, from `web/`: the same commands a contributor runs locally (`check`, `lint`,
    `test`, `build`), plus `test:seo` (unique title, description and canonical URL per page, valid
-   JSON-LD, no placeholder left, robots.txt, llms.txt and dated sitemap built, then every country page
-   and every case of its answers from the built Worker) and `wrangler deploy --dry-run`, which validates
+   JSON-LD, no placeholder left, robots.txt, llms.txt and dated sitemap built, then every country
+   and city page and every case of their answers from the built Worker) and `wrangler deploy --dry-run`, which validates
    the generated Wrangler config without uploading anything.
 5. **`flashes`**, when the globe, its fixtures or its dependencies change: `pnpm test:flashes` opens the
    built site in headless Chromium on the fixtures only, freezes recorded flashes and measures the light
@@ -96,7 +96,8 @@ variable `DEPLOY_ENABLED` is `true`:
   `wrangler deploy --message <sha>`, then polls `https://scintille.app/version.json` until it reports the
   commit just deployed (up to 5 minutes) and notes the deploy next to the counters.
   It checks out the full history: each page's `lastmod` in the sitemap is the day the markup of the
-  page or its components last changed on `main` (`web/scripts/page-dates.mjs`). Last, it sends the
+  page or its components last changed on `main` (`web/scripts/page-dates.mjs`). Country and city pages have none:
+  their figures change every hour, not with a deploy. Last, it sends the
   pages whose `lastmod` moved to [IndexNow](https://www.indexnow.org/documentation)
   (`web/scripts/indexnow.mjs`); a failed call shows in the log and never fails the deploy. The key in
   `web/public/indexnow.txt` is public by design.
@@ -221,7 +222,7 @@ Follow these when adding or editing a workflow:
 | Check | Usual cause | What to do |
 |---|---|---|
 | `ci / Data checks`, contract step | Schema changed without regenerating or bumping | `uv run scintille-contract generate`, bump `SchemaVersion` ([data contract](data-contract.md)) |
-| `ci / Web checks`, `test:seo` | A page lost or duplicated its title, description or canonical, or broke its JSON-LD, or a country page answers wrong | Fix the page, see `web/scripts/check-seo.mjs` and `check-countries.mjs` |
+| `ci / Web checks`, `test:seo` | A page lost or duplicated its title, description or canonical, or broke its JSON-LD, or a country or city page answers wrong | Fix the page, see `web/scripts/check-seo.mjs`, `check-countries.mjs` and `check-cities.mjs` |
 | `ci / Web checks`, `wrangler deploy --dry-run` | Invalid `wrangler.jsonc` or binding | Build locally and run the same command |
 | `render / Compare frames` | Something non-deterministic in the render path | Look for time, random or async ordering in `web/src/globe` ([render](render.md)) |
 | `images / smoke`, wait step | A service is unhealthy; logs are at the end of the job | Find the unhealthy container in the logs |

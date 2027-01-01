@@ -2,6 +2,10 @@
 
 - Status: accepted
 - Date: 2026-10-09
+- Amended 2026-12-30 (#598): the city pages ([ADR 0046](0046-city-pages.md)) follow the rules of the
+  country pages, from one file, `cities/<slug>.json`.
+- Amended 2026-12-30 (#594): `regions/<CC>.json` is written as soon as a local day closes, checked every
+  hour. A page also reads `regions/nights.json`, and does without it when it is missing.
 - Amended 2026-12-25 (#532): the pipeline no longer writes `sitemaps/*.xml`. The only sitemap is the one built
   with the site.
 - Amended 2026-12-25 (#90): the country pages are built, with these differences from the text below.

@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.12.0",
+  "schema_version": "2.16.0",
   "published_at": "2026-07-15T01:52:20Z",
   "code": "IS",
   "first_day": "2026-06-15",
@@ -36,5 +36,6 @@
     {"day": "2026-07-14", "flashes": 0, "completeness": 1.0}
   ],
   "latest_storms": [],
-  "biggest_storms": []
+  "biggest_storms": [],
+  "utc_offset": 0
 }

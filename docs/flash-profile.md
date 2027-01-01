@@ -132,7 +132,7 @@ lightning look rework, #398):
   the sample is then cloud-to-ground; every flash keeps its cloud light either way. A flash is
   drawn while its lot is under the applied share, fading out over the next 10 % of the share rather
   than popping at its edge.
-- The share aims at a target number of flashes within their flicker at once: **50 at 60×, 20 at
+- The share aims at a target number of flashes within their flicker at once: **30 at 60×, 15 at
   600×, 8 at 3600×**, every flash at 1× (bands tuned on captures: 30 to 100, 12 to 30, 5 to 12;
   between the speeds the target follows a power law). `share = target / (2.175 × load)`, `load`
   being the flashes within their flicker or fade at once, estimated from those played in the last
@@ -141,26 +141,19 @@ lightning look rework, #398):
   the target on R1, whose flashes last longer). On a quiet storm the share is 1 and every flash is drawn.
 - The applied share follows the wanted one with a 0.5 s time constant (2 s lagged a storm's rate
   by ten minutes at 600×, halving the drawn count between frames), and jumps to it at once on a
-  seek, a speed change or a new storm view. After a speed change during play, it is set to the
-  wanted share on every frame until the last 0.4 s hold only flashes played at the new speed: the
+  seek, a speed change, a new storm view or a load that more than doubles, as when flashes arrive
+  after a seek. After a speed change during play, it is set to the wanted share on every frame until the last 0.4 s hold only flashes played at the new speed: the
   load then tracks the flashes alive frame by frame, while following it over 0.5 s drew up to 4
   times the target for about a second after a speed-up, and a sixth of it after a slow-down.
-- Outside the sample, a flash keeps its sprite from afar only, rising from nothing at about 1.3 km
-  per px to its full point at 3 km per px ([farness](immersive-view.md#lightning-scale) 0.7 to 1),
-  and half a sprite on the frames without a cloud light (clouds hidden or without a frame, a tier
-  without the light map; eased over 0.25 s when the cloud light comes or goes), within the 500
-  newest flashes (below), so flashes stay points from afar
-  ([visual rule 1](immersive-view.md#visual-rules)) while the storm views up to the whole storm
-  framing (0.26 to 0.79 km per px on the reference storms at the 45° frame, 1,000 px tall) show the
-  cloud light and the sample alone; a ramp over farness 0.5 to 1 let the points of thousands of
-  flashes at 3600× merge into one white disc over that framing. The round glow steps back for a channel (below) only in the sample, so a
-  flash outside it keeps its full sprite. Limits: where no cloud light shows, a flash outside the
-  sample keeps its half sprite only while among the 500 newest (14 ms and a 150 ms fade at the
-  Basse-Kotto peak at 3600×; at 600× on R1 on the `low` tier, about 1,000 of the 1,450 to 1,575
-  flashes alive draw nothing, C21Q of [Lightning look validation](immersive-view.md#lightning-look-validation)),
-  so replay speed does remove flashes there; and the cloud light covers a window of three camera
-  heights around what the camera looks at, so in a grazing view a flash beyond it, outside the
-  sample and not yet a point, is not drawn.
+- Outside the sample, a flash of a storm view keeps its sprite from afar only, rising from nothing at
+  about 1.3 km per px to its full point at 3 km per px ([farness](immersive-view.md#lightning-scale) 0.7
+  to 1), within the 500 newest flashes (below); a ramp over farness 0.5 to 1 let the points of thousands
+  of flashes at 3600× merge into one white disc over the whole storm framing.
+- Where no cloud light shows (clouds hidden or without a frame, the `low` tier, the map), the sample is
+  all there is: replay speed removes the other flashes there ([ADR 0047](adr/0047-sampled-replays.md)).
+  The target then grows with the zoom, as in a free replay (below). The cloud light covers a window of
+  three camera heights around what the camera looks at, so in a grazing view a flash beyond it, outside
+  the sample and not yet a point, is not drawn.
 
 The 500 newest-flashes cap of a storm view (`STORM_VIEW_FLASHES`, older ones fading within 150 ms
 of wall clock time) binds every flash while all are drawn, in practice at 1×, and otherwise only the
@@ -169,6 +162,18 @@ more at p95 than `main` from the `globe` pose of R1. The sample and the cloud li
 (`DENSITY.lightMapCeiling` is Infinity: the bench needed none). The channel pool builds
 channels for the sample only, and the sound voices it only. The HUD rate stays the data rate:
 `lightning.stats` ([benchmark](immersive-view.md#benchmark)) tells how many flashes are drawn.
+
+## Overlaps in a free replay
+
+A replay outside a storm view, with the afterglow at 0, is sampled too ([ADR 0047](adr/0047-sampled-replays.md)),
+with the same lots, on the flashes in view only, as it holds the whole world. The target goes from that of a
+storm view near the floor to 800 flashes over the whole globe at every speed, about what 60× shows
+(`replayTarget`, a power law along the farness). Outside the sample nothing is drawn. Below the height where
+the map shows (500 km), glows keep the brightest at each pixel, as in a storm view; above, they add up. With an
+afterglow of 1 or 30 minutes, every flash is drawn.
+
+Whatever the view, only the flashes that can be lit now go through the GPU (`FlashInstances.window`), and
+channels are built only for those on screen.
 
 ## Channel
 

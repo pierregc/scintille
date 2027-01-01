@@ -15,9 +15,11 @@ from dagster import (
     schedule,
     sensor,
 )
+from scintille_lake.maintenance import MaintenancePolicy
 from scintille_lake.tables import FLASHES
 
-from .gold.assets import GOLD, daily_stats_feed
+from .gold.assets import GOLD, daily_stats_feed, model_key
+from .gold.models import FLASH_GRID_HOURLY
 from .resources import LakeResource
 
 # Two steps at a time: each holds a DuckDB, and the run shares the VPS with clouds and the catalog.
@@ -26,6 +28,9 @@ daily_gold = define_asset_job(
     selection=[*GOLD, daily_stats_feed],
     config={"execution": {"config": {"multiprocess": {"max_concurrent": 2}}}},
 )
+
+GRID_KEY = model_key(FLASH_GRID_HOURLY)
+flash_grid = define_asset_job("flash_grid", selection=[GRID_KEY])
 
 
 def utc_now() -> datetime:
@@ -67,3 +72,18 @@ def silver_changed(context: SensorEvaluationContext, lake: LakeResource) -> RunR
         return SkipReason("a gold run is already queued")
     context.update_cursor(snapshot_id)
     return RunRequest(run_key=snapshot_id, partition_key=open_day(utc_now()))
+
+
+@sensor(job=flash_grid, minimum_interval_seconds=3600, default_status=DefaultSensorStatus.RUNNING)
+def flash_grid_gaps(context: SensorEvaluationContext) -> list[RunRequest] | SkipReason:
+    """Fills the closed days the grid misses while silver still has them, oldest first."""
+    today = utc_now().astimezone(UTC).date()
+    kept = MaintenancePolicy.from_env().silver_retention_days
+    days = [(today - timedelta(days=n)).isoformat() for n in range(kept, 1, -1)]
+    done = context.instance.get_materialized_partitions(GRID_KEY)
+    missing = [day for day in days if day not in done]
+    if not missing:
+        return SkipReason("no day missing")
+    # Behind the hourly runs in the queue.
+    tags = {"dagster/priority": "-1"}
+    return [RunRequest(run_key=f"grid-{day}", partition_key=day, tags=tags) for day in missing]

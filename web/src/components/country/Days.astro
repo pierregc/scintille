@@ -3,6 +3,7 @@ import type { Day, Period } from '../../countries/figures';
 import type { Words } from '../../countries/words';
 import type { Dictionary } from '../../i18n';
 import { fill } from '../../i18n/text';
+import Bars from './Bars.astro';
 
 interface Props {
 	days: Day[];
@@ -12,90 +13,27 @@ interface Props {
 }
 const { days, period, t, w } = Astro.props;
 
-const WIDTH = 600;
-/** The days fill the width, so the dates under the chart are those of its ends. */
-const STEP = WIDTH / days.length;
-const HEIGHT = 84;
-const RADIUS = 3;
-/** Room above the bars for the figure of the day pointed at. */
-const TOP = 22;
 const peak = days.reduce((most, day) => (day.flashes > most.flashes ? day : most));
-const bars = days.map((day, i) => {
-	const height = peak.flashes ? Math.round((day.flashes / peak.flashes) * HEIGHT * 10) / 10 : 0;
-	return {
-		x: i * STEP,
-		y: HEIGHT - (day.flashes ? Math.max(height, 1.5) : 0),
-		pale: day.state !== 'complete',
-		text: fill(t.bar, { date: w.day(day.start), n: w.count(day) }),
-		at: i < days.length / 2 ? { x: i * STEP, 'text-anchor': 'start' as const } : { x: (i + 1) * STEP, 'text-anchor': 'end' as const },
-	};
-});
-const most = peak.flashes ? fill(t.most, { n: w.number(peak.flashes), date: w.day(peak.start) }) : undefined;
+const bars = days.map((day) => ({
+	value: day.flashes,
+	pale: day.state !== 'complete',
+	text: fill(t.bar, { date: w.day(day.date), n: w.count(day) }),
+}));
 ---
 
-<figure>
-	<figcaption class="cap">{t.perDay}{most && <span>{most}</span>}</figcaption>
-	<svg viewBox={`0 ${-TOP} ${WIDTH} ${TOP + HEIGHT + 1}`} role="img" aria-label={[t.perDay, w.range(period), most].filter(Boolean).join(' · ')}>
-		{bars.map(({ x, y, pale, text, at }) => (
-			<g class:list={{ pale }}>
-				<rect class="slot" x={x} width={STEP} height={HEIGHT} />
-				<text {...at} y={-8}>{text}</text>
-				{y < HEIGHT && <rect x={x + 3} y={y} width={STEP - 6} height={HEIGHT - y + RADIUS * 2} rx={RADIUS} />}
-			</g>
-		))}
-		<rect class="base" y={HEIGHT} width={WIDTH} height="2" />
-	</svg>
-	<p class="axis"><span>{w.day(period.from)}</span><span>{w.day(period.to)}</span></p>
-	{bars.some(({ pale }) => pale) && <p class="axis">{t.pale}</p>}
-</figure>
+<div>
+	<Bars
+		{bars}
+		caption={t.perDay}
+		most={peak.flashes ? fill(t.most, { n: w.number(peak.flashes), date: w.day(peak.date) }) : undefined}
+		label={w.range(period)}
+		axis={[w.day(period.from), w.day(period.to)]}
+		note={bars.some(({ pale }) => pale) ? t.pale : undefined}
+	/>
+</div>
 
 <style>
-	figure {
-		margin: 44px 0 0;
-	}
-	figcaption,
-	.axis {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 24px;
-		justify-content: space-between;
-	}
-	figcaption span {
-		letter-spacing: 0.08em;
-	}
-	svg {
-		display: block;
-		width: 100%;
-		fill: var(--ink);
-	}
-	.slot {
-		fill: transparent;
-	}
-	g:hover .slot {
-		fill: var(--hair);
-	}
-	text {
-		visibility: hidden;
-		fill: var(--ink);
-		font: 300 13px/1 var(--sans);
-	}
-	g:hover text {
-		visibility: visible;
-	}
-	.pale {
-		fill: rgb(238 242 247 / 0.4);
-	}
-	.base {
-		fill: #2b2d31;
-	}
-	.axis {
-		margin-top: 8px;
-		color: var(--dim);
-		font-size: 13px;
-	}
-	@media (max-width: 640px) {
-		text {
-			font-size: 20px;
-		}
+	div {
+		margin-top: 44px;
 	}
 </style>

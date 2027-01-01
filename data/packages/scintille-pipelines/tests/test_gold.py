@@ -27,6 +27,7 @@ from scintille_pipelines.gold.checks import (
     unique,
 )
 from scintille_pipelines.gold.models import (
+    FLASH_GRID_HOURLY,
     FLASH_STATS_HOURLY,
     MODELS,
     REGION_DAILY,
@@ -263,6 +264,31 @@ def test_gold_day_end_to_end(lake: LakeResource, r2: FeedResource) -> None:
     materialize_day(lake, r2)
     assert len(rows_of(lake, FLASH_STATS_HOURLY)) == 4
     assert len(rows_of(lake, REGION_DAILY)) == 3
+
+
+def test_grid_counts_each_flash_once_in_small_cells(tmp_path: Path) -> None:
+    lake = SqliteLake(path=str(tmp_path))
+    catalog = lake.catalog()
+    migrate(catalog)
+    table = catalog.load_table(FLASHES.identifier)
+    where = [(-2.19, -79.88), (-2.11, -79.81), (-2.09, -79.88), (-2.19, -79.88)]
+    data = [flash("glm-east", DAY, lat, lon, i) for i, (lat, lon) in enumerate(where)]
+    data[-1]["quality"] = ["degraded", "outside-owner-zone"]
+    table.append(pa.Table.from_pylist(data, schema=table.schema().as_arrow()))
+    grid = [a for a in GOLD if a.key == AssetKey(["gold", "flash_grid_hourly"])]
+    assert materialize(grid, partition_key=PARTITION, resources={"lake": lake}).success
+    cells = [(r["lat_cell"], r["lon_cell"], r["flashes"]) for r in rows_of(lake, FLASH_GRID_HOURLY)]
+    assert sorted(cells) == [(-22, -799, 2), (-21, -799, 1)]
+
+
+def test_a_day_silver_dropped_keeps_its_rows(lake: LakeResource) -> None:
+    assert materialize([GOLD[1]], partition_key=PARTITION, resources={"lake": lake}).success
+    lake.catalog().load_table(FLASHES.identifier).delete()
+    result = materialize(
+        [GOLD[1]], partition_key=PARTITION, resources={"lake": lake}, raise_on_error=False
+    )
+    assert not result.success
+    assert len(rows_of(lake, FLASH_GRID_HOURLY)) == 4
 
 
 def test_failed_check_does_not_overwrite_the_day(

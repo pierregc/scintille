@@ -64,6 +64,16 @@ import { breadcrumbs, website } from '../seo/jsonld';
 		</ol>
 		<p>Runs every hour: a storm can be replayed within 2&nbsp;h. Storms active now refresh every 5 min.</p>
 
+		<h2 id="places">Countries and cities</h2>
+		<ul>
+			<li>Each flash counts once, for the satellite with the best view, in the country under it.</li>
+			<li>Days run from midnight to midnight and nights from 18:00 to 06:00, local time.</li>
+			<li>A city counts the flashes within 25 km of its center. The satellite places them within about 10 km.</li>
+			<li>Storms over a city are those whose outline came within 25 km. They are named after the place where they started.</li>
+			<li>When a satellite is down, a count reads "at least", never zero.</li>
+			<li>Ground networks count strikes, not flashes: their figures differ.</li>
+		</ul>
+
 		<h2 id="stack">Stack</h2>
 		<ul class="stack">
 			<li><b>Ingest</b>Python, asyncio</li>
@@ -93,6 +103,7 @@ import { breadcrumbs, website } from '../seo/jsonld';
 		<h2 id="limits">Limits</h2>
 		<ul>
 			<li>Satellites miss some flashes.</li>
+			<li>A sped up replay shows a sample of the flashes.</li>
 			<li>Clouds are hourly and lag the lightning.</li>
 			<li>Up close, <a href="https://github.com/pierregc/scintille/blob/main/docs/flash-profile.md">bolts</a> and <a href="https://github.com/pierregc/scintille/blob/main/docs/cloud-look.md">clouds</a> are partly styled, not measured.</li>
 		</ul>
@@ -104,7 +115,7 @@ import { breadcrumbs, website } from '../seo/jsonld';
 			Clouds: NOAA GOES-East and GOES-West, JMA Himawari-9 via NOAA, contains modified EUMETSAT Meteosat data 2026; gaps from NOAA NESDIS GMGSI.<br />
 			Tropical cyclones: NOAA NCEP TC vitals, from NHC, CPHC and JTWC advisories.<br />
 			Earth imagery: NASA Earth Observatory.<br />
-			Storm names: GeoNames (CC BY 4.0), Natural Earth.<br />
+			Storm and city names: GeoNames (CC BY 4.0), Natural Earth.<br />
 			Sound: CC0 recordings from Freesound.
 		</p>
 		<p class="credits">Made by <a href="https://github.com/pierregc">Pierre Gunet-Caplain</a>.</p>

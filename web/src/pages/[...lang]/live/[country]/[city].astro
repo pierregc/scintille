@@ -1,0 +1,300 @@
+---
+import { env } from 'cloudflare:workers';
+import { readCity } from '../../../../cities/feed';
+import { type Around, cityFigures, liveQuery, replayQuery } from '../../../../cities/figures';
+import { citiesOf, cityBySlug, cityPath, inCity } from '../../../../cities/list';
+import { cityWords } from '../../../../cities/words';
+import Globe from '../../../../components/city/Globe.astro';
+import Stretch from '../../../../components/city/Stretch.astro';
+import Amount from '../../../../components/country/Amount.astro';
+import Days from '../../../../components/country/Days.astro';
+import Frame from '../../../../components/country/Frame.astro';
+import Storms from '../../../../components/country/Storms.astro';
+import { clockOf } from '../../../../countries/clock';
+import { fixtureBucket } from '../../../../countries/feed';
+import { countryBySlug, countryName, countryPath, LIST_PATH } from '../../../../countries/list';
+import { DEFAULT_LANG, DICTIONARIES, localePath } from '../../../../i18n';
+import { fill } from '../../../../i18n/text';
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import { breadcrumbs } from '../../../../seo/jsonld';
+import { BUILD } from '../../../../version';
+
+export const prerender = false;
+
+const country = countryBySlug(Astro.params.country);
+const city = country && cityBySlug(country, Astro.params.city);
+if (!country || !city || !((Astro.params.lang ?? DEFAULT_LANG) in DICTIONARIES) || Astro.params.lang === DEFAULT_LANG) return new Response(null, { status: 404 });
+
+const path = cityPath(city, country);
+if (Astro.url.pathname !== path) return Astro.redirect(path, 301);
+
+const lang = city.language;
+const clock = clockOf(city.time_zone);
+// The fixtures of a Preview and of development keep their own date.
+const fixtures = import.meta.env.DEV || BUILD.pr !== null;
+let now = Date.now();
+const figures = await readCity(BUILD.pr === null ? env.LIVE : fixtureBucket(env.ASSETS), city)
+	.then((detail) => {
+		if (fixtures) now = Date.parse(detail.published_at);
+		return cityFigures(detail, clock, now);
+	})
+	.catch((error: unknown) => console.error('city page:', error));
+if (!figures) Astro.response.status = 503;
+
+const { country: t, city: tc, page } = DICTIONARIES[lang];
+const w = cityWords(city, clock);
+const [label] = fill(t.heading, { country: '\n' }).split('\n');
+const names = { in: inCity(city) };
+const others = citiesOf(country).filter((other) => other !== city);
+const { night, latest, days } = figures ?? {};
+const shown = night?.flashes ? night : latest;
+const globe = localePath(lang, '/');
+const query = shown && replayQuery(city, shown, now);
+const replay = query && globe + query;
+const live = globe + liveQuery(city);
+const links = { replay: tc.replay, live: t.open };
+const month = figures?.periods.at(-1);
+const quote = night && w.quote(night);
+const picture = figures?.picture;
+const rows: { name: string; when?: string; count: Around }[] = !figures ? [] : [
+	...(night ? [{ name: night.running ? t.night.now : t.night.last, count: night }] : []),
+	...(figures.before ? [{ name: tc.before, count: figures.before }] : []),
+	...(figures.today ? [{ name: tc.today, when: fill(tc.until, { time: w.time(figures.until) }), count: figures.today }] : []),
+	...(figures.yesterday ? [{ name: t.yesterday, when: w.day(figures.yesterday.date), count: figures.yesterday }] : []),
+	...figures.periods.map((period) => ({ name: fill(t.days, { n: period.days }), when: w.range(period), count: period })),
+];
+---
+
+<BaseLayout
+	{lang}
+	title={`${fill(tc.title, names)} · Scintille`}
+	description={fill(tc.description, names)}
+	image={picture}
+	imageAlt={picture && quote}
+	jsonLd={[
+		breadcrumbs([
+			{ name: 'Scintille', path: localePath(lang, '/') },
+			{ name: page.countries, path: localePath(lang, LIST_PATH) },
+			{ name: countryName(country, lang), path: localePath(lang, countryPath(country)) },
+			{ name: city.name, path },
+		]),
+	]}
+>
+	<Frame {lang} path={countryPath(country)}>
+		<h1><span class="cap">{label}</span>{city.name}</h1>
+		{!figures && <p class="answer">{t.unavailable}</p>}
+		{night && <p class="answer">{w.answer(night)}</p>}
+		{figures?.stale && <p class="notice">{w.at(t.late, figures.until)}</p>}
+
+		{night && night.flashes > 0 && (
+			<section>
+				<h2>{night.running ? t.night.now : t.night.last} <small>{w.night(t.night.span, { start: night.start, end: night.close })}</small></h2>
+				<Stretch stretch={night} map={figures?.map} {city} t={tc} {w} label={w.night(t.night.span, night)}><Globe {replay} {live} text={links} /></Stretch>
+			</section>
+		)}
+		{latest && (
+			<section>
+				<h2>{tc.latest} <small>{w.dayAt(latest.start)}</small></h2>
+				<p class="notice">{w.sentence(w.seen(latest))}</p>
+				<Stretch stretch={latest} map={figures?.map} {city} t={tc} {w} label={w.dayAt(latest.start)}><Globe {replay} {live} text={links} /></Stretch>
+			</section>
+		)}
+		{figures && !shown && days && days.length > 0 && <p class="notice">{fill(tc.quiet, { date: w.day(days[0].date) })}</p>}
+		{!shown && <Globe {live} text={links} />}
+
+		{figures && (
+			<section>
+				<h2>{tc.around}</h2>
+				<table>
+					<thead><tr><td></td>{[25, 50].map((n) => <th scope="col">{fill(tc.within, { n })}</th>)}</tr></thead>
+					<tbody>
+						{rows.map(({ name, when, count }) => (
+							<tr>
+								<th scope="row">{name} {when && <small>{when}</small>}</th>
+								<td><Amount {count} {t} {w} /></td>
+								<td><Amount count={{ ...count, flashes: count.wide }} {t} {w} /></td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+				<p class="until">{w.at(t.until, figures.until)}</p>
+				{month && days && month.flashes > 0 && <Days {days} period={month} {t} {w} />}
+			</section>
+		)}
+
+		{figures && figures.storms.length > 0 && (
+			<Storms
+				title={tc.storms}
+				storms={figures.storms.map((storm) => ({ slug: storm.slug, name: w.passage(storm), facts: w.passageFacts(storm) }))}
+				{lang}
+				note={tc.named}
+			/>
+		)}
+		{figures && figures.storms.length === 0 && <section><h2>{tc.storms}</h2><p class="none">{t.noStorm}</p></section>}
+
+		{quote && (
+			<section>
+				<h2>{tc.share}</h2>
+				<div class="share">
+					{picture && <a href={picture}><img src={picture} width="1200" height="630" loading="lazy" alt={quote} /><span class="cap">{tc.download}</span></a>}
+					<blockquote>{quote}</blockquote>
+				</div>
+			</section>
+		)}
+
+		<nav class="around" aria-label={page.countries}>
+			{others.length > 0 && (
+				<Fragment>
+					<h2>{tc.others}</h2>
+					<ul class="places">{others.map((other) => <li><a href={cityPath(other, country)}>{other.name}</a></li>)}</ul>
+				</Fragment>
+			)}
+			<a class="cap all" href={localePath(lang, countryPath(country))}>{fill(tc.country, { country: countryName(country, lang) })}</a>
+		</nav>
+
+		<footer>
+			<p>{fill(tc.counts, { satellites: w.satellites([city.source]) })}</p>
+			<p>{city.source === 'mtg-li' ? fill(t.credits.mtg, { year: new Date(figures?.until ?? now).getUTCFullYear() }) : t.credits.glm}</p>
+			<p>{t.credits.places} <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
+		</footer>
+	</Frame>
+</BaseLayout>
+
+<style>
+	h1 .cap {
+		display: block;
+		margin-bottom: 14px;
+		color: var(--soft);
+	}
+	.answer {
+		max-width: 40rem;
+		margin-top: 22px;
+		font: 300 clamp(18px, 2.6vw, 21px)/1.5 var(--sans);
+		text-wrap: pretty;
+	}
+	.notice {
+		max-width: 40rem;
+		margin-top: 18px;
+		color: var(--soft);
+	}
+	h2 + .notice {
+		margin: 0 0 24px;
+		color: var(--ink);
+	}
+	section:first-of-type {
+		margin-top: 48px;
+	}
+	h2 small {
+		margin-left: 10px;
+		color: var(--dim);
+		font: 300 13px/1.5 var(--sans);
+		letter-spacing: 0;
+		text-transform: none;
+	}
+	table {
+		border-collapse: collapse;
+	}
+	th {
+		padding: 0;
+		font-weight: 300;
+		text-align: left;
+	}
+	thead th {
+		padding: 0 0 8px 40px;
+		color: var(--dim);
+		font-size: 13px;
+		text-align: right;
+	}
+	tbody th {
+		color: var(--soft);
+	}
+	th small {
+		margin-left: 10px;
+		color: var(--dim);
+		font-size: 13px;
+	}
+	tbody td {
+		padding: 7px 0 7px 40px;
+		font: 200 22px/1.1 var(--mono);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+	tbody td:last-child {
+		color: var(--soft);
+	}
+	.until {
+		margin-top: 18px;
+		color: var(--dim);
+		font-size: 13px;
+	}
+	.none {
+		color: var(--soft);
+	}
+	.share {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+		gap: 24px 40px;
+		align-items: center;
+	}
+	.share img {
+		display: block;
+		width: 100%;
+		height: auto;
+		background: #080b11;
+	}
+	.share .cap {
+		display: inline-block;
+		padding: 12px 0;
+		color: var(--soft);
+	}
+	.share a:hover .cap {
+		color: var(--ink);
+	}
+	/* One click selects it whole. */
+	blockquote {
+		max-width: 40rem;
+		margin: 0;
+		user-select: all;
+	}
+	.around {
+		margin-top: 64px;
+	}
+	.all {
+		display: inline-block;
+		padding: 12px 0;
+		margin-top: 8px;
+		color: var(--soft);
+	}
+	.all:hover {
+		color: var(--ink);
+	}
+	footer {
+		max-width: 44rem;
+		margin-top: 56px;
+		color: var(--dim);
+		font-size: 13px;
+	}
+	footer a {
+		color: var(--soft);
+	}
+	@media (max-width: 640px) {
+		table {
+			width: 100%;
+		}
+		thead th,
+		tbody td {
+			padding-left: 14px;
+		}
+		thead th {
+			max-width: 6em;
+			vertical-align: bottom;
+		}
+		tbody td {
+			font-size: 18px;
+		}
+		th small {
+			display: block;
+			margin-left: 0;
+		}
+	}
+</style>

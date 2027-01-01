@@ -8,11 +8,13 @@ import { ReplayNavigation, type NavigationHost } from './navigation';
 import { readFrameCheckpoint } from './checkpoint';
 import { frameStorm, REPLAY_FRAME } from './framing';
 
+const NOW = Date.UTC(2027, 0, 1);
+
 function setup(search: string, initialView?: NavigationHost['initialView'], detail: StormDetail = fixture as StormDetail) {
 	let url = new URL(`https://scintille.app/${search}`);
 	let pop = () => {};
 	const writes: { url: URL; push: boolean }[] = [];
-	const clock = new SceneClock(() => Date.UTC(2027, 0, 1));
+	const clock = new SceneClock(() => NOW);
 	const data = {
 		openStorm: vi.fn().mockImplementation(async (_base: string, slug: string, speed: number) => {
 			if (slug === 'unknown' || slug.includes('/')) throw new Error('missing');
@@ -24,7 +26,8 @@ function setup(search: string, initialView?: NavigationHost['initialView'], deta
 	let view = { lat: 28.5, lon: -81.3, altitude: 2000, tilt: 12 };
 	const controls = { cancelFlight: vi.fn(), isAt: () => false, view: () => view, flyTo: vi.fn().mockImplementation(async (options) => { view = { ...view, ...options }; return true; }) };
 	const replay = new StormReplay(data, clock, controls, 'https://feed.test/', () => ({ fov: 35, aspect: 1 }));
-	const host: NavigationHost = { initialView, url: () => url, write: (next, push) => { url = next; writes.push({ url, push }); }, onPop: (listener) => { pop = listener; return () => { pop = () => {}; }; } };
+	const archived = vi.fn().mockImplementation(async (time: number) => time >= NOW - 21 * 86_400_000 && time < NOW);
+	const host: NavigationHost = { initialView, archived, url: () => url, write: (next, push) => { url = next; writes.push({ url, push }); }, onPop: (listener) => { pop = listener; return () => { pop = () => {}; }; } };
 	const navigation = new ReplayNavigation(replay, clock, controls, host);
 	return { navigation, replay, clock, data, controls, writes, url: () => url, setUrl: (search: string) => { url = new URL(`https://scintille.app/${search}`); }, pop: () => pop(), dispose: () => { navigation.dispose(); replay.dispose(); } };
 }
@@ -231,5 +234,71 @@ describe('replay browser navigation', () => {
 		x.dispose(); x.pop();
 		await Promise.resolve();
 		expect(x.data.openStorm).not.toHaveBeenCalled();
+	});
+});
+
+describe('links to a past moment', () => {
+	const PAST = '?time=2026-12-29T01:05:00Z&view=-2.196,-79.886,400,0';
+
+	it('plays from the moment of the link, over its view', async () => {
+		const x = setup(`${PAST}&quality=low`);
+		try {
+			await x.navigation.restore();
+			expect(x.clock).toMatchObject({ mode: 'replay', speed: 60, playing: true });
+			expect(x.clock.time()).toBe(Date.UTC(2026, 11, 29, 1, 5));
+			expect(x.controls.view()).toMatchObject({ lat: -2.196, lon: -79.886, altitude: 400, duration: 0 });
+			expect(x.data.openStorm).not.toHaveBeenCalled();
+			x.clock.setSpeed(600);
+			x.clock.seek(Date.UTC(2026, 11, 29, 4));
+			expect(x.writes).toHaveLength(0);
+		} finally { x.dispose(); }
+	});
+
+	it('takes the speed and the pause of the link', async () => {
+		const x = setup(`${PAST}&speed=600&paused=1`);
+		try {
+			await x.navigation.restore();
+			expect(x.clock).toMatchObject({ mode: 'replay', speed: 600, playing: false });
+		} finally { x.dispose(); }
+	});
+
+	it.each(['2026-12-01T00:00:00Z', '2027-01-02T00:00:00Z', 'yesterday'])('stays live over the view when the archive has no %s', async (time) => {
+		const x = setup(`?time=${time}&view=-2.196,-79.886,400,0`);
+		try {
+			await x.navigation.restore();
+			expect(x.clock.mode).toBe('live');
+			expect(x.controls.view()).toMatchObject({ lat: -2.196, lon: -79.886 });
+			expect(x.url().search).toBe('');
+		} finally { x.dispose(); }
+	});
+
+	it('plays from the moment without a view', async () => {
+		const x = setup('?time=2026-12-29T01:05:00Z');
+		try {
+			await x.navigation.restore();
+			expect(x.clock.mode).toBe('replay');
+			expect(x.controls.flyTo).not.toHaveBeenCalled();
+		} finally { x.dispose(); }
+	});
+
+	it('leaves the address when the visitor returns to live or opens a storm, and comes back with the browser', async () => {
+		const x = setup(PAST);
+		try {
+			await x.navigation.restore();
+			x.clock.live();
+			expect(x.url().search).toBe('');
+			expect(x.writes.at(-1)?.push).toBe(false);
+			x.setUrl(PAST);
+			await x.navigation.restore();
+			await x.replay.open(fixture.storm.slug);
+			expect(x.url().searchParams.get('storm')).toBe(fixture.storm.slug);
+			expect(x.url().searchParams.get('time')).not.toBe('2026-12-29T01:05:00Z');
+			expect(x.writes.at(-1)?.push).toBe(true);
+			x.setUrl(PAST);
+			await x.navigation.restore();
+			expect(x.replay.state.selected).toBeNull();
+			expect(x.clock.time()).toBe(Date.UTC(2026, 11, 29, 1, 5));
+			expect(x.url().search).toBe(PAST);
+		} finally { x.dispose(); }
 	});
 });

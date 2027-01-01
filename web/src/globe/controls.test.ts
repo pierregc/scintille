@@ -14,12 +14,16 @@ const R = 1;
 
 function fakeElement() {
 	const listeners = new Map<string, ((event: unknown) => void)[]>();
-	const doc = { addEventListener() {}, removeEventListener() {} };
+	const addEventListener = (type: string, listener: (event: unknown) => void) =>
+		listeners.set(type, [...new Set([...(listeners.get(type) ?? []), listener])]);
+	// Orbit controls follow a gesture on the document, where the events of the element bubble.
+	const doc = { addEventListener, removeEventListener() {} };
 	const element = {
-		addEventListener: (type: string, listener: (event: unknown) => void) =>
-			listeners.set(type, [...(listeners.get(type) ?? []), listener]),
+		addEventListener,
 		removeEventListener() {},
+		clientWidth: 800,
 		clientHeight: 800,
+		getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }),
 		setPointerCapture() {},
 		releasePointerCapture() {},
 		style: {},
@@ -28,7 +32,7 @@ function fakeElement() {
 	};
 	const fire = (type: string, event: Record<string, unknown>) => {
 		for (const listener of listeners.get(type) ?? []) {
-			listener({ pointerId: 1, pointerType: 'mouse', button: 0, clientX: 0, clientY: 0, preventDefault() {}, stopImmediatePropagation() {}, ...event });
+			listener({ pointerId: 1, pointerType: 'mouse', button: 0, clientX: 0, clientY: 0, preventDefault() {}, stopImmediatePropagation() {}, pageX: event.clientX ?? 0, pageY: event.clientY ?? 0, ...event });
 		}
 	};
 	const pointerDown = () => fire('pointerdown', {});
@@ -298,6 +302,35 @@ describe('createGlobeControls flight handoff', () => {
 			expect(fromOrbit).toBeLessThanOrEqual(12);
 			for (let i = 0; i < 20; i++) fire('wheel', { deltaY: 100, deltaMode: 0 });
 			for (let i = 0; i < 80; i++) step(16);
+			expect(controls.onSurface()).toBe(false);
+			expect(controls.view().altitude).toBeGreaterThan(5000);
+		} finally {
+			FLIGHT.floorKm = floorKm;
+		}
+	});
+
+	it('pinches from the globe view down to the floor', async () => {
+		const floorKm = FLIGHT.floorKm;
+		FLIGHT.floorKm = 40;
+		const touch = (type: string, pointerId: number, x: number) => fire(type, { pointerType: 'touch', pointerId, clientX: x, clientY: 400 });
+		const pinch = (from: number, to: number) => {
+			touch('pointerdown', 1, 200 - from);
+			touch('pointerdown', 2, 200 + from);
+			for (let i = 1; i <= 10; i++) {
+				const reach = from + ((to - from) * i) / 10;
+				touch('pointermove', 1, 200 - reach);
+				touch('pointermove', 2, 200 + reach);
+			}
+			touch('pointerup', 1, 200 - to);
+			touch('pointerup', 2, 200 + to);
+			for (let i = 0; i < 60; i++) step(16);
+		};
+		try {
+			controls.resize();
+			for (let i = 0; i < 12; i++) pinch(20, 180);
+			expect(controls.onSurface()).toBe(true);
+			expect(controls.view().altitude).toBeCloseTo(40, 0);
+			for (let i = 0; i < 12; i++) pinch(180, 20);
 			expect(controls.onSurface()).toBe(false);
 			expect(controls.view().altitude).toBeGreaterThan(5000);
 		} finally {

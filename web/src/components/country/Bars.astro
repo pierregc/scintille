@@ -1,0 +1,102 @@
+---
+interface Props {
+	/** One per day or hour, from the left; the text shows while it is pointed at. */
+	bars: { value: number; text: string; pale?: boolean; color?: string }[];
+	/** Room for this many, when some are still to come. */
+	slots?: number;
+	caption: string;
+	most?: string;
+	/** What the chart covers, for those who do not see it. */
+	label: string;
+	/** Evenly spread under the bars. */
+	axis: string[];
+	note?: string;
+	height?: number;
+}
+const { bars, slots = bars.length, caption, most, label, axis, note, height = 84 } = Astro.props;
+
+const WIDTH = 600;
+/** The bars fill the width, so the ends of the axis are those of the chart. */
+const STEP = WIDTH / slots;
+const RADIUS = 3;
+/** Room above the bars for the figure of the one pointed at. */
+const TOP = 22;
+const peak = Math.max(...bars.map(({ value }) => value));
+const drawn = bars.map(({ value, ...bar }, i) => {
+	const size = peak ? Math.round((value / peak) * height * 10) / 10 : 0;
+	return {
+		...bar,
+		x: i * STEP,
+		y: height - (value ? Math.max(size, 1.5) : 0),
+		at: i < slots / 2 ? { x: i * STEP, 'text-anchor': 'start' as const } : { x: (i + 1) * STEP, 'text-anchor': 'end' as const },
+	};
+});
+---
+
+<figure>
+	<figcaption class="cap">{caption}{most && <span>{most}</span>}</figcaption>
+	<svg viewBox={`0 ${-TOP} ${WIDTH} ${TOP + height + 1}`} role="img" aria-label={[caption, label, most].filter(Boolean).join(' · ')}>
+		{drawn.map(({ x, y, pale, color, text, at }) => (
+			<g class:list={{ pale }}>
+				<rect class="slot" x={x} width={STEP} {height} />
+				<text {...at} y={-8}>{text}</text>
+				{y < height && <rect fill={color} x={x + 3} y={y} width={STEP - 6} height={height - y + RADIUS * 2} rx={RADIUS} />}
+			</g>
+		))}
+		<rect class="base" y={height} width={WIDTH} height="2" />
+	</svg>
+	<p class="axis">{axis.map((text) => <span>{text}</span>)}</p>
+	{note && <p class="axis">{note}</p>}
+</figure>
+
+<style>
+	figure {
+		margin: 0;
+		container-type: inline-size;
+	}
+	figcaption,
+	.axis {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 24px;
+		justify-content: space-between;
+	}
+	figcaption span {
+		letter-spacing: 0.08em;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		fill: var(--ink);
+	}
+	.slot {
+		fill: transparent;
+	}
+	g:hover .slot {
+		fill: var(--hair);
+	}
+	text {
+		visibility: hidden;
+		fill: var(--ink);
+		font: 300 13px/1 var(--sans);
+	}
+	g:hover text {
+		visibility: visible;
+	}
+	.pale {
+		fill: rgb(238 242 247 / 0.4);
+	}
+	.base {
+		fill: #2b2d31;
+	}
+	.axis {
+		margin-top: 8px;
+		color: var(--dim);
+		font-size: 13px;
+	}
+	@container (max-width: 480px) {
+		text {
+			font-size: 20px;
+		}
+	}
+</style>

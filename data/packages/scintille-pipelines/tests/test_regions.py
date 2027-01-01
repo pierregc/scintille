@@ -1,7 +1,9 @@
 """Lightning figures per country: `gold/region_hourly` and the `regions/` feed."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,42 +13,74 @@ import pyarrow as pa
 import pytest
 from dagster import AssetsDefinition, ExecuteInProcessResult, RunConfig, materialize
 from obstore.store import MemoryStore, ObjectStore
+from PIL import Image
 from pyiceberg.catalog import Catalog
 from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.io import FileIO
 from pyiceberg.manifest import ManifestEntry, ManifestFile
 from pyiceberg.table import snapshots
+from scintille_contract.cities import CITY_DETAIL_MAX_BYTES, city_list
 from scintille_contract.countries import (
     REGION_DETAIL_MAX_BYTES,
     REGION_INDEX_MAX_BYTES,
+    REGION_NIGHTS_MAX_BYTES,
     country_list,
 )
 from scintille_contract.models import (
     SCHEMA_VERSION,
+    CityDay,
+    CityDetail,
+    CityList,
+    CityPeak,
+    CityPeriod,
+    CityPicture,
+    CityStorm,
+    NightCity,
     RegionDetail,
     RegionIndex,
+    RegionNight,
+    RegionNights,
     RegionStorm,
     StormSummary,
 )
 from scintille_ingest.ownership import flag_outside_owner
 from scintille_lake.migrate import migrate, sync_table
 from scintille_lake.tables import FLASHES
-from scintille_pipelines import region_feed, region_hourly
+from scintille_pipelines import (
+    city_feed,
+    city_flashes,
+    city_hourly,
+    region_feed,
+    region_hourly,
+    source_hourly,
+    storm_passages,
+)
+from scintille_pipelines.city_feed import cities_feed
+from scintille_pipelines.clustering import KM_PER_DEGREE
 from scintille_pipelines.geocoding import Borders
 from scintille_pipelines.geodata.country_list import listed
 from scintille_pipelines.gold.models import SOURCE_SLA_DAILY
 from scintille_pipelines.region_feed import (
     INDEX_PATH,
+    NIGHTS_PATH,
     STATE_PATH,
     RegionsConfig,
     needed,
     region_index_feed,
+    region_nights_feed,
     regions_feed,
 )
 from scintille_pipelines.region_hourly import REGION_HOURLY, RegionHourlyConfig, read_progress
 from scintille_pipelines.resources import FeedResource, LakeResource
-from scintille_pipelines.storm_catalog import LATEST_INDEX_PATH, ObjectCatalogStore, index_pages
-from scintille_pipelines.storms import STORMS, _between
+from scintille_pipelines.storm_catalog import (
+    LATEST_INDEX_PATH,
+    PUBLISHED_PATH,
+    ObjectCatalogStore,
+    index_pages,
+)
+from scintille_pipelines.storm_levels import STORM_LEVELS
+from scintille_pipelines.storm_names import STORM_NAMES
+from scintille_pipelines.storms import STORM_TRACKS, STORMS, _between
 
 HOUR = timedelta(hours=1)
 MINUTE = timedelta(minutes=1)
@@ -91,7 +125,8 @@ class Pipeline:
         self.ids = 0
         migrate(self.lake.catalog())
         BUCKET[:] = [MemoryStore()]
-        monkeypatch.setattr(region_feed, "ObjectCatalogStore", CountedStore)
+        for module in (region_feed, city_feed):
+            monkeypatch.setattr(module, "ObjectCatalogStore", CountedStore)
 
     def add(self, *flashes: Flash) -> None:
         rows = [
@@ -125,8 +160,9 @@ class Pipeline:
     def run(
         self, now: datetime, *assets: AssetsDefinition, **config: object
     ) -> ExecuteInProcessResult:
-        self.monkeypatch.setattr(region_hourly, "utc_now", lambda: now)
-        self.monkeypatch.setattr(region_feed, "utc_now", lambda: now)
+        modules = (region_hourly, city_hourly, source_hourly, region_feed, city_flashes, city_feed)
+        for module in modules:
+            self.monkeypatch.setattr(module, "utc_now", lambda: now)
         WRITES.clear()
         result = materialize(
             list(assets),
@@ -141,6 +177,30 @@ class Pipeline:
         result = self.run(now, region_hourly.region_hourly, region_index_feed, **config)
         event = result.asset_materializations_for_node("gold__region_hourly")[0]
         return {key: value.value for key, value in event.metadata.items()}
+
+    def nights(self, now: datetime) -> dict[str, RegionNight]:
+        self.run(
+            now,
+            region_hourly.region_hourly,
+            city_hourly.city_hourly,
+            source_hourly.source_hourly,
+            region_nights_feed,
+        )
+        nights = RegionNights.model_validate_json(self.read(NIGHTS_PATH))
+        assert nights.published_at == now
+        return {n.code: n for n in nights.nights}
+
+    def cities(self) -> pl.DataFrame:
+        table = self.lake.catalog().load_table(city_hourly.CITY_HOURLY.table.identifier)
+        rows = pl.from_arrow(table.scan().to_arrow())
+        assert isinstance(rows, pl.DataFrame)
+        return rows.sort("hour", "city_id")
+
+    def passages(self) -> pl.DataFrame:
+        table = self.lake.catalog().load_table(storm_passages.STORM_PASSAGES.identifier)
+        rows = pl.from_arrow(table.scan().to_arrow())
+        assert isinstance(rows, pl.DataFrame)
+        return rows
 
     def files(self, now: datetime, rebuild: bool = False) -> None:
         self.run(now, regions_feed, **{"feeds__regions": RegionsConfig(rebuild=rebuild)})
@@ -356,50 +416,70 @@ def sla(pipeline: Pipeline, day: date, **values: float) -> None:
     table.append(pa.Table.from_pylist(rows, schema=table.schema().as_arrow()))
 
 
-def test_files_have_closed_days_and_their_completeness(pipeline: Pipeline) -> None:
+def test_days_close_at_local_midnight(pipeline: Pipeline) -> None:
     pipeline.add(
-        ("mtg-li", D0 - 2 * DAY, LAGOS),
-        ("mtg-li", D0 - 2 * DAY, OCEAN),
-        ("mtg-li", D0 - MINUTE, LAGOS),
-        ("mtg-li", D0 + MINUTE, LAGOS),
+        ("mtg-li", D0 - 3 * DAY, OCEAN),
+        # Nigeria is one hour ahead of UTC, French Guiana three hours behind.
+        *(("mtg-li", D0 - DAY + h * HOUR, LAGOS) for h in (-2, -1, 0, 22, 23)),
+        *(("glm-east", D0 - DAY + h * HOUR, CAYENNE) for h in (2, 3, 26, 27)),
     )
+    pipeline.hourly(D0 + 2 * HOUR + 30 * MINUTE)
+    pipeline.files(D0 + 2 * HOUR + 30 * MINUTE)
+    nigeria, guiana = pipeline.detail("NG"), pipeline.detail("GF")
+    assert nigeria.utc_offset == 1 and guiana.utc_offset == -3
+    assert [(d.day, d.flashes) for d in nigeria.days] == [("2026-07-13", 1), ("2026-07-14", 3)]
+    assert [(d.day, d.flashes) for d in guiana.days] == [("2026-07-12", 0), ("2026-07-13", 1)]
+    assert nigeria.first_day == "2026-07-13" and guiana.first_day == "2026-07-12"
+    pipeline.hourly(D0 + 3 * HOUR + 30 * MINUTE)
+    pipeline.files(D0 + 3 * HOUR + 30 * MINUTE)
+    assert pipeline.detail("NG") == nigeria
+    assert pipeline.detail("GF").days[-1].flashes == 2
+
+
+def test_a_local_day_takes_the_completeness_of_its_utc_days(pipeline: Pipeline) -> None:
+    pipeline.add(("mtg-li", D0 - 4 * DAY, LAGOS), ("mtg-li", D0 - MINUTE, LAGOS))
+    sla(pipeline, (D0 - 3 * DAY).date(), glm_east=1.0, glm_west=1.0, mtg_li=1.0)
     sla(pipeline, (D0 - 2 * DAY).date(), glm_east=1.0, glm_west=0.5, mtg_li=0.25)
     pipeline.hourly(NOW)
     pipeline.files(NOW)
-    nigeria = pipeline.detail("NG")
-    assert nigeria.first_day == "2026-07-13"
-    assert [(d.day, d.flashes, d.completeness) for d in nigeria.days] == [
-        ("2026-07-13", 1, 0.25),
-        ("2026-07-14", 1, None),
+    assert [(d.day, d.completeness) for d in pipeline.detail("NG").days] == [
+        ("2026-07-12", 1.0),
+        ("2026-07-13", 0.281),
+        ("2026-07-14", None),
     ]
-    france = pipeline.detail("FR")
-    assert [d.flashes for d in france.days] == [0, 0] and france.published_at == NOW
-    # Two satellites share Mexico: GLM East counts 72 % of it.
-    mexico = pipeline.detail("MX").days[0].completeness
+    # Two satellites share Mexico: GLM East counts 72 % of it. Its day starts at 06:00 UTC.
+    assert [d.day for d in pipeline.detail("MX").days] == [
+        "2026-07-11",
+        "2026-07-12",
+        "2026-07-13",
+        "2026-07-14",
+    ]
+    mexico = pipeline.detail("MX").days[2].completeness
     assert mexico is not None and 0.85 < mexico < 0.87
     sla(pipeline, (D0 - DAY).date(), glm_east=1.0, glm_west=1.0, mtg_li=1.0)
     pipeline.files(NOW + 3 * HOUR)
-    assert pipeline.detail("NG").days[1].completeness == 1.0
+    assert pipeline.detail("NG").days[2].completeness == 0.969
 
 
 def test_older_completeness_comes_from_the_state(pipeline: Pipeline) -> None:
+    # Ghana lives on UTC.
     pipeline.add(("mtg-li", D0 - 5 * DAY, LAGOS))
     for i in range(1, 6):
         sla(pipeline, (D0 - i * DAY).date(), glm_east=1.0, glm_west=1.0, mtg_li=i / 10)
     pipeline.hourly(NOW)
     pipeline.files(NOW)
     expected: list[float | None] = [0.5, 0.4, 0.3, 0.2, 0.1]
-    assert [d.completeness for d in pipeline.detail("NG").days] == expected
+    assert [d.completeness for d in pipeline.detail("GH").days] == expected
     table = pipeline.lake.catalog().load_table(SOURCE_SLA_DAILY.table.identifier)
     table.delete()
     for i in (1, 4):
         sla(pipeline, (D0 - i * DAY).date(), glm_east=1.0, glm_west=1.0, mtg_li=0.9)
     pipeline.files(NOW + HOUR)
     expected = [0.5, 0.4, 0.3, None, 0.9]
-    assert [d.completeness for d in pipeline.detail("NG").days] == expected
+    assert [d.completeness for d in pipeline.detail("GH").days] == expected
     pipeline.files(NOW + HOUR, rebuild=True)
     expected = [None, 0.9, None, None, 0.9]
-    assert [d.completeness for d in pipeline.detail("NG").days] == expected
+    assert [d.completeness for d in pipeline.detail("GH").days] == expected
 
 
 def test_history_stops_at_thirty_days(pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -410,6 +490,446 @@ def test_history_stops_at_thirty_days(pipeline: Pipeline, monkeypatch: pytest.Mo
     nigeria = pipeline.detail("NG")
     assert len(nigeria.days) == 30 and nigeria.days[0].flashes == 1
     assert nigeria.first_day == nigeria.days[0].day == "2026-06-15"
+
+
+GUAYAQUIL, JOHANNESBURG, KERALA = (-2.2, -79.9), (-26.2, 28.05), (10.0, 76.6)
+AUCKLAND = (-36.85, 174.76)
+
+
+def signs_of_life(start: datetime, hours: int, *down: tuple[str, int]) -> list[Flash]:
+    """A flash at sea every ten minutes for each satellite, except in the (source, hour) down."""
+    seas = {"glm-east": (30.0, -60.0), "glm-west": (20.0, -140.0), "mtg-li": (0.0, 0.0)}
+    return [
+        (source, start + h * HOUR + m * MINUTE, sea)
+        for source, sea in seas.items()
+        for h in range(hours)
+        for m in range(0, 60, 10)
+        if (source, h) not in down
+    ]
+
+
+def test_the_last_night_follows_each_clock(pipeline: Pipeline) -> None:
+    pipeline.add(
+        *signs_of_life(D0 - DAY, 40),
+        *(("glm-east", D0 + h * HOUR, GUAYAQUIL) for h in (-2, -1, 0, 10, 11)),
+        *(("mtg-li", D0 + h * HOUR, JOHANNESBURG) for h in (-9, -8, 3, 4)),
+        ("mtg-li", D0 - 11 * HOUR - MINUTE, KERALA),
+        ("mtg-li", D0 - 11 * HOUR, KERALA),
+        ("glm-west", D0 - 13 * HOUR, AUCKLAND),
+    )
+    nights = pipeline.nights(NOW)
+    ecuador, africa, india = nights["EC"], nights["ZA"], nights["IN"]
+    # From 18:00 to 06:00 at UTC-5, UTC+2 and UTC+5:30, where an hour starts at the next one.
+    assert (ecuador.start, ecuador.end) == (D0 - HOUR, D0 + 11 * HOUR)
+    assert (africa.start, africa.end) == (D0 - 8 * HOUR, D0 + 4 * HOUR)
+    assert (india.start, india.end) == (D0 - 11 * HOUR, D0 + HOUR)
+    assert [n.utc_offset for n in (ecuador, africa, india)] == [-5, 2, 5]
+    assert [n.flashes for n in (ecuador, africa, india)] == [3, 2, 1]
+    assert ecuador.cities == [NightCity(id=3657509, name="Guayaquil", flashes=3)]
+    assert africa.cities[0].name == "Johannesburg" and len(africa.cities) == 1
+    assert {n.completeness for n in nights.values()} == {1.0}
+    assert "NZ" not in nights and len(nights) == len(country_list().countries) - 1
+
+
+def test_a_night_is_under_way_from_midnight_on(pipeline: Pipeline) -> None:
+    pipeline.add(
+        *signs_of_life(D0 - DAY, 40),
+        ("glm-east", D0 - 14 * HOUR, GUAYAQUIL),
+        ("glm-east", D0 + 2 * HOUR, GUAYAQUIL),
+    )
+    before = pipeline.nights(D0 + 4 * HOUR + 30 * MINUTE)["EC"]
+    assert (before.end, before.flashes) == (D0 - 13 * HOUR, 1)
+    after = pipeline.nights(D0 + 5 * HOUR + 30 * MINUTE)["EC"]
+    assert (after.start, after.end, after.flashes) == (D0 - HOUR, D0 + 11 * HOUR, 1)
+    assert after.completeness == 1.0
+
+
+def test_a_silent_satellite_shows_in_the_night(pipeline: Pipeline) -> None:
+    down = [("glm-east", h) for h in range(24, 30)]
+    pipeline.add(*signs_of_life(D0 - DAY, 40, *down))
+    nights = pipeline.nights(NOW)
+    assert nights["EC"].completeness == 0.5 and nights["ZA"].completeness == 1.0
+
+
+def test_cities_count_what_falls_around_them(pipeline: Pipeline) -> None:
+    lat, lon = GUAYAQUIL
+    north = [(lat + km / 111.19, lon) for km in (0, 24, 26, 49, 51)]
+    pipeline.add(
+        *(("glm-east", D0 + HOUR + i * 14 * MINUTE, at) for i, at in enumerate(north)),
+        ("mtg-li", D0 + HOUR, GUAYAQUIL),
+    )
+    pipeline.nights(D0 + 3 * HOUR)
+    row = pipeline.cities().filter(pl.col("city_id") == 3657509).to_dicts()
+    assert [(r["near"], r["wide"], r["q1"], r["q2"], r["q3"], r["q4"]) for r in row] == [
+        (2, 4, 2, 0, 0, 0)
+    ]
+    assert row[0]["first_near"] == D0 + HOUR and row[0]["last_near"] == D0 + HOUR + 14 * MINUTE
+    before = pipeline.cities()
+    pipeline.add(("glm-east", D0 + HOUR + 50 * MINUTE, GUAYAQUIL), ("mtg-li", D0 - DAY, LAGOS))
+    pipeline.nights(D0 + 4 * HOUR)
+    row = pipeline.cities().filter(pl.col("city_id") == 3657509).to_dicts()
+    assert [(r["near"], r["wide"], r["q4"]) for r in row] == [(3, 5, 1)]
+    table = pipeline.lake.catalog().load_table(city_hourly.CITY_HOURLY.table.identifier)
+    assert len(list(table.scan().plan_files())) == 2
+    assert pipeline.cities().height > before.height
+
+
+def city_details(pipeline: Pipeline, now: datetime) -> dict[str, CityDetail]:
+    pipeline.run(
+        now,
+        city_hourly.city_hourly,
+        source_hourly.source_hourly,
+        city_flashes.city_flashes,
+        storm_passages.storm_passages,
+        cities_feed,
+    )
+    return {
+        c.slug: CityDetail.model_validate_json(pipeline.read(f"cities/{c.slug}.json"))
+        for c in city_list().cities
+    }
+
+
+def test_a_city_file_tells_its_night_and_its_days(pipeline: Pipeline) -> None:
+    lat, lon = GUAYAQUIL
+    evening = D0 + 65 * MINUTE  # 20:05 at UTC-5
+    pipeline.add(
+        *signs_of_life(D0 - 3 * DAY, 86),
+        ("glm-east", evening, GUAYAQUIL),
+        *(("glm-east", evening + m * MINUTE, GUAYAQUIL) for m in (11, 14, 20, 38, 39)),
+        ("glm-east", D0 + 8 * HOUR + 30 * MINUTE, (lat + 0.2, lon)),
+        ("glm-east", D0 + 3 * HOUR, (lat + 0.4, lon)),
+        ("glm-east", D0 + 3 * HOUR, (lat, lon + 0.5)),
+        ("glm-east", D0 + 12 * HOUR, GUAYAQUIL),
+        ("glm-east", D0 - 20 * HOUR, GUAYAQUIL),
+    )
+    detail = city_details(pipeline, NOW)["guayaquil"]
+    night = detail.night
+    assert (night.start, night.end) == (D0 - HOUR, D0 + 11 * HOUR)
+    assert (night.flashes, night.within_50_km, night.completeness) == (7, 8, 1.0)
+    assert (night.first, night.last) == (evening, D0 + 8 * HOUR + 30 * MINUTE)
+    # 20:15 to 20:45 holds five of them, more than any half hour of the clock.
+    assert night.peak == CityPeak(start=D0 + 75 * MINUTE, flashes=5)
+    assert night.hours == [0, 0, 6, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+    assert detail.night_before.flashes == 1 and detail.night_before.end == D0 - 13 * HOUR
+    assert (detail.today.start, detail.today.end) == (D0 + 5 * HOUR, D0 + 29 * HOUR)
+    assert (detail.today.flashes, len(detail.today.hours)) == (2, 9)
+    assert detail.last_lightning == detail.today
+    assert [(d.day, d.flashes) for d in detail.days] == [
+        ("2026-07-12", 0),
+        ("2026-07-13", 1),
+        ("2026-07-14", 6),
+    ]
+    drawn = detail.map
+    assert drawn is not None and (drawn.start, drawn.flashes, drawn.one_in) == (night.start, 9, 1)
+    assert drawn.minute == [125, 136, 139, 145, 163, 164, 240, 240, 570]
+    here = (drawn.east[0], drawn.north[0])
+    away = {(e - here[0], n - here[1]) for e, n in zip(drawn.east, drawn.north, strict=True)}
+    assert max(map(abs, here)) < 20 and away == {(0, 0), (0, 222), (0, 444), (556, 0)}
+
+
+def test_a_city_and_its_country_count_the_same_night(pipeline: Pipeline) -> None:
+    pipeline.add(
+        *signs_of_life(D0 - DAY, 40),
+        *(("mtg-li", D0 + h * HOUR + h * MINUTE, JOHANNESBURG) for h in range(-10, 6)),
+    )
+    country = pipeline.nights(NOW)["ZA"]
+    city = city_details(pipeline, NOW)["johannesburg"]
+    assert (city.night.start, city.night.end) == (country.start, country.end)
+    assert city.night.flashes == country.cities[0].flashes == country.flashes == 11
+
+
+def test_a_calm_night_draws_the_last_lightning(pipeline: Pipeline) -> None:
+    pipeline.add(
+        *signs_of_life(D0 - 5 * DAY, 134),
+        *(("glm-east", D0 - 3 * DAY + h * HOUR, GUAYAQUIL) for h in (6, 7)),
+    )
+    details = city_details(pipeline, NOW)
+    calm = details["guayaquil"]
+    assert calm.night.flashes == 0 and calm.night.peak is None and calm.night.first is None
+    assert calm.last_lightning is not None and calm.last_lightning.start == D0 - 67 * HOUR
+    assert calm.map is not None and calm.map.start == calm.last_lightning.start
+    assert calm.map.minute == [60, 120]
+    assert details["rosario"].last_lightning is None and details["rosario"].map is None
+
+
+def test_a_silent_satellite_makes_a_city_count_a_minimum(pipeline: Pipeline) -> None:
+    down = [("glm-east", h) for h in range(24, 30)]
+    pipeline.add(*signs_of_life(D0 - DAY, 40, *down))
+    details = city_details(pipeline, NOW)
+    assert details["guayaquil"].night.completeness == 0.5
+    assert details["durban"].night.completeness == 1.0
+
+
+def test_a_night_with_lightning_gets_one_picture(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pipeline.add(
+        *signs_of_life(D0 - DAY, 48),
+        *(("glm-east", D0 + 2 * HOUR + m * MINUTE, GUAYAQUIL) for m in range(4)),
+    )
+    # 05:00 in Guayaquil: the night is not over.
+    assert city_details(pipeline, D0 + 10 * HOUR + 31 * MINUTE)["guayaquil"].picture is None
+    drawn = city_details(pipeline, NOW)
+    assert drawn["guayaquil"].picture == CityPicture(
+        path="cities/guayaquil.png", start=D0 - HOUR, flashes=4
+    )
+    assert [path for path in WRITES if path.endswith(".png")] == ["cities/guayaquil.png"]
+    with Image.open(BytesIO(pipeline.read("cities/guayaquil.png"))) as image:
+        assert (image.format, image.size) == ("PNG", (1200, 630))
+    assert [slug for slug, detail in drawn.items() if detail.picture] == ["guayaquil"]
+
+    def broken(*_: object) -> bytes:
+        raise OSError("no font")
+
+    # An hour later the same night is not drawn again.
+    monkeypatch.setattr(city_feed, "night_picture", broken)
+    assert city_details(pipeline, NOW + HOUR)["guayaquil"].picture == drawn["guayaquil"].picture
+    # Another count is, and the file goes out without its picture when it cannot be drawn.
+    pipeline.add(("glm-east", D0 + 9 * HOUR, GUAYAQUIL))
+    monkeypatch.setattr(city_feed, "published_picture", lambda *_: None)
+    assert city_details(pipeline, NOW + 2 * HOUR)["guayaquil"].picture is None
+
+
+def test_a_night_with_missing_data_has_no_picture(pipeline: Pipeline) -> None:
+    down = [("glm-east", h) for h in range(24, 30)]
+    pipeline.add(*signs_of_life(D0 - DAY, 40, *down), ("glm-east", D0 + 7 * HOUR, GUAYAQUIL))
+    detail = city_details(pipeline, NOW)["guayaquil"]
+    assert (detail.night.flashes, detail.picture) == (1, None)
+
+
+def test_a_new_city_gets_the_days_silver_still_has(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pipeline.add(*signs_of_life(D0 - DAY, 40), ("glm-east", D0, GUAYAQUIL))
+    table = city_flashes.CITY_FLASHES
+    fewer = CityList(cities=[c for c in city_list().cities if c.slug != "guayaquil"])
+    monkeypatch.setattr(city_flashes, "city_list", lambda: fewer)
+    older = replace(table, version="older")
+    older.update(pipeline.lake.catalog(), NOW)
+    rows = pipeline.lake.catalog().load_table(table.table.identifier)
+    assert rows.scan().to_arrow().num_rows == 0
+    monkeypatch.undo()
+    table.update(pipeline.lake.catalog(), NOW + HOUR)
+    assert rows.refresh().scan().to_arrow().num_rows == 1
+
+
+def test_flashes_to_draw_leave_after_a_month(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pipeline.add(("glm-east", D0, GUAYAQUIL))
+    table = city_flashes.CITY_FLASHES
+    table.update(pipeline.lake.catalog(), NOW)
+    pipeline.add(("glm-east", D0 + 33 * DAY, GUAYAQUIL))
+    table.update(pipeline.lake.catalog(), NOW + 33 * DAY)
+    rows = pipeline.lake.catalog().load_table(table.table.identifier).scan().to_arrow()
+    assert rows["event_time"].to_pylist() == [D0 + 33 * DAY]
+
+
+def cell(
+    storm: str, hour: datetime, at: tuple[float, float], half_km: float = 10, flashes: int = 100
+) -> dict[str, object]:
+    """One tracked hour of a square storm."""
+    lat, lon = at
+    dy = half_km / KM_PER_DEGREE
+    dx = dy / np.cos(np.radians(lat))
+    ring = [(lon + x * dx, lat + y * dy) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]
+    return {
+        "storm_id": storm,
+        "storm_start": D0 - 2 * DAY,
+        "window_start": hour,
+        "window_end": hour + HOUR,
+        "cell_id": f"{storm}-{hour:%d%H}",
+        "previous_cell_id": None,
+        "split_from": None,
+        "merged": [],
+        "t_start": hour + 5 * MINUTE,
+        "t_end": hour + 55 * MINUTE,
+        "flash_count": flashes,
+        "hour_flash_count": flashes,
+        "lat": lat,
+        "lon": lon,
+        "west": (lon - dx + 180) % 360 - 180,
+        "south": lat - dy,
+        "east": (lon + dx + 180) % 360 - 180,
+        "north": lat + dy,
+        "area_km2": 4 * half_km**2,
+        "hull": "POLYGON ((" + ", ".join(f"{x} {y}" for x, y in ring) + "))",
+        "sources": ["glm-east"],
+        "params": "test",
+    }
+
+
+def track(pipeline: Pipeline, *cells: dict[str, object]) -> None:
+    """Writes whole hours, as the storm catalog does."""
+    catalog = pipeline.lake.catalog()
+    sync_table(catalog, STORM_TRACKS)
+    table = catalog.load_table(STORM_TRACKS.identifier)
+    hours = {c["window_start"] for c in cells}
+    for hour in hours:
+        assert isinstance(hour, datetime)
+        rows = [c for c in cells if c["window_start"] == hour]
+        table.overwrite(
+            pa.Table.from_pylist(rows, schema=table.schema().as_arrow()),
+            overwrite_filter=_between("window_start", hour, hour + HOUR),
+        )
+
+
+def name_storms(pipeline: Pipeline, published: list[str], **closed: bool) -> None:
+    catalog = pipeline.lake.catalog()
+    for definition in (STORM_NAMES, STORM_LEVELS):
+        sync_table(catalog, definition)
+        table = catalog.load_table(definition.identifier)
+        rows = [
+            {field.name: None for field in table.schema().fields}
+            | {
+                "storm_id": storm,
+                "storm_start": D0 - 2 * DAY,
+                "day": (D0 - 2 * DAY).date(),
+                "slug": f"slug-{storm}",
+                "name": storm.title(),
+                "label": storm.title(),
+                "offshore": False,
+                "lat": 0.0,
+                "lon": 0.0,
+                "geodata": "test",
+                "closed": over,
+                "level_source": "glm-east",
+                "flashes": 1234,
+                "peak_rate": 9,
+                "score": 1.0,
+                "level": 4,
+                "level_name": "Intense",
+                "level_rule": "test",
+            }
+            for storm, over in closed.items()
+        ]
+        columns = table.schema().as_arrow()
+        kept = [{name: row[name] for name in columns.names} for row in rows]
+        table.overwrite(pa.Table.from_pylist(kept, schema=columns))
+    body = json.dumps([f"slug-{storm}" for storm in published]).encode()
+    ObjectCatalogStore(BUCKET[0]).put(PUBLISHED_PATH, body, {})
+
+
+def test_storms_follow_the_cities_they_passed_over(pipeline: Pipeline) -> None:
+    lat, lon = next((c.lat, c.lon) for c in city_list().cities if c.slug == "guayaquil")
+    west = [(lat, lon - km / KM_PER_DEGREE / np.cos(np.radians(lat))) for km in (0, 18, 30, 60)]
+    evening = D0 - DAY
+    track(
+        pipeline,
+        cell("crossing", evening, west[3]),
+        cell("crossing", evening + HOUR, west[2]),
+        cell("crossing", evening + 2 * HOUR, west[0]),
+        cell("crossing", evening + 3 * HOUR, west[2]),
+        cell("quiet", evening + 6 * HOUR, west[0]),
+        cell("single", evening + 9 * HOUR, west[1]),
+        cell("active", evening + 9 * HOUR, west[0]),
+        cell("hidden", evening + 9 * HOUR, west[0]),
+    )
+    over = {"crossing": True, "quiet": True, "single": True, "active": False, "hidden": True}
+    name_storms(pipeline, ["crossing", "quiet", "single", "active"], **over)
+    # No flash near the city while "quiet" was over it.
+    pipeline.add(
+        *signs_of_life(D0 - DAY, 40),
+        *(("glm-east", evening + h * HOUR + MINUTE, GUAYAQUIL) for h in (2, 9)),
+        ("glm-east", evening + 6 * HOUR + MINUTE, west[3]),
+    )
+    storms = city_details(pipeline, NOW)["guayaquil"].storms
+    assert [(s.slug, s.name, s.distance_km) for s in storms] == [
+        ("slug-single", "Single", 8.0),
+        ("slug-crossing", "Crossing", 0.0),
+    ]
+    single, crossing = storms
+    assert (single.start, single.end) == (
+        evening + 9 * HOUR + 5 * MINUTE,
+        evening + 9 * HOUR + 55 * MINUTE,
+    )
+    assert (crossing.start, crossing.end) == (
+        evening + HOUR + 5 * MINUTE,
+        evening + 3 * HOUR + 55 * MINUTE,
+    )
+    assert crossing.closest == evening + 2 * HOUR + 30 * MINUTE
+    assert (crossing.flashes, crossing.level, crossing.level_name) == (1234, 4, "Intense")
+    rows = pipeline.passages()
+    assert set(rows["storm_id"]) == {"crossing", "quiet", "single", "active", "hidden"}
+
+    # The hour is tracked again: the storm was further.
+    track(pipeline, cell("single", evening + 9 * HOUR, west[2]))
+    again = storm_passages.update(pipeline.lake.catalog())
+    assert again.metadata is not None and again.metadata["hours"] == 1
+    storms = city_details(pipeline, NOW)["guayaquil"].storms
+    assert [(s.slug, s.distance_km) for s in storms] == [
+        ("slug-single", 20.0),
+        ("slug-crossing", 0.0),
+    ]
+    assert pipeline.passages().filter(pl.col("storm_id") == "active").is_empty()
+
+
+def test_an_outline_across_the_antimeridian_is_measured_from_both_sides() -> None:
+    city = city_list().cities[0]
+    for lon in (179.9, -179.9):
+        suva = city.model_copy(update={"lat": -18.0, "lon": lon})
+        cells = pl.DataFrame([cell("x", D0, (-18.0, 180.0), 5), cell("y", D0, (-18.0, 179.0), 5)])
+        close = cells.filter(storm_passages.near_box(cells, suva))
+        assert close["storm_id"].to_list() == ["x"]
+        distance = storm_passages.outline_km(cells["hull"].to_list(), suva)
+        assert distance[0] == pytest.approx(5.57, abs=0.05) and distance[1] > 80
+
+
+def test_the_busiest_night_fits_in_a_city_file() -> None:
+    city = next(c for c in city_list().cities if c.slug == "mar-del-plata")
+    n = 40_000
+    rng = np.random.default_rng(1)
+    start = D0 - HOUR
+    flashes = pl.DataFrame(
+        {
+            "event_time": [start + timedelta(seconds=float(s)) for s in rng.uniform(0, 43200, n)],
+            "lat": city.lat + rng.uniform(-0.5, 0.5, n),
+            "lon": city.lon + rng.uniform(-0.6, 0.6, n),
+        }
+    )
+    drawn = city_feed.city_map(city, start, start + 12 * HOUR, flashes)
+    assert drawn is not None and drawn.one_in == 27 and len(drawn.minute) <= 1500
+    assert drawn.minute == sorted(drawn.minute)
+    busy = CityPeriod(
+        start=start,
+        end=start + 25 * HOUR,
+        flashes=99_999,
+        within_50_km=99_999,
+        completeness=0.999,
+        first=NOW,
+        last=NOW,
+        peak=CityPeak(start=NOW, flashes=9_999),
+        hours=[9_999] * 25,
+    )
+    day = CityDay(day="2026-07-15", flashes=99_999, within_50_km=99_999, completeness=0.999)
+    detail = CityDetail(
+        schema_version=SCHEMA_VERSION,
+        published_at=NOW,
+        until=NOW,
+        id=city.id,
+        night=busy,
+        night_before=busy,
+        today=busy,
+        last_lightning=busy,
+        days=[day] * 30,
+        map=drawn,
+        storms=[
+            CityStorm(
+                slug="x" * 60,
+                name="x" * 60,
+                flashes=999_999,
+                level=5,
+                level_name="Exceptional",
+                start=NOW,
+                end=NOW,
+                closest=NOW,
+                distance_km=24.9,
+            )
+        ]
+        * 10,
+        picture=CityPicture(path=f"cities/{'x' * 60}.png", start=start, flashes=99_999),
+    )
+    assert len(detail.model_dump_json()) < CITY_DETAIL_MAX_BYTES
 
 
 def summary(i: int, start: datetime, flashes: int, closed: bool = True) -> StormSummary:
@@ -545,6 +1065,7 @@ def test_files_stay_under_their_limits_at_their_fullest() -> None:
         schema_version=SCHEMA_VERSION,
         published_at=NOW,
         code="FR",
+        utc_offset=-10,
         first_day="2026-07-15",
         days=[day] * 30,  # type: ignore[list-item]
         latest_storms=[storm] * 5,
@@ -552,6 +1073,23 @@ def test_files_stay_under_their_limits_at_their_fullest() -> None:
     )
     assert len(detail.model_dump_json().encode()) < REGION_DETAIL_MAX_BYTES
     assert len(country_list().countries) * 90 < REGION_INDEX_MAX_BYTES
+    city = NightCity(id=99_999_999, name="x" * 20, flashes=99_999)
+    night = RegionNight(
+        code="FR",
+        start=NOW,
+        end=NOW,
+        utc_offset=-10,
+        flashes=9_999_999,
+        completeness=0.123,
+        cities=[city] * 5,
+    )
+    # A fifth of the countries at most have five cities under lightning the same night.
+    calm = night.model_copy(update={"cities": []})
+    everyone = [night] * 50 + [calm] * 111
+    nights = RegionNights(
+        schema_version=SCHEMA_VERSION, published_at=NOW, until=NOW, nights=everyone
+    )
+    assert len(nights.model_dump_json().encode()) < REGION_NIGHTS_MAX_BYTES
 
 
 def test_nothing_is_published_without_flashes(pipeline: Pipeline) -> None:

@@ -1,8 +1,8 @@
-"""Rebuilds the embedded geocoding reference from Natural Earth and GeoNames, and the list of
-countries from Natural Earth.
+"""Rebuilds the embedded geocoding reference from Natural Earth and GeoNames, the list of countries
+and the still maps of the city pages from Natural Earth.
 
 Run from `data/`: `uv run python -m scintille_pipelines.geodata.build [download dir]`, with
-`--countries` for the list of countries and its borders alone.
+`--countries` for the list of countries and its borders alone, `--cities` for the maps alone.
 """
 
 import argparse
@@ -19,9 +19,12 @@ from typing import Any
 
 import scintille_contract
 import shapely
+from scintille_contract.cities import city_list
 from scintille_contract.models import CountryList
 from shapely.geometry import mapping, shape
 
+from ..cities import Cities
+from . import city_maps
 from .country_list import country_list, dumps, names_and_continents, territories
 
 HERE = Path(__file__).parent
@@ -41,6 +44,15 @@ PINNED: dict[str, tuple[str, str]] = {
         f"{NATURAL_EARTH}/ne_10m_geography_marine_polys.geojson",
         "53f865e8ffa966cdd402145c82c5cd14ee7ce974cd0eb9a3f59f03a4cfd2d66c",
     ),
+}
+#: The layers of the still maps, at the scale of a city.
+CITY_LAYERS = {
+    "land": "1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416",
+    "minor_islands": "8c933ca7a4760256bdc46408355706e39764b0fa01c160c28888b90b4faec29f",
+    "lakes": "2d036f53dedec578001c5c30c2959ee7d4eebc1306900fa4367c49929ec8f2d9",
+    "rivers_lake_centerlines": "bb854a900ecbd3b408df46d5e16e3e0f974ba55993f9d8b5c26e855273c0905a",
+    "admin_0_boundary_lines_land": "74d9c16229c095fde65943a9919e337682f044bcebccb120764f38edf3b70f4a",  # noqa: E501
+    "admin_1_states_provinces_lines": "1a1f30ccaaf4cc9c4bde34266f0b8cbb955d3a4cf254b756912255f2ec7c75b6",  # noqa: E501
 }
 #: GeoNames dumps are rebuilt daily: their checksums are recorded in the manifest instead.
 GEONAMES = {
@@ -124,7 +136,8 @@ def places(cities: bytes, admin1: bytes, borders: list[dict[str, Any]]) -> str:
         if row[7] in SKIPPED_PLACES:
             continue
         region = regions.get(f"{row[8]}.{row[10]}")
-        rows.append((int(row[0]), row[1], float(row[4]), float(row[5]), row[8], region, row[14]))
+        place = (row[1], float(row[4]), float(row[5]), row[8], region, row[14], row[17])
+        rows.append((int(row[0]), *place))
     rows.sort()
     by_code = {f["properties"]["code"]: f["properties"]["name"] for f in borders}
     tree = shapely.STRtree([shape(f["geometry"]) for f in borders])
@@ -134,21 +147,22 @@ def places(cities: bytes, admin1: bytes, borders: list[dict[str, Any]]) -> str:
     nearest = dict(zip(found.tolist(), index.tolist(), strict=True))
     out = io.StringIO()
     writer = csv.writer(out, delimiter="\t", lineterminator="\n")
-    writer.writerow(["name", "lat", "lon", "country", "region", "population"])
-    for i, (_, name, lat, lon, code, region, population) in enumerate(rows):
+    writer.writerow(["name", "lat", "lon", "country", "region", "population", "id", "timezone"])
+    for i, (geoname, name, lat, lon, code, region, population, zone) in enumerate(rows):
         country = by_code.get(code) or (
             borders[nearest[i]]["properties"]["name"] if i in nearest else ""
         )
-        writer.writerow(
-            [name, round(lat, DIGITS), round(lon, DIGITS), country, region or "", population]
-        )
+        position = (round(lat, DIGITS), round(lon, DIGITS))
+        writer.writerow([name, *position, country, region or "", population, geoname, zone])
     return out.getvalue()
 
 
-def natural_earth(directory: Path) -> tuple[dict[str, bytes], dict[str, dict[str, str]]]:
+def natural_earth(
+    directory: Path, layers: dict[str, tuple[str, str]] = PINNED
+) -> tuple[dict[str, bytes], dict[str, dict[str, str]]]:
     raw: dict[str, bytes] = {}
     sources: dict[str, dict[str, str]] = {}
-    for name, (url, pinned) in PINNED.items():
+    for name, (url, pinned) in layers.items():
         raw[name] = fetch(directory, name, url)
         if sha256(raw[name]) != pinned:
             raise ValueError(f"{name} does not match its pinned checksum")
@@ -174,16 +188,30 @@ def build_countries(raw: dict[str, bytes], borders: list[dict[str, Any]]) -> Non
         for f in [*borders, *own]
         if f["properties"]["code"]
     }
-    listed = country_list(shapes, names_and_continents(features, units), published)
+    zones = Cities.load().country_zones()
+    listed = country_list(shapes, names_and_continents(features, units), published, zones)
     COUNTRY_LIST.write_text(dumps(listed), encoding="utf-8")
 
 
-def main(directory: Path, countries_only: bool = False) -> None:
+def build_city_maps(directory: Path) -> None:
+    layers = {
+        f"ne_10m_{name}.geojson": (f"{NATURAL_EARTH}/ne_10m_{name}.geojson", pinned)
+        for name, pinned in CITY_LAYERS.items()
+    }
+    raw, _ = natural_earth(directory, layers)
+    maps = city_maps.city_maps(city_list().cities, raw)
+    (HERE / "city_maps.json").write_text(city_maps.dumps(maps), encoding="utf-8")
+
+
+def main(directory: Path, only: str | None = None) -> None:
     directory.mkdir(parents=True, exist_ok=True)
+    if only == "cities":
+        build_city_maps(directory)
+        return
     raw, sources = natural_earth(directory)
     borders = countries(raw["ne_50m_admin_0_countries.geojson"])
-    build_countries(raw, borders)
-    if countries_only:
+    if only == "countries":
+        build_countries(raw, borders)
         return
     for name, url in GEONAMES.items():
         raw[name] = fetch(directory, name, url)
@@ -193,6 +221,8 @@ def main(directory: Path, countries_only: bool = False) -> None:
     write_gzip(HERE / "marine.geojson.gz", feature_collection(seas))
     table = places(raw["cities15000.zip"], raw["admin1CodesASCII.txt"], borders)
     write_gzip(HERE / "places.tsv.gz", table)
+    build_countries(raw, borders)
+    build_city_maps(directory)
     manifest = {
         "version": f"ne-5.1.2+geonames-{datetime.now(UTC).date().isoformat()}",
         "sources": sources,
@@ -205,6 +235,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "directory", nargs="?", type=Path, default=Path.home() / ".cache" / "scintille"
     )
-    parser.add_argument("--countries", action="store_true", help="only the list of countries")
+    for part, text in {"countries": "the list of countries", "cities": "the city maps"}.items():
+        parser.add_argument(
+            f"--{part}", dest="only", action="store_const", const=part, help=f"only {text}"
+        )
     args = parser.parse_args()
-    main(args.directory, args.countries)
+    main(args.directory, args.only)

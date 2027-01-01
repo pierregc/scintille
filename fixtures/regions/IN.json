@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.12.0",
+  "schema_version": "2.16.0",
   "published_at": "2026-07-15T01:52:20Z",
   "code": "IN",
   "first_day": "2026-06-15",
@@ -98,5 +98,6 @@
       "level": 4,
       "level_name": "Intense"
     }
-  ]
+  ],
+  "utc_offset": 5
 }

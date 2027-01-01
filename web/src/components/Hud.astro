@@ -92,8 +92,8 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 			)}
 			<button class="sw" type="button" aria-pressed="false" data-sound hidden><span class="cap">{t.sound}</span><i aria-hidden="true"></i></button>
 			<div class="mix" data-mix hidden>
-				<label class="level"><span class="cap">{t.music}</span><input type="range" min="0" max="100" step="1" value="60" data-level="music" /></label>
-				<label class="level"><span class="cap">{t.flashes}</span><input type="range" min="0" max="100" step="1" value="80" data-level="flashes" /></label>
+				<label class="level"><span class="cap">{t.music}</span><input type="range" min="0" max="100" step="1" value="20" data-level="music" /></label>
+				<label class="level"><span class="cap">{t.flashes}</span><input type="range" min="0" max="100" step="1" value="75" data-level="flashes" /></label>
 			</div>
 		</div>
 		<div class="shown">
@@ -743,6 +743,16 @@ const english = lang === DEFAULT_LANG ? undefined : DEFAULT_LANG;
 		.corner {
 			display: flex;
 			flex-direction: row-reverse;
+		}
+		.hud[data-mode='replay'] .corner {
+			right: auto;
+			left: var(--gut);
+		}
+		.hud[data-mode='replay'] .languages ul {
+			right: auto;
+			left: 0;
+			justify-items: start;
+			margin: 0 0 4px;
 		}
 	}
 	@media (max-width: 359px) {

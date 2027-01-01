@@ -12,7 +12,9 @@ const GROUND_WEIGHT = 0.4;
  */
 export const DENSITY = {
 	/** Flashes within their flicker at once, by replay speed; between the keys the target follows a power law of the speed. */
-	targets: { 1: Infinity, 60: 50, 600: 20, 3600: 8 } as Record<number, number>,
+	targets: { 1: Infinity, 60: 30, 600: 15, 3600: 8 } as Record<number, number>,
+	/** The same for a free replay of the whole globe, at any speed above 1: about what 60× shows. */
+	globeTarget: 800,
 	/** Bands the targets were tuned in, for the same speeds. */
 	band: { 60: [30, 100], 600: [12, 30], 3600: [5, 12] } as Record<number, readonly [number, number]>,
 	/** Wall clock seconds of flashes counted as alive when sizing the sample: about a flicker and its fade. */
@@ -27,8 +29,6 @@ export const DENSITY = {
 	smoothing: 0.5,
 	/** A flash fades out over this factor of the share instead of popping at its edge. */
 	edge: 1.1,
-	/** Sprite kept by the flashes outside the sample when the cloud light has no surface to show them. */
-	weakGlow: 0.5,
 	/** Outside the sample a flash keeps its sprite from afar only, rising over this range of the farness (about 1.3 to 3 km per px, past the whole storm framing), where flashes are points. */
 	pointFarness: [0.7, 1],
 	/** Newest flashes the cloud light keeps in a storm view; Infinity keeps every flash (the bench needed no ceiling). */
@@ -57,6 +57,12 @@ export function heroTarget(speed: number): number {
 	return Math.exp(Math.log(ta) + t * (Math.log(tb) - Math.log(ta)));
 }
 
+/** `heroTarget` of a free replay seen from the farness `far`, up to `DENSITY.globeTarget` for the whole globe, where flashes are points. */
+export function replayTarget(speed: number, far: number): number {
+	const near = heroTarget(speed);
+	return Number.isFinite(near) ? near * (DENSITY.globeTarget / near) ** far : near;
+}
+
 /**
  * Per-flash lot in [0, 1): a flash is in the sample while its lot is under the share. The seed is already
  * a uniform hash; hashing it again would not survive float32 on the GPU, which must pick the same flashes.
@@ -80,9 +86,9 @@ export function heroWeight(lot: number, share: number): number {
 	return 1 - smoothstep(share, share * DENSITY.edge, lot);
 }
 
-/** Sprite kept by a flash outside the sample, from its farness `far` and how much the cloud light is off (`off`, 0 to 1). */
-export function pointWeight(far: number, off: number): number {
-	return Math.max(smoothstep(DENSITY.pointFarness[0], DENSITY.pointFarness[1], far), off * DENSITY.weakGlow);
+/** Sprite kept by a flash of a storm view outside the sample, from its farness `far`. */
+export function pointWeight(far: number): number {
+	return smoothstep(DENSITY.pointFarness[0], DENSITY.pointFarness[1], far);
 }
 
 /** The applied share after `dt` wall clock seconds, following `wanted` geometrically, or at once on a `jump`. */
@@ -94,12 +100,11 @@ export function followShare(current: number, wanted: number, dt: number, jump = 
 
 /**
  * GLSL twins of `heroLot`, `heroWeight` and `pointWeight`; needs `zoomGlsl` and `playbackGlsl`. `heroShare` is
- * the applied share, `lightMapOff` easing to 1 while no cloud light shows, `pointBudgetFrom` the newest-flashes cap on the
+ * the applied share, `pointBudgetFrom` the newest-flashes cap on the
  * points outside the sample (`onScreen`).
  */
 export const densityGlsl = /* glsl */ `
 uniform float heroShare;
-uniform float lightMapOff;
 uniform float pointBudgetFrom;
 float heroLot(float seed, float intensity, bool ground) {
 	return seed * mix(1.0, ${f(DENSITY.energyWeight)}, clamp(intensity, 0.0, 1.0)) * (ground ? ${f(DENSITY.groundWeight)} : 1.0);
@@ -107,8 +112,8 @@ float heroLot(float seed, float intensity, bool ground) {
 float heroWeight(float lot, float share) {
 	return 1.0 - smoothstep(share, share * ${f(DENSITY.edge)}, lot);
 }
-float pointWeight(float far, float off) {
-	return max(smoothstep(${f(DENSITY.pointFarness[0])}, ${f(DENSITY.pointFarness[1])}, far), off * ${f(DENSITY.weakGlow)});
+float pointWeight(float far) {
+	return smoothstep(${f(DENSITY.pointFarness[0])}, ${f(DENSITY.pointFarness[1])}, far);
 }
 float pointBudget(float at) {
 	return smoothstep(pointBudgetFrom - budgetFade, pointBudgetFrom, at);

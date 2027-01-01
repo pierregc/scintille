@@ -109,6 +109,28 @@ FLASH_STATS_HOURLY = _model(
     description="Flashes per hour, source and 1° cell, with summed raw energy.",
 )
 
+# The only memory of where lightning fell once silver has dropped the day (ADR 0025).
+FLASH_GRID_HOURLY = _model(
+    "flash_grid_hourly",
+    Schema(
+        NestedField(1, "hour", TimestamptzType(), required=True),
+        NestedField(2, "source", StringType(), required=True),
+        NestedField(3, "lat_cell", IntegerType(), required=True),
+        NestedField(4, "lon_cell", IntegerType(), required=True),
+        NestedField(5, "flashes", LongType(), required=True),
+    ),
+    day_column="hour",
+    key=("hour", "source", "lat_cell", "lon_cell"),
+    ranges={
+        "lat_cell": "lat_cell BETWEEN -900 AND 900",
+        "lon_cell": "lon_cell BETWEEN -1800 AND 1800",
+        "flashes": "flashes > 0",
+        "source": f"source IN {SOURCES}",
+    },
+    deps=("silver/flashes",),
+    description="Flashes per hour, source and 0.1° cell, each flash once, kept for good.",
+)
+
 SOURCE_SLA_DAILY = _model(
     "source_sla_daily",
     Schema(
@@ -155,7 +177,7 @@ REGION_DAILY = _model(
     ),
 )
 
-MODELS = (FLASH_STATS_HOURLY, SOURCE_SLA_DAILY, REGION_DAILY)
+MODELS = (FLASH_STATS_HOURLY, FLASH_GRID_HOURLY, SOURCE_SLA_DAILY, REGION_DAILY)
 
 
 def day_bounds(day: date) -> tuple[datetime, datetime]:
