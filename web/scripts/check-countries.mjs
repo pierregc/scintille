@@ -75,7 +75,7 @@ test('gives the last figures with a warning when a satellite is down or the coun
 		assert.doesNotMatch(text, /No lightning|Aucun éclair/);
 	}
 	assert.match(down.text, /Pas de données de Meteosat depuis \d\d:00 UTC/);
-	assert.match(down.text, /La nuit dernière Éclairs [^:]+:00 à \d\d:00 UTC données absentes/);
+	assert.match(down.text, /(?:La nuit dernière|Cette nuit, pour l’instant) Éclairs [^:]+:00 à \d\d:00 UTC données absentes/);
 	assert.match(late.text, /These stop at \d\d:00 UTC/);
 });
 

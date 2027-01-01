@@ -1,12 +1,12 @@
 ---
-import { AGE_LOOKS, ageGradient } from '../globe/lightning/age-looks';
+import { AGE_LOOKS } from '../globe/lightning/age-looks';
 ---
 
 <div class="trial" data-trial>
 	<span id="trial-label">Couleurs à l’essai</span>
 	<div class="looks" role="radiogroup" aria-labelledby="trial-label">
 		{AGE_LOOKS.map((look, i) => (
-			<button type="button" role="radio" aria-checked="false" aria-label={`${i + 1}, ${look.name}`} data-look={look.id}>{i + 1}<i aria-hidden="true" style={`background: ${ageGradient(look)}`}></i></button>
+			<button type="button" role="radio" aria-checked="false" aria-label={`${i + 1}, ${look.name}`} data-look={look.id}>{i + 1}<i aria-hidden="true"></i></button>
 		))}
 	</div>
 	<p role="status" data-look-name></p>
@@ -70,12 +70,14 @@ import { AGE_LOOKS, ageGradient } from '../globe/lightning/age-looks';
 	import type { GlobeApp } from '../globe/app';
 	import { GLOBE_READY } from '../globe/island';
 	import { browserStorage } from '../globe/clouds/preference';
-	import { AGE_LOOKS, writeAgeLook } from '../globe/lightning/age-looks';
+	import { AGE_LOOKS, ageGradient, writeAgeLook } from '../globe/lightning/age-looks';
 	import { DISPLAY_KEY } from '../globe/lightning/display';
 
 	const root = document.querySelector<HTMLElement>('[data-trial]');
 	const name = root?.querySelector('[data-look-name]');
 	const buttons = [...(root?.querySelectorAll<HTMLButtonElement>('[data-look]') ?? [])];
+	// The CSP refuses style attributes.
+	buttons.forEach((button, i) => button.querySelector('i')?.style.setProperty('background', ageGradient(AGE_LOOKS[i])));
 	const storage = browserStorage();
 	window.addEventListener(GLOBE_READY, (event) => {
 		const { lightning } = (event as CustomEvent<GlobeApp>).detail;
