@@ -36,6 +36,10 @@ uniform float ozoneWidth;
 uniform float sunIntensity;
 uniform float photoShown;
 uniform highp sampler2D sunDepthMap;
+#ifdef INNER
+uniform highp sampler2D innerMap;
+uniform vec2 innerSize;
+#endif
 
 varying vec3 vWorldPosition;
 varying vec3 vCenter;
@@ -75,6 +79,19 @@ void main() {
 	float end = ground.x > 0.0 ? min(shell.y, ground.x) : shell.y;
 	if (end <= start) discard;
 
+	// Away from the limb the haze is smooth: it comes from a pass at a quarter of the size.
+	float facing = ground.x > 0.0 ? -dot(origin + dir * ground.x, dir) / planetRadius : 0.0;
+#ifdef INNER
+	if (facing > 0.4) {
+		vec4 inner = textureLod(innerMap, gl_FragCoord.xy / innerSize, 0.0);
+		gl_FragColor = vec4(inner.rgb * photoShown, mix(1.0, inner.a, photoShown));
+		return;
+	}
+#endif
+#ifdef INNER_PASS
+	if (facing < 0.25) discard;
+#endif
+
 	float step = (end - start) / float(PRIMARY_STEPS);
 	vec3 viewDepth = vec3(0.0);
 	vec3 rayleigh = vec3(0.0);
@@ -102,6 +119,10 @@ void main() {
 	// Written as display values: blending sRGB-encoded light would wash out the disc.
 	vec3 haze = 1.0 - exp(-radiance);
 	float through = dot(transmittance, vec3(1.0 / 3.0));
+#ifdef INNER_PASS
+	gl_FragColor = vec4(haze, through);
+#else
 	gl_FragColor = vec4(haze * photoShown, mix(1.0, through, photoShown));
+#endif
 }
 `;

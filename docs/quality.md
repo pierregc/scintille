@@ -19,7 +19,7 @@ tier there.
   GPUs (Apple M, NVIDIA, Radeon RX/Pro) start `high`, except dedicated GPUs of 2014 to 2020 under a
   GTX 1070 (GTX 9xx, GTX 1050 to 1060 and 1650, Radeon RX 4xx and 5xx, Radeon Pro 4xx, 5xx, 5300M,
   5500M and Vega 16/20), which start `medium` (#523); anything else `medium`.
-- **Frame rate**: 60 fps for the first 7 s and for 7 s after each gesture or flight, then 30: the globe
+- **Frame rate**: 60 fps during each gesture or flight and for 3.5 s after it, 30 otherwise: the globe
   turns half a CSS pixel per frame at most. 30 without the focus (`pace.ts`).
 - **Runtime**: if the average frame rate stays under 75% of that rate for 3 s, the globe drops one tier
   (at most every 3 s, never back up). Pixel ratio, cloud light and post-processing follow at once;

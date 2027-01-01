@@ -203,7 +203,7 @@ export function createGlobeApp(
 	const fps = new FpsMonitor();
 	const pacer = new FramePacer();
 	let focused = document.hasFocus();
-	let movedAt = performance.now();
+	let movedAt = Number.NEGATIVE_INFINITY;
 	const pace = () => {
 		const next = frameRate(focused, performance.now() - movedAt);
 		if (next === pacer.fps) return;
@@ -580,6 +580,7 @@ export function createGlobeApp(
 			volume.hide();
 			clouds.setFlatShown(photo);
 		}
+		atmosphere.prepare(renderer, camera);
 		if (post) {
 			post.setBloom(bloomStrength(kmPerPx, BLOOM.strength), bloomRadius(kmPerPx, BLOOM.nearRadius, BLOOM.radius));
 			post.render();
@@ -588,11 +589,9 @@ export function createGlobeApp(
 			drawn = true;
 			onFirstFrame?.();
 		}
-		if (!drawn) movedAt = performance.now();
 		onFrame?.(time, earth.mesh.visible, tier, photo, pacer.fps);
 	};
 	if (!renderParams) {
-		movedAt = performance.now();
 		renderer.setAnimationLoop((time) => {
 			if (controls.flying()) movedAt = performance.now();
 			pace();

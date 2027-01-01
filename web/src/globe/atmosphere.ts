@@ -7,13 +7,20 @@ import {
 	HalfFloatType,
 	LinearFilter,
 	Mesh,
+	NoBlending,
 	OneFactor,
 	RGBAFormat,
+	Scene,
 	ShaderMaterial,
 	SphereGeometry,
 	SrcAlphaFactor,
+	type Texture,
 	ZeroFactor,
+	Vector2,
 	Vector3,
+	WebGLRenderTarget,
+	type Camera,
+	type WebGLRenderer,
 } from 'three';
 import { atmosphereFragmentShader, atmosphereVertexShader } from './atmosphere.glsl';
 import { sunDirection } from './sun';
@@ -26,6 +33,8 @@ export interface Atmosphere {
 	setSteps(steps: readonly [number, number]): void;
 	/** Share of the haze shown, 0 over the map. */
 	setShown(share: number): void;
+	/** Prepares the haze inside the disc; call once per frame before the main render. */
+	prepare(renderer: WebGLRenderer, camera: Camera): void;
 	dispose(): void;
 }
 
@@ -65,6 +74,9 @@ export function atmosphereParameters(radius: number, heightScale = HEIGHT_SCALE)
 		ozoneWidth: length(a.ozoneWidth),
 	};
 }
+
+/** Full size over the size of the pass inside the disc. */
+const INNER_SCALE = 4;
 
 const DEPTH_WIDTH = 256;
 const DEPTH_HEIGHT = 128;
@@ -109,7 +121,7 @@ export function createAtmosphere(radius = 1, steps: readonly [number, number] = 
 	const material = new ShaderMaterial({
 		vertexShader: atmosphereVertexShader,
 		fragmentShader: atmosphereFragmentShader,
-		uniforms: { ...uniforms, sunDirection: { value: new Vector3(1, 0, 0) }, sunIntensity: { value: 14 }, photoShown: { value: 1 }, sunDepthMap: { value: null as DataTexture | null } },
+		uniforms: { ...uniforms, sunDirection: { value: new Vector3(1, 0, 0) }, sunIntensity: { value: 14 }, photoShown: { value: 1 }, sunDepthMap: { value: null as DataTexture | null }, innerMap: { value: null as Texture | null }, innerSize: { value: new Vector2(1, 1) } },
 		side: FrontSide,
 		transparent: true,
 		depthWrite: false,
@@ -119,8 +131,24 @@ export function createAtmosphere(radius = 1, steps: readonly [number, number] = 
 		blendSrcAlpha: ZeroFactor,
 		blendDstAlpha: OneFactor,
 	});
+	const innerMaterial = new ShaderMaterial({
+		vertexShader: atmosphereVertexShader,
+		fragmentShader: atmosphereFragmentShader,
+		uniforms: material.uniforms,
+		side: FrontSide,
+		blending: NoBlending,
+		depthTest: false,
+		depthWrite: false,
+	});
+	const innerMesh = new Mesh(geometry, innerMaterial);
+	innerMesh.matrixAutoUpdate = false;
+	const innerScene = new Scene();
+	innerScene.add(innerMesh);
+	let inner: WebGLRenderTarget | null | undefined;
 	const setSteps = ([primary, light]: readonly [number, number]) => {
-		material.defines = { PRIMARY_STEPS: primary };
+		material.defines = { PRIMARY_STEPS: primary, ...(inner ? { INNER: '' } : {}) };
+		innerMaterial.defines = { PRIMARY_STEPS: primary, INNER_PASS: '' };
+		innerMaterial.needsUpdate = true;
 		material.uniforms.sunDepthMap.value?.dispose();
 		material.uniforms.sunDepthMap.value = depthTexture(sunDepths(parameters, light));
 		material.needsUpdate = true;
@@ -139,7 +167,29 @@ export function createAtmosphere(radius = 1, steps: readonly [number, number] = 
 		},
 		setSteps,
 		setShown,
+		prepare(renderer, camera) {
+			if (!mesh.visible || inner === null) return;
+			if (!inner) {
+				if (!renderer.extensions.has('EXT_color_buffer_float')) {
+					inner = null;
+					return;
+				}
+				inner = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
+				material.uniforms.innerMap.value = inner.texture;
+				material.defines.INNER = '';
+				material.needsUpdate = true;
+			}
+			const size = renderer.getDrawingBufferSize(material.uniforms.innerSize.value);
+			inner.setSize(Math.ceil(size.x / INNER_SCALE), Math.ceil(size.y / INNER_SCALE));
+			mesh.updateWorldMatrix(true, false);
+			innerMesh.matrix.copy(mesh.matrixWorld);
+			renderer.setRenderTarget(inner);
+			renderer.render(innerScene, camera);
+			renderer.setRenderTarget(null);
+		},
 		dispose() {
+			inner?.dispose();
+			innerMaterial.dispose();
 			geometry.dispose();
 			material.uniforms.sunDepthMap.value?.dispose();
 			material.dispose();
