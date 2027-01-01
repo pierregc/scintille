@@ -19,9 +19,6 @@ export const atmosphereFragmentShader = /* glsl */ `
 #ifndef PRIMARY_STEPS
 #define PRIMARY_STEPS 16
 #endif
-#ifndef LIGHT_STEPS
-#define LIGHT_STEPS 6
-#endif
 // Partial view extinction stands in for multiple scattering, which keeps the day limb white instead of orange.
 #define VIEW_EXTINCTION 0.35
 #define PI 3.14159265
@@ -38,6 +35,11 @@ uniform float ozoneCenter;
 uniform float ozoneWidth;
 uniform float sunIntensity;
 uniform float photoShown;
+uniform highp sampler2D sunDepthMap;
+#ifdef INNER
+uniform highp sampler2D innerMap;
+uniform vec2 innerSize;
+#endif
 
 varying vec3 vWorldPosition;
 varying vec3 vCenter;
@@ -52,8 +54,7 @@ vec2 raySphere(vec3 origin, vec3 dir, float radius) {
 	return vec2(-b - d, -b + d);
 }
 
-vec3 densities(vec3 p) {
-	float h = max(length(p) - planetRadius, 0.0);
+vec3 densities(float h) {
 	float ozone = max(0.0, 1.0 - abs(h - ozoneCenter) / ozoneWidth);
 	return vec3(exp(-h / rayleighHeight), exp(-h / mieHeight), ozone);
 }
@@ -62,14 +63,9 @@ vec3 extinction(vec3 depth) {
 	return rayleighScattering * depth.x + mieScattering * 1.1 * depth.y + ozoneAbsorption * depth.z;
 }
 
-vec3 sunDepth(vec3 p, vec3 sun) {
-	float len = raySphere(p, sun, atmosphereRadius).y;
-	float step = len / float(LIGHT_STEPS);
-	vec3 depth = vec3(0.0);
-	for (int i = 0; i < LIGHT_STEPS; i++) {
-		depth += densities(p + sun * (float(i) + 0.5) * step) * step;
-	}
-	return depth;
+// Mirrors the axes of sunDepths() in atmosphere.ts.
+vec3 sunDepth(float h, float mu) {
+	return textureLod(sunDepthMap, vec2(0.5 + 0.5 * sign(mu) * sqrt(abs(mu)), sqrt(h / (atmosphereRadius - planetRadius))), 0.0).rgb;
 }
 
 void main() {
@@ -83,15 +79,30 @@ void main() {
 	float end = ground.x > 0.0 ? min(shell.y, ground.x) : shell.y;
 	if (end <= start) discard;
 
+	// Away from the limb the haze is smooth: it comes from a pass at a quarter of the size.
+	float facing = ground.x > 0.0 ? -dot(origin + dir * ground.x, dir) / planetRadius : 0.0;
+#ifdef INNER
+	if (facing > 0.4) {
+		vec4 inner = textureLod(innerMap, gl_FragCoord.xy / innerSize, 0.0);
+		gl_FragColor = vec4(inner.rgb * photoShown, mix(1.0, inner.a, photoShown));
+		return;
+	}
+#endif
+#ifdef INNER_PASS
+	if (facing < 0.25) discard;
+#endif
+
 	float step = (end - start) / float(PRIMARY_STEPS);
 	vec3 viewDepth = vec3(0.0);
 	vec3 rayleigh = vec3(0.0);
 	vec3 mie = vec3(0.0);
 	for (int i = 0; i < PRIMARY_STEPS; i++) {
 		vec3 p = origin + dir * (start + (float(i) + 0.5) * step);
-		vec3 density = densities(p) * step;
+		float r = length(p);
+		float h = max(r - planetRadius, 0.0);
+		vec3 density = densities(h) * step;
 		viewDepth += density;
-		vec3 light = exp(-extinction(viewDepth * VIEW_EXTINCTION + sunDepth(p, sun)));
+		vec3 light = exp(-extinction(viewDepth * VIEW_EXTINCTION + sunDepth(h, dot(p, sun) / r)));
 		rayleigh += light * density.x;
 		mie += light * density.y;
 	}
@@ -108,6 +119,10 @@ void main() {
 	// Written as display values: blending sRGB-encoded light would wash out the disc.
 	vec3 haze = 1.0 - exp(-radiance);
 	float through = dot(transmittance, vec3(1.0 / 3.0));
+#ifdef INNER_PASS
+	gl_FragColor = vec4(haze, through);
+#else
 	gl_FragColor = vec4(haze * photoShown, mix(1.0, through, photoShown));
+#endif
 }
 `;

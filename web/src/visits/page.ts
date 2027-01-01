@@ -2,6 +2,7 @@
 import type { FallbackCause } from '../globe/island';
 import type { Gesture } from '../components/hud/hints';
 import type { CameraProbe } from '../globe/app';
+import { FULL_FPS } from '../globe/pace';
 import type { QualityTier } from '../globe/quality';
 import { ASKED, type Asked, type Feature } from './asked';
 import type { Counter } from './dictionary';
@@ -120,8 +121,8 @@ export class Visit {
 		if (!document.hidden) this.#show(since);
 	}
 
-	/** Call after each frame drawn, with its time (ms), whether the Earth is in it and the share of the globe over the map. */
-	frame(time: number, earth: boolean, tier: QualityTier, globe: number): void {
+	/** Call after each frame drawn, with its time (ms), whether the Earth is in it, the share of the globe over the map and the frame rate aimed at. */
+	frame(time: number, earth: boolean, tier: QualityTier, globe: number, fps = FULL_FPS): void {
 		if (this.#lost || this.#stop.signal.aborted) return;
 		const ms = time - this.#frameAt;
 		const wasGlobe = this.#wasGlobe;
@@ -131,7 +132,7 @@ export class Visit {
 		if (whole && ms >= FREEZE_MS) this.#frozen = true;
 
 		if (this.#result === 'shown') {
-			if (whole) this.#count(ms, globe >= 1 && wasGlobe);
+			if (whole) this.#count(ms, globe >= 1 && wasGlobe, fps);
 			else if (ms > GAP_MS) {
 				this.#outbox?.add('observation_cut');
 				this.#pause();
@@ -228,11 +229,11 @@ export class Visit {
 		if (this.#frozen) this.#outbox?.add('frozen_1s');
 	}
 
-	#count(ms: number, onGlobe: boolean): void {
+	#count(ms: number, onGlobe: boolean, fps: number): void {
 		this.#seen += ms;
 		this.#reach(VISIBLE, this.#seen);
 		if (!this.#focused) return;
-		if (!this.#smoothness && onGlobe) this.#gauge.add(ms, this.#foreground);
+		if (!this.#smoothness && onGlobe) this.#gauge.add(ms, this.#foreground, 1000 / fps - 1000 / FULL_FPS);
 		this.#foreground += ms;
 		this.#reach(FOREGROUND, this.#foreground);
 		if (this.#list?.open) this.#still = 0;

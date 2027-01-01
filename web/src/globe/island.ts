@@ -89,9 +89,9 @@ export function mountGlobeIsland({ canvas, intro, fallback, text, coverageLabel,
 				onFirstFrame: () => {
 					intro.hidden = true;
 				},
-				onFrame: (time, earth, tier, globe) => {
+				onFrame: (time, earth, tier, globe, fps) => {
 					try {
-						visit?.frame(time, earth, tier, globe);
+						visit?.frame(time, earth, tier, globe, fps);
 					} catch {
 						visit = undefined;
 					}

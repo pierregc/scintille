@@ -64,11 +64,11 @@ const focus = (on: boolean) => {
 };
 
 /** Draws a frame every `every` ms for `ms`. */
-async function draw(visit: Visit, ms: number, { every = 1000 / 60, tier = 'high' as QualityTier, earth = true, globe = 1 } = {}) {
+async function draw(visit: Visit, ms: number, { every = 1000 / 60, tier = 'high' as QualityTier, earth = true, globe = 1, fps = 60 } = {}) {
 	const frames = Math.round(ms / every);
 	for (let i = 0; i < frames; i++) {
 		vi.advanceTimersByTime(every);
-		visit.frame(performance.now(), earth, tier, globe);
+		visit.frame(performance.now(), earth, tier, globe, fps);
 	}
 	await wait(0);
 }
@@ -186,6 +186,11 @@ describe('smoothness', () => {
 				await draw(visit, 60, { every: 60 });
 			}
 		})).toEqual(['jerky']);
+	});
+
+	it('expects 30 frames a second of a globe at rest', async () => {
+		expect(await classOf((visit) => draw(visit, 31_000, { every: 1000 / 30, fps: 30 }))).toEqual(['smooth']);
+		expect(await classOf((visit) => draw(visit, 31_000, { every: 1000 / 15, fps: 30 }))).toEqual(['slow']);
 	});
 
 	it('classes a page left early from 10 s of usable frames', async () => {

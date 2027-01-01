@@ -70,12 +70,14 @@ export function createPostProcessing(
 
 	const bloomComposer = new EffectComposer(
 		renderer,
-		new WebGLRenderTarget(size.x / 2, size.y / 2, { type: HalfFloatType }),
+		new WebGLRenderTarget(size.x / 2, size.y / 2, { type: HalfFloatType, depthBuffer: false }),
 	);
 	bloomComposer.renderToScreen = false;
 	const bloomRender = new RenderPass(scene, camera);
 	const bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
 	bloomComposer.addPass(bloomRender);
+	// Only its own texture is read: adding it back to the flashes would be a wasted pass.
+	bloom.blendMaterial.visible = false;
 	bloomComposer.addPass(bloom);
 
 	const quad = new FullScreenQuad(

@@ -41,7 +41,7 @@ import { clipPlanes } from './orbit';
 import { BLOOM, createPostProcessing, type PostProcessing } from './post';
 import { createRenderHandle, type RenderHandle } from './render/mode';
 import type { RenderParams } from './render/params';
-import { FramePacer, BLURRED_FPS, FOCUSED_FPS } from './pace';
+import { FramePacer, frameRate } from './pace';
 import { FpsMonitor, guessTier, isPhone, lowerTier, PRESETS, type QualityTier, surfaceBudgetMb, tierFromSearch } from './quality';
 import { observedTime } from './scene-time';
 import { createStarfield } from './starfield';
@@ -124,6 +124,8 @@ export interface GlobeApp {
 }
 
 const RADIUS = 1;
+/** What wakes the globe to its full frame rate. */
+const MOVES = ['pointerdown', 'pointermove', 'wheel', 'keydown'];
 const hudRay = new Vector3();
 const EARTH_RADIUS_KM = 6371;
 const FOV = 35;
@@ -146,8 +148,8 @@ export interface GlobeAppOptions {
 	mapHolder?: HTMLElement;
 	/** Called once, when the Earth is first drawn. */
 	onFirstFrame?: () => void;
-	/** Called after each frame: its time, whether the Earth is in it, the quality, and 1 for the globe down to 0 for the map. */
-	onFrame?: (time: number, earth: boolean, tier: QualityTier, globe: number) => void;
+	/** Called after each frame: its time, whether the Earth is in it, the quality, 1 for the globe down to 0 for the map, and the frame rate aimed at. */
+	onFrame?: (time: number, earth: boolean, tier: QualityTier, globe: number, fps: number) => void;
 	/** Called when the Earth textures cannot be loaded: the Earth will never be drawn. */
 	onTexturesFailed?: () => void;
 }
@@ -199,13 +201,29 @@ export function createGlobeApp(
 	const preset = PRESETS[tier];
 	canvas.dataset.quality = tier;
 	const fps = new FpsMonitor();
-	const pacer = new FramePacer(document.hasFocus() ? FOCUSED_FPS : BLURRED_FPS);
-	const onFocus = () => {
-		pacer.fps = document.hasFocus() ? FOCUSED_FPS : BLURRED_FPS;
+	const pacer = new FramePacer();
+	let focused = document.hasFocus();
+	let movedAt = Number.NEGATIVE_INFINITY;
+	const pace = () => {
+		const next = frameRate(focused, performance.now() - movedAt);
+		if (next === pacer.fps) return;
+		pacer.fps = next;
+		pacer.restart();
 		fps.reset();
+	};
+	const onFocus = () => {
+		focused = document.hasFocus();
+		fps.reset();
+		pace();
+	};
+	const onMove = (event: Event) => {
+		if (event instanceof PointerEvent && event.type === 'pointermove' && event.buttons === 0) return;
+		movedAt = performance.now();
+		pace();
 	};
 	window.addEventListener('focus', onFocus);
 	window.addEventListener('blur', onFocus);
+	for (const type of MOVES) window.addEventListener(type, onMove, { passive: true, capture: true });
 
 	const clock = new SceneClock();
 	if (import.meta.env.DEV) applyDevReplay(clock, location.search);
@@ -543,7 +561,7 @@ export function createGlobeApp(
 		lightning.mapShown = 1 - photo;
 		lightning.setTime(now, delays, clock.mode === 'replay' ? clock.speed : 1);
 		sound.update(now, delays, lightning.heroShare);
-		if (!renderParams && pacer.fps === FOCUSED_FPS && fps.frame(time)) downgrade();
+		if (!renderParams && focused && fps.frame(time, pacer.fps)) downgrade();
 		lightning.cloudLit = photo >= 0.5 && clouds.mesh.visible && PRESETS[tier].cloudLight;
 		if (lightning.cloudLit) lightning.renderLightMap(renderer, camera);
 		if (volume && marched && photo >= 0.5 && PRESETS[tier].cloudVolume > 0) {
@@ -562,6 +580,7 @@ export function createGlobeApp(
 			volume.hide();
 			clouds.setFlatShown(photo);
 		}
+		atmosphere.prepare(renderer, camera);
 		if (post) {
 			post.setBloom(bloomStrength(kmPerPx, BLOOM.strength), bloomRadius(kmPerPx, BLOOM.nearRadius, BLOOM.radius));
 			post.render();
@@ -570,9 +589,15 @@ export function createGlobeApp(
 			drawn = true;
 			onFirstFrame?.();
 		}
-		onFrame?.(time, earth.mesh.visible, tier, photo);
+		onFrame?.(time, earth.mesh.visible, tier, photo, pacer.fps);
 	};
-	if (!renderParams) renderer.setAnimationLoop((time) => { if (pacer.due(time)) draw(time); });
+	if (!renderParams) {
+		renderer.setAnimationLoop((time) => {
+			if (controls.flying()) movedAt = performance.now();
+			pace();
+			if (pacer.due(time)) draw(time);
+		});
+	}
 	const render = renderParams
 		? createRenderHandle(renderParams, {
 				clock,
@@ -669,6 +694,7 @@ export function createGlobeApp(
 			window.removeEventListener('keydown', cycleClouds);
 			window.removeEventListener('focus', onFocus);
 			window.removeEventListener('blur', onFocus);
+			for (const type of MOVES) window.removeEventListener(type, onMove, { capture: true });
 			volume?.dispose();
 			heightDetail?.dispose();
 			surface?.dispose();

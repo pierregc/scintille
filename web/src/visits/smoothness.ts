@@ -9,6 +9,7 @@ export class FrameGauge {
 	#from = SETTLE_MS;
 	#frames = 0;
 	#ms = 0;
+	#busy = 0;
 	#within34 = 0;
 	#within42 = 0;
 
@@ -17,18 +18,19 @@ export class FrameGauge {
 		this.#from = at + SETTLE_MS;
 	}
 
-	/** A frame that lasted `ms` from this foreground time. */
-	add(ms: number, from: number): void {
+	/** A frame that lasted `ms` from this foreground time, `held` of them on purpose while the globe rests. */
+	add(ms: number, from: number, held = 0): void {
 		if (from < this.#from) return;
 		this.#frames++;
 		this.#ms += ms;
-		if (ms <= 34) this.#within34++;
-		if (ms <= 42) this.#within42++;
+		this.#busy += ms - held;
+		if (ms - held <= 34) this.#within34++;
+		if (ms - held <= 42) this.#within42++;
 	}
 
 	result(): Smoothness {
 		if (this.#ms < MIN_USABLE_MS) return 'too_short';
-		const fps = (this.#frames * 1000) / this.#ms;
+		const fps = (this.#frames * 1000) / this.#busy;
 		// The 95th percentile is within a limit when 95% of the frames are.
 		const p95Within = (count: number) => count * 20 >= this.#frames * 19;
 		if (fps < 27) return 'slow';
